@@ -1,0 +1,5 @@
+# depslib dependency file v1.0
+1760724902 source:/home/stnlyssot/Documents/C++ /Section_Challenges/main.cpp
+	<iostream>
+	<vector>
+
