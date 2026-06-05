@@ -14,10 +14,21 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../supabaseClient';
 
 
+
 export default function DashboardLayout({ onLogout }: { onLogout: () => void }) {
+  const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
+    GHS: 1.0,
+    USD: 15.10,
+    EUR: 16.35,
+    GBP: 19.20
+  };
+
+  const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
+  
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false); //mobile sidebar state
+  const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
 
   const [profile, setProfile] = useState<{ name: string; initials: string; avatarUrl: string | null; username?: string } | null>(null);
 
@@ -79,6 +90,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               username: data.username
             });
 
+
+
             // Clean, isolated conditional block safely running inside the try/catch engine
             const preferences = data.notification_settings as { realtime_alerts?: boolean; notif_sound?: boolean } | null;
             if (preferences?.realtime_alerts) {
@@ -101,6 +114,12 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     checkUserSessionAndProfile();
   }, []);
 
+   const formatGlobalValue = (ghsAmount: number) => {
+    const rate = EXCHANGE_RATES[activeCurrency];
+    const converted = ghsAmount / rate;
+    return `${CURRENCY_SYMBOLS[activeCurrency]}${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
+
 
   if (isSessionLoading) {
     return (
@@ -115,93 +134,58 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 };
 
   return (
-    // Changed "pl-64" to "lg:pl-64 pl-0" to remove desktop restrictions on mobile devices
-    <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+    <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-[#030712]' : 'bg-slate-50'}`}>
       
-      {/* Navigation Sidebar Drawer (Pass mobile state controls to your component if needed) */}
       <div className={`fixed inset-y-0 left-0 z-50 transform lg:transform-none transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <Sidebar 
-          activeTab={activeTab} 
-          setActiveTab={setActiveTab} 
-          isDarkMode={isDarkMode} 
-          onLogout={handleSecureLogout} 
-          setMobileSidebarOpen={setIsSidebarOpen}
-          isSidebarOpen={isSidebarOpen}
-        />
-
+        <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} isDarkMode={isDarkMode} onLogout={handleSecureLogout} setMobileSidebarOpen={setIsSidebarOpen} isSidebarOpen={isSidebarOpen} />
       </div>
 
-      {/* Background overlay dims content when mobile menu drawer opens */}
-      {isSidebarOpen && (
-        <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />
-      )}
+      {isSidebarOpen && <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />}
 
-      
-
-      {/* Secondary Interface Shell Header */}
       <header className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md ${isDarkMode ? 'bg-[#030712]/80 border-slate-800' : 'bg-slate-50/80 border-slate-200'}`}>
         <div className="flex items-center gap-3">
-          {/* Hamburger Mobile Menu Toggle Button */}
-          <button
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className={`p-2 rounded-lg border lg:hidden transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
-            aria-label="Toggle Navigation Sidebar Menu"
-          >
+          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg border lg:hidden transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
-
           <div className="text-xs sm:text-sm font-semibold capitalize tracking-tight text-slate-400">
-          Viewing Workspace / <span className={`${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{activeTab.replace('-', ' ')}</span>
-          {activeTab === 'settings-profile' && profile?.username && (
-          <span className="ml-1 text-indigo-400 lowercase">(@{profile.username})</span>
-         )}
-        </div>
-      </div>
-        
-                {/* Dynamic header options element */}
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => setIsDarkMode(!isDarkMode)} 
-            className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
-          >
-            {isDarkMode ? '☀️' : '🌙'}
-          </button>
-          
-          {/* Dynamic Avatar Initials Indicator */}
-          <div className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs">
-            {profile?.avatarUrl ? (
-              <img 
-                src={profile.avatarUrl} 
-                alt="Workspace Member Avatar" 
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span>{profile ? profile.initials : '...'}</span>
-            )}
+            Viewing Workspace / <span className={isDarkMode ? 'text-white' : 'text-slate-900'}>{activeTab.replace('-', ' ')}</span>
           </div>
         </div>
         
+        <div className="flex items-center gap-4">
+          {/* Universal Header Conversion Toggle Button Panel Row */}
+          <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
+            {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
+              <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2 py-0.5 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
+            ))}
+          </div>
+
+          <button onClick={() => setIsDarkMode(!isDarkMode)} className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '☀️' : '🌙'}</button>
+          <div className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs">
+            {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <span>{profile ? profile.initials : '...'}</span>}
+          </div>
+        </div>
       </header>
-      
-    
-    
-      {/* Core Display Board View Area Panel (Optimized responsive padding) */}
+
+             {/* Core Display Board View Area Panel (Optimized responsive padding) */}
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} />}
+        {activeTab === 'dashboard' && (
+          <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} formatGlobalValue={formatGlobalValue} />
+        )}
         
         {activeTab.startsWith('settings') && (
           <SettingsView 
-          subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} 
-          isDarkMode={isDarkMode} 
-          onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)}
+            subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} 
+            isDarkMode={isDarkMode} 
+            onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)}
           />
         )}
 
         {activeTab === 'users' && <UsersView isDarkMode={isDarkMode} />}
-        {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" isDarkMode={isDarkMode} />}
-        {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" isDarkMode={isDarkMode} />}
-        {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} />}
-        {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} />}
+        {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
+        {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
+        {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
+        {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
         {activeTab === 'stats' && <StatsView isDarkMode={isDarkMode} />}
         {activeTab === 'logs-minutes' && <LogsView type="minutes" isDarkMode={isDarkMode} />}
         {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} />}

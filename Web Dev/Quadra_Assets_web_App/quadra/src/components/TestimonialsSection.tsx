@@ -5,25 +5,25 @@ interface TestimonialProps {
 export default function TestimonialsSection({ isDarkMode }: TestimonialProps) {
   const reviews = [
     {
-      quote: "Quadra completely automated our end-of-month portfolio audit routines. The real-time asset-to-liability matrix has brought unmatched speed to our accounting loop.",
-      author: "Kelvin Mensah",
-      role: "Managing Partner",
-      company: "Vanguard Alpha Labs",
-      avatar: "KM"
+      quote: "As a corporate professional in Accra, I always worried about local currency depreciation. Quadra Assets balanced my exposure perfectly. Their strategic division between global stocks and physical agricultural assets gave my personal portfolio the exact hedge I needed. They represent the energetic, sharp financial minds Ghana needs right now.",
+      author: "Dr. Kwabena Amponsah",
+      role: "Senior Corporate Consultant",
+      company: "State Alpha Labs",
+      avatar: "KA"
     },
     {
-      quote: "Tracking outstanding member contributions used to take our administrative desk days. With the collection efficiency index graphs, compliance holds steady above 95%.",
-      author: "Araba Forson",
-      role: "Operations Coordinator",
+      quote: "What sets the Quadra team apart is their deep understanding of local commodity structures. Their strategic market analysis into mineral resources and agriculture guided our trade logistics firm through a volatile economic quarter. These five founders operate with a level of precision and diligence that rivals long-standing international firms.",
+      author: "Abena Mensah.",
+      role: "Managing Director of Logistics",
       company: "Apex Tech Ventures",
-      avatar: "AF"
+      avatar: "AM"
     },
     {
-      quote: "The multi-tiered investment portfolio yield metrics reporting is highly comprehensive. It gives our controllers immediate visibility into our liquidity positions.",
-      author: "Michael Sterling",
-      role: "Treasury Comptroller",
-      company: "Sterling Holding Group",
-      avatar: "MS"
+      quote: "I was hesitant about handing capital to younger managers until I saw their Advanced Wealth Portfolio framework. Their execution in global financial markets is calculated, risk-mitigated, and highly transparent. They don't just invest; they explain the macro-analysis driving every single trade. Quadra Assets is growing something special here.",
+      author: "Emmanuel Okyere",
+      role: "Real Estate Investor",
+      company: "Private Firm",
+      avatar: "EO"
     }
   ];
 
@@ -40,10 +40,10 @@ export default function TestimonialsSection({ isDarkMode }: TestimonialProps) {
             Client Success
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mt-4">
-            Trusted by Elite <span className="bg-linear-to-r from-sky-400 to-cyan-400 bg-clip-text text-transparent">Financial Operators</span>
+            Trusted by High - <span className="bg-linear-to-r from-sky-400 to-cyan-400 bg-clip-text text-transparent">Conviction Asset Allocators</span>
           </h2>
           <p className="text-sm text-slate-400 mt-3 max-w-xl leading-relaxed">
-            Discover how expanding institutional teams leverage Quadra Assets to maintain crystal-clear equilibrium across their capital frameworks.
+            Discover how discriminating asset allocators leverage Quadra Assets to reinforce portfolio resilience across decentralized agricultural and liquid wealth structures.
           </p>
         </div>
 

@@ -46,9 +46,17 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
       
       {/* Brand Workspace Profile Row */}
       <div className="h-16 flex items-center px-6 border-b border-inherit">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded bg-indigo-600 flex items-center justify-center text-white text-xs font-black">Q</div>
-          <span className={`font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Quadra Assets Corp</span>
+        <div className="flex items-center gap-3">
+          {/* Real Integrated Quadra Assets Logo */}
+          <img 
+            src="logo.svg" 
+            alt="Quadra Assets Logo" 
+            className="h-6 w-6 object-contain aspect-square shrink-0 mix-blend-screen brightness-125"
+            loading="eager"
+          />
+          <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+            Quadra Assets Corp
+          </span>
         </div>
       </div>
 
@@ -115,8 +123,7 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.168.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
               <span>Logs</span>
             </div>
-            <svg className={`w-3 h-3 transform transition-transform ${openMenus.logs ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
-          </div>
+            </div>
           {openMenus.logs && (
             <div className="mt-1 space-y-1">
               <div onClick={() => handleTabClick('logs-minutes')} className={subNavClass('logs-minutes')}>Browse minutes</div>

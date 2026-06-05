@@ -4,6 +4,8 @@ import { supabase } from '../supabaseClient';
 interface CapitalLiabilitiesProps {
   type: 'capital' | 'liabilities';
   isDarkMode: boolean;
+  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
+  setActiveCurrency: (curr: 'GHS' | 'USD' | 'EUR' | 'GBP') => void;
 }
 
 interface LedgerItem {
@@ -27,9 +29,7 @@ const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
 
 const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
-    export default function CapitalLiabilitiesView({ type, isDarkMode }: CapitalLiabilitiesProps) {
-  // Active currency toggle filter state tracking GHS, USD, EUR, or GBP
-  const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
+    export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency }: CapitalLiabilitiesProps) {
   const [ledgerEntries, setLedgerEntries] = useState<LedgerItem[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);

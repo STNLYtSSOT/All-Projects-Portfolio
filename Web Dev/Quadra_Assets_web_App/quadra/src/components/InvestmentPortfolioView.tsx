@@ -4,13 +4,10 @@ import { supabase } from '../supabaseClient';
 
 interface PortfolioProps {
   isDarkMode: boolean;
+  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
+  setActiveCurrency: (curr: 'GHS' | 'USD' | 'EUR' | 'GBP') => void;
 }
 
-
-
-interface PortfolioProps {
-  isDarkMode: boolean;
-}
 
 interface PortfolioVehicleItem {
   id: string;
@@ -34,8 +31,8 @@ const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
 const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
 
-export default function InvestmentPortfolioView({ isDarkMode }: PortfolioProps) {
-    const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
+export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, setActiveCurrency }: PortfolioProps) {
+  //const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
   const [portfolioItems, setPortfolioItems] = useState<PortfolioVehicleItem[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);

@@ -5,28 +5,28 @@ interface ServicesSectionProps {
 export default function ServicesSection({ isDarkMode }: ServicesSectionProps) {
   const corporateServices = [
     {
-      title: 'Company Asset Management',
-      desc: 'Formulate, monitor, and balance multi-tiered corporate assets and emergency liquidity structures under full audit compliance.',
-      icon: '💼',
+      title: 'Strategic Agricultural Investments',
+      desc: 'We actively direct capital into high-yield, sustainable agricultural projects. By diversifying across multiple facets of the agribusiness value chain, we capitalize on the foundational sector driving Africans real economic growth.',
+      icon: '🌾',
     },
     {
-      title: 'Capital Investments & Portfolio Yields',
-      desc: 'Track venture equity holdings, government treasury bonds, and accrual analytics pipelines for high-net-worth reserves.',
+      title: 'Global Equities & Stock Portfolios',
+      desc: 'We look beyond borders to build resilient wealth. Our team actively tracks and participates in international equity markets, allocating assets into strong global corporations to shield your capital against inflation and local currency volatility (pp. 1-2).',
       icon: '📈',
     },
     {
-      title: 'Predictive Cashflows & Liabilities',
-      desc: 'Maintain real-time ledger accounting for short-term accounts payable alongside operational debt maturities.',
-      icon: '🛡️',
+      title: 'Mineral Resource Allocations',
+      desc: 'We hedge portfolios using timeless tangible commodities. Positioned safely within West Africa’s prominent mining landscape, we systematically evaluate and channel resources into secure, certified rare mineral resource value opportunities.',
+      icon: '💎',
     },
     {
-      title: 'Member Dues Reconciliations',
-      desc: 'Automate tracking contribution logs and outstanding balances using the platform collection efficiency metrics.',
+      title: 'Financial Market Trading & Management',
+      desc: 'We leverage rigorous macroeconomic research to deploy capital into liquid financial market instruments. Our technical and fundamental approach ensures optimized asset positioning to capture short and long-term market efficiencies (p. 1).',
       icon: '📊',
     },
   ];
 
-  const sectionBg = isDarkMode ? 'bg-transparent text-white' : 'bg-slate-50 text-slate-900';
+  const sectionBg = isDarkMode ? 'bg-transparent text-white' : 'bg-transparent text-slate-900';
   const cardBg = isDarkMode ? 'bg-slate-950/40 border-slate-800/80 backdrop-blur-xs' : 'bg-white border-slate-200 shadow-xs';
 
   return (
@@ -39,10 +39,10 @@ export default function ServicesSection({ isDarkMode }: ServicesSectionProps) {
             Core Competencies
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mt-4">
-            Institutional Asset Optimization & <span className="bg-linear-to-r from-sky-400 to-cyan-400 bg-clip-text text-transparent">Command Tools</span>
+              Cross-Market Portfolio Command & <span className="bg-linear-to-r from-sky-400 to-cyan-400 bg-clip-text text-transparent">Strategic Analytics Frameworks</span>
           </h2>
           <p className="text-sm text-slate-400 mt-3 max-w-xl leading-relaxed">
-            Engineered specifically for expanding environments that require absolute ledger stability across all liquid wealth structures.
+            Engineered specifically for sovereign and private capital requiring absolute ledger stability across emerging African markets and global financial frameworks.
           </p>
         </div>
 
@@ -56,7 +56,7 @@ export default function ServicesSection({ isDarkMode }: ServicesSectionProps) {
                   {service.icon}
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-base font-bold text-slate-100 group-hover:text-cyan-400 transition-colors">{service.title}</h3>
+                  <h3 className={`text-base font-bold group-hover:text-cyan-400 transition-colors ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>{service.title}</h3>
                   <p className="text-xs text-slate-400 leading-relaxed pt-1">{service.desc}</p>
                 </div>
               </div>

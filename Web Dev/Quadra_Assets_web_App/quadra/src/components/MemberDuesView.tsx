@@ -3,6 +3,8 @@ import { supabase } from '../supabaseClient';
 
 interface MemberDuesViewProps {
   isDarkMode: boolean;
+  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
+  setActiveCurrency: (curr: 'GHS' | 'USD' | 'EUR' | 'GBP') => void;
 }
 
 interface AggregatedMemberRow {
@@ -25,8 +27,8 @@ const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
 
 const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
-export default function MemberDuesView({ isDarkMode }: MemberDuesViewProps) {
-    const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('GHS'); // Default to Ghana Cedis
+export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCurrency }: MemberDuesViewProps) {
+  //const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('GHS'); // Default to Ghana Cedis
   const [membersList, setMembersList] = useState<AggregatedMemberRow[]>([]);
   const [baseRequiredGhs, setBaseRequiredGhs] = useState<number>(200);
   const [isEditingConfig, setIsEditingConfig] = useState(false);
@@ -37,6 +39,11 @@ export default function MemberDuesView({ isDarkMode }: MemberDuesViewProps) {
 
   const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
   const inputBgStyle = `px-3 py-1.5 text-xs rounded-xl border focus:outline-hidden bg-[#161C2A] text-white border-slate-800 ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`;
+
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [payAmountGhs, setPayAmountGhs] = useState('');
+  const [isSubmittingPay, setIsSubmittingPay] = useState(false);
 
   useEffect(() => {
     const downloadFinancialDirectoryData = async () => {
@@ -93,8 +100,7 @@ export default function MemberDuesView({ isDarkMode }: MemberDuesViewProps) {
   }, [refreshTrigger, baseRequiredGhs]);
 
   
-  //const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
-
+  
     const handleUpdateDuesConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedValue = parseFloat(newConfigAmount);
@@ -114,6 +120,33 @@ export default function MemberDuesView({ isDarkMode }: MemberDuesViewProps) {
       }
     } catch (err) {
       console.error('Failed modifying base workspace dues boundaries:', err);
+    }
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedAmount = parseFloat(payAmountGhs);
+    if (!selectedUserId || isNaN(parsedAmount) || parsedAmount <= 0) return;
+
+    try {
+      setIsSubmittingPay(true);
+      const { error } = await supabase
+        .from('member_dues_ledgers')
+        .insert({
+          user_id: selectedUserId,
+          amount_paid_ghs: parsedAmount,
+          created_at: new Date().toISOString()
+        });
+
+      if (error) throw error;
+      setPayAmountGhs('');
+      setShowPayModal(false);
+      setRefreshTrigger(prev => prev + 1);
+    } catch (err) {
+      console.error('Failed processing membership ledger entry:', err);
+      alert('Error inserting transaction token.');
+    } finally {
+      setIsSubmittingPay(false);
     }
   };
 
@@ -195,8 +228,26 @@ export default function MemberDuesView({ isDarkMode }: MemberDuesViewProps) {
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
           <h3 className="text-sm font-bold text-white">Dues Compliance Records</h3>
-          <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px' }} />
+          <div className="flex gap-2 w-full sm:w-auto">
+            <input 
+              type="text" 
+              placeholder="Search member by name or email..." 
+              value={searchFilter} 
+              onChange={(e) => setSearchFilter(e.target.value)} 
+              className={inputBgStyle} 
+              style={{ width: '100%', maxWidth: '260px' }} 
+            />
+            <button 
+              type="button" 
+              onClick={() => setShowPayModal(true)} 
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-xl transition-colors cursor-pointer shrink-0"
+            >
+              + Log Payment
+            </button>
+          </div>
         </div>
+      
+      </div>
 
         {/* Desktop View Table Interface Layout */}
         <div className="hidden md:block overflow-x-auto">
@@ -262,8 +313,30 @@ export default function MemberDuesView({ isDarkMode }: MemberDuesViewProps) {
             </div>
           ))}
         </div>
+        
+        {/* Dynamic Modal Overlay Component */}
+        {showPayModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setShowPayModal(false)}>
+            <form onSubmit={handleRecordPayment} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
+              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Log Dues Contribution</h3>
+              <div className="space-y-3">
+                <select value={selectedUserId} onChange={e => setSelectedUserId(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
+                  <option value="">Select Target Member...</option>
+                  {membersList.map(m => <option key={m.id} value={m.id}>{m.name} (@{m.email})</option>)}
+                </select>
+                <input type="number" step="any" placeholder="Amount Paid in GHS (e.g., 200)" value={payAmountGhs} onChange={e => setPayAmountGhs(e.target.value)} className={`${inputBgStyle} w-full py-2`} required />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowPayModal(false)} className="px-3 py-1.5 bg-slate-800 text-slate-400 text-[10px] font-bold rounded-xl cursor-pointer">Cancel</button>
+                <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Confirm Transaction'}</button>
+              </div>
+            </form>
+          </div>
+        )}
 
       </div>
-    </div>
+    
+    
+
   );
 }
