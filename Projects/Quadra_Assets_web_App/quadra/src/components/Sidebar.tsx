@@ -42,9 +42,10 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
       isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
     } ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
 
-      <div className="h-16 flex items-center px-6 border-b border-inherit">
+        <div className="h-16 flex items-center px-6 border-b border-inherit">
         <div className="flex items-center gap-3">
-          <img src="logo.svg" alt="Quadra Assets Corp" className="h-6 w-6 object-contain aspect-square shrink-0 mix-blend-screen brightness-125" loading="eager" />
+          {/* Logo  */}
+          <img src="logo.svg" alt="Quadra Assets Corp" className="h-10 w-10 object-contain shrink-0" loading="eager" />
           <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Quadra Assets Corp</span>
         </div>
       </div>

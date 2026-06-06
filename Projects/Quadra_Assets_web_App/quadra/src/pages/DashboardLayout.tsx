@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import DashboardView from '../components/DashboardView';
 import SettingsView from '../components/SettingsView';
@@ -15,9 +15,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../supabaseClient';
 
 export default function DashboardLayout({ onLogout }: { onLogout: () => void }) {
-  const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
-    GHS: 1.0, USD: 15.10, EUR: 16.35, GBP: 19.20
-  };
+  const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = { GHS: 1.0, USD: 15.10, EUR: 16.35, GBP: 19.20 };
   const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
   
   const [isDarkMode, setIsDarkMode] = useState(true);
@@ -26,23 +24,45 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
   const [isSessionLoading, setIsSessionLoading] = useState(true);
 
-  // Added operationalStatus and permissionTier to profile state
   const [profile, setProfile] = useState<{ 
     name: string; initials: string; avatarUrl: string | null; username?: string; 
     operationalStatus?: string; permissionTier?: string 
   } | null>(null);
 
+  const handleSecureLogout = useCallback(async () => {
+    await supabase.auth.signOut();
+    onLogout();
+  }, [onLogout]);
+
+  // 10-Minute Inactivity Auto-Logout
   useEffect(() => {
-    const checkUserSessionAndProfile = async () => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const resetTimer = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => handleSecureLogout(), 10 * 60 * 1000); // 10 minutes
+    };
+    window.addEventListener('mousemove', resetTimer);
+    window.addEventListener('keypress', resetTimer);
+    resetTimer();
+    return () => {
+      clearTimeout(timeoutId);
+      window.removeEventListener('mousemove', resetTimer);
+      window.removeEventListener('keypress', resetTimer);
+    };
+  }, [handleSecureLogout]);
+
+  // Session & Profile Hydration
+  useEffect(() => {
+    const initSession = async () => {
       try {
         setIsSessionLoading(true);
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession(); // Prevents flash-logout on refresh
         
-        if (user) {
+        if (session?.user) {
           const { data, error } = await supabase
             .from('profiles')
-            .select('full_name, avatar_initials, avatar_url, username, notification_settings, operational_status, permission_tier')
-            .eq('id', user.id)
+            .select('*')
+            .eq('id', session.user.id)
             .single();
 
           if (data && !error) {
@@ -51,37 +71,29 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               initials: data.avatar_initials,
               avatarUrl: data.avatar_url,
               username: data.username,
-              operationalStatus: data.operational_status || 'Pending', // Default to pending if null
-              permissionTier: data.permission_tier || 'General Member' // Default to lowest tier
+              operationalStatus: data.operational_status || 'Pending',
+              permissionTier: data.permission_tier || 'General Member'
             });
           }
+        } else {
+          onLogout();
         }
       } catch (err) {
-        console.error('Session clearance check failed:', err);
+        console.error('Session clearance failed:', err);
       } finally {
         setIsSessionLoading(false);
       }
     };
-    checkUserSessionAndProfile();
-  }, []);
+    initSession();
+  }, [onLogout]);
 
-  const handleSecureLogout = async () => {
-    await supabase.auth.signOut();
-    onLogout();
-  };
-
-  
   const formatGlobalValue = (ghsAmount: number) => {
-    const rate = EXCHANGE_RATES[activeCurrency];
-    const converted = ghsAmount / rate;
+    const converted = ghsAmount / EXCHANGE_RATES[activeCurrency];
     return `${CURRENCY_SYMBOLS[activeCurrency]}${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
   const handleProfileSync = (updatedFields: { name: string; initials: string; avatarUrl: string | null; username?: string }) => {
-    setProfile(prev => {
-      if (!prev) return null;
-      return { ...prev, ...updatedFields };
-    });
+    setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
   };
 
   if (isSessionLoading) {
@@ -92,8 +104,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     );
   }
 
-  // --- THE WAITING ROOM INTERCEPTS ---
-  
   if (profile?.operationalStatus === 'Pending') {
     return (
       <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
@@ -102,7 +112,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           <p className="text-sm text-slate-400 mb-6">Please provide your details for board review.</p>
           <button 
             onClick={async () => {
-              // Quick mockup to submit application. You can expand this to a full form later.
               const { data: { user } } = await supabase.auth.getUser();
               if(user) {
                 await supabase.from('profiles').update({ operational_status: 'Under Review' }).eq('id', user.id);
@@ -123,9 +132,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     return (
       <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
         <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-          <div className="w-16 h-16 mx-auto mb-4 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center">
-             <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          </div>
           <h2 className="text-2xl font-bold mb-2">Application Under Review</h2>
           <p className="text-sm text-slate-400 mb-6">Your workspace access request is currently being reviewed by an Administrator. You will be notified once approved.</p>
           <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
@@ -133,8 +139,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </div>
     );
   }
-
-  // --- SECURE WORKSPACE AREA ---
 
   return (
     <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-[#030712]' : 'bg-slate-50'}`}>
@@ -146,24 +150,24 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       {isSidebarOpen && <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />}
 
       <header className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md ${isDarkMode ? 'bg-[#030712]/80 border-slate-800' : 'bg-slate-50/80 border-slate-200'}`}>
-        <div className="flex items-center gap-3">
-          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg border lg:hidden transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
+        <div className="flex items-center gap-3 min-w-0">
+          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg border lg:hidden transition-colors shrink-0 cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
-          <div className="text-xs sm:text-sm font-semibold capitalize tracking-tight text-slate-400">
-            Viewing Workspace / <span className={isDarkMode ? 'text-white' : 'text-slate-900'}>{activeTab.replace('-', ' ')}</span>
+          <div className="text-xs sm:text-sm font-semibold tracking-tight text-slate-400 truncate">
+            @{profile?.username || 'user'} / <span className={`capitalize ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{activeTab.replace('-', ' ')}</span>
           </div>
         </div>
         
-        <div className="flex items-center gap-4">
-          <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="hidden sm:flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
             {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
               <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2 py-0.5 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
             ))}
           </div>
 
           <button onClick={() => setIsDarkMode(!isDarkMode)} className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '☀️' : '🌙'}</button>
-          <div className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs">
+          <div className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0">
             {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <span>{profile ? profile.initials : '...'}</span>}
           </div>
         </div>
@@ -171,12 +175,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
         {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} formatGlobalValue={formatGlobalValue} />}
-        
-        {/* Pass permissionTier down to enforce read-only status */}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
         {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
         
-        {/* Strictly limit these tabs to Admin or Finance Officers at the layout level */}
         {profile?.permissionTier !== 'General Member' && (
           <>
             {activeTab.startsWith('settings') && <SettingsView subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} isDarkMode={isDarkMode} onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)} />}

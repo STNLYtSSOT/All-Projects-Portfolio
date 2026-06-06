@@ -148,173 +148,80 @@ const handleConfirm2FAVerification = async (e: React.FormEvent) => {
   };
 
     // Automatically fetch user avatar path when component mounts
-  useEffect(() => {
-    const fetchCurrentAvatar = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('avatar_url')
-          .eq('id', user.id)
-          .single();
-
-        if (data?.avatar_url && !error) {
-          setAvatarUrl(data.avatar_url);
-        }
-      } catch (err) {
-        console.error('Failed fetching current profile picture:', err);
-      }
-    };
-
-    fetchCurrentAvatar();
+    const [profileData, setProfileData] = useState({
+    full_name: '', username: '', email: '', phone_number: '', 
+    state: '', country: '', postal_code: '', tax_id: '', department: ''
   });
 
-  const [profileData, setProfileData] = useState({
-  full_name: '',
-  username: '',
-  email: '',
-  phone_number: '',
-  state: '',
-  country: '',
-  postal_code: '',
-  tax_id: '',
-  department: ''
-});
-
-// Generic input change handler for standard text inputs
-const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-  const { name, value } = e.target;
-  setProfileData(prev => ({ ...prev, [name]: value }));
-};
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setProfileData(prev => ({ ...prev, [name]: value }));
+  };
 
   const [notifConfig, setNotifConfig] = useState<NotificationPreferences>({
-  security_alerts: true,
-  dues_reminders: true,
-  activities_digest: false,
-  realtime_alerts: true,
-  team_updates: true,
-  notif_sound: true,
-  quiet_hours: 'None',
-  mentions_comments: true,
-  system_alerts: true,
-  delivery_method: 'None'
-});
+    security_alerts: true, dues_reminders: true, activities_digest: false,
+    realtime_alerts: true, team_updates: true, notif_sound: true, quiet_hours: 'None',
+    mentions_comments: true, system_alerts: true, delivery_method: 'None'
+  });
 
-// Generic state toggler for form checkbox element modifications
-const handleToggleChange = (key: keyof NotificationPreferences) => {
-  setNotifConfig(prev => ({ ...prev, [key]: !prev[key] as unknown }));
-};
+  const handleToggleChange = (key: keyof NotificationPreferences) => setNotifConfig(prev => ({ ...prev, [key]: !prev[key] as unknown }));
+  const handleSelectChange = (key: keyof NotificationPreferences, value: string) => setNotifConfig(prev => ({ ...prev, [key]: value }));
 
-// Selection handler for select input boxes
-const handleSelectChange = (key: keyof NotificationPreferences, value: string) => {
-  setNotifConfig(prev => ({ ...prev, [key]: value }));
-};
-
-// Fetch preferences on mount if current tab matches notifications view context
-useEffect(() => {
-  const fetchNotificationSettings = async () => {
+  const handleSaveNotificationPreferences = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('notification_settings')
-        .eq('id', user.id)
-        .single();
-
-      if (data?.notification_settings && !error) {
-        setNotifConfig(data.notification_settings as NotificationPreferences);
-      }
-    } catch (err) {
-      console.error('Failed reading user notification profiles payload:', err);
+      const { error } = await supabase.from('profiles').update({ notification_settings: notifConfig, updated_at: new Date().toISOString() }).eq('id', user.id);
+      if (error) throw error;
+      setToastMessage('Notification preferences synchronized securely!'); setShowToast(true); setTimeout(() => setShowToast(false), 3000);
+    } catch (err: unknown) {
+      console.error(err); setToastMessage('Error syncing notifications.'); setShowToast(true); setTimeout(() => setShowToast(false), 3000);
     }
   };
 
-  if (subTab === 'notification') {
-    fetchNotificationSettings();
-  }
-}, [subTab]);
-
-
-  const handleSaveNotificationPreferences = async () => {
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        notification_settings: notifConfig,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', user.id);
-
-    if (error) throw error;
-
-    setToastMessage('Notification preferences synchronized securely!');
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
-  } catch (err: unknown) {
-    console.error('Failed updates on metadata structures profile settings:', err);
-    setToastMessage('Error syncing notifications.');
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
-  }
-};
-
-
-
   const [isLoading, setIsLoading] = useState(true);
 
+  // THE NEW UNIFIED HYDRATION ENGINE
   useEffect(() => {
-    const fetchCompleteProfileData = async () => {
+    const initializeSettingsData = async () => {
       try {
         setIsLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
 
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .single();
+        const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
 
         if (data && !error) {
           setAvatarUrl(data.avatar_url);
-          setProfileData({
-            full_name: data.full_name || '',
-            username: data.username || '',
-            email: data.email || '',
-            phone_number: data.phone_number || '',
-            state: data.state || '',
-            country: data.country || '',
-            postal_code: data.postal_code || '',
-            tax_id: data.tax_id || '',
-            department: data.department || ''
-          });
           
-          onProfileUpdate({
-            name: data.full_name || '',
-            initials: data.avatar_initials || '',
-            avatarUrl: data.avatar_url,
-            username: data.username || ''
+          if (data.notification_settings) {
+            setNotifConfig(data.notification_settings as NotificationPreferences);
+          }
+          
+          setProfileData({
+            full_name: data.full_name || '', username: data.username || '', email: data.email || '',
+            phone_number: data.phone_number || '', state: data.state || '', country: data.country || '',
+            postal_code: data.postal_code || '', tax_id: data.tax_id || '', department: data.department || ''
           });
+
+          if (subTab === 'profile') {
+            onProfileUpdate({
+              name: data.full_name || '', initials: data.avatar_initials || '',
+              avatarUrl: data.avatar_url, username: data.username || ''
+            });
+          }
         }
       } catch (err) {
-        console.error('Failed fetching full database workspace details profile:', err);
+        console.error('Settings hydration failed:', err);
       } finally {
         setIsLoading(false);
       }
     };
 
-    if (subTab === 'profile') {
-      fetchCompleteProfileData();
-    }
+    initializeSettingsData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab]);
+
 
     if (isLoading) {
     return (
@@ -464,7 +371,7 @@ useEffect(() => {
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Update Password</h3>
           <form className="grid grid-cols-1 md:grid-cols-2 gap-4" onSubmit={handlePasswordUpdate}>
   <div className="space-y-1.5 relative">
-    <label className="text-xs font-medium text-slate-300">Old Password</label>
+    <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Old Password</label>
     <input 
       type={showPass ? 'text' : 'password'} 
       placeholder="Password" 
@@ -475,7 +382,7 @@ useEffect(() => {
   </div>
   
   <div className="space-y-1.5 relative">
-    <label className="text-xs font-medium text-slate-300">New Password</label>
+    <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>New Password</label>
     <input 
       type={showPass ? 'text' : 'password'} 
       placeholder="New Password" 
@@ -533,7 +440,7 @@ useEffect(() => {
       </div>
 
       {/* Render the raw SVG QR string directly onto the browser canvas page layer */}
-      <div className="my-5 p-3 bg-white rounded-xl flex items-center justify-center w-40 h-40 mx-auto" dangerouslySetInnerHTML={{ __html: mfaQrSvg }} />
+      <div className="my-5 p-3 bg-white rounded-xl flex items-center justify-center w-48 h-48 mx-auto [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: mfaQrSvg }} />
 
       <form onSubmit={handleConfirm2FAVerification} className="space-y-4">
         <div className="space-y-1">
@@ -603,15 +510,15 @@ useEffect(() => {
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Email Notifications</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.security_alerts} onChange={() => handleToggleChange('security_alerts')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>Security Alerts</span>
           </label>
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.dues_reminders} onChange={() => handleToggleChange('dues_reminders')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>Dues Payment Reminders</span>
           </label>
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.activities_digest} onChange={() => handleToggleChange('activities_digest')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>Activities Summary Digest</span>
           </label>
@@ -622,18 +529,18 @@ useEffect(() => {
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Push Notifications</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.realtime_alerts} onChange={() => handleToggleChange('realtime_alerts')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>Real-Time Alerts</span>
           </label>
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.team_updates} onChange={() => handleToggleChange('team_updates')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>Team Activity Updates</span>
           </label>
         </div>
         
         <div className="border-t border-slate-800/60 pt-4 flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer`}>
             <div className="relative inline-flex items-center">
               <input type="checkbox" className="sr-only peer" checked={notifConfig.notif_sound} onChange={() => handleToggleChange('notif_sound')} />
               <div className="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-slate-400 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 peer-checked:after:bg-white" />
@@ -642,7 +549,7 @@ useEffect(() => {
           </label>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-medium text-slate-400 whitespace-nowrap">Quiet Hours</span>
+            <span className={`text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-700'} whitespace-nowrap`}>Quiet Hours</span>
             <select value={notifConfig.quiet_hours} onChange={(e) => handleSelectChange('quiet_hours', e.target.value)} className={`px-3 py-1.5 bg-[#161C2A] border border-slate-800 text-white rounded-lg text-xs font-medium focus:outline-hidden ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}>
               <option value="None">None</option>
               <option value="10 PM - 7 AM">10 PM - 7 AM</option>
@@ -656,11 +563,11 @@ useEffect(() => {
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">In-App Notifications</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.mentions_comments} onChange={() => handleToggleChange('mentions_comments')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>Mentions & Comments</span>
           </label>
-          <label className="flex items-center gap-3 text-xs font-medium text-slate-300 cursor-pointer select-none">
+          <label className={`flex items-center gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.system_alerts} onChange={() => handleToggleChange('system_alerts')} className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>System Alerts</span>
           </label>
@@ -736,7 +643,7 @@ useEffect(() => {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Full Name</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Full Name</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">👤</span>
           <input type="text" name="full_name" value={profileData.full_name} onChange={handleInputChange} className={iconInputClass} required />
@@ -744,7 +651,7 @@ useEffect(() => {
       </div>
 
       <div className="space-y-1.5">
-  <label className="text-xs font-medium text-slate-300">Corporate Department</label>
+  <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Corporate Department</label>
   <div className="relative">
     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🏢</span>
     <input 
@@ -759,7 +666,7 @@ useEffect(() => {
 </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Username</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Username</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">@</span>
           <input type="text" name="username" value={profileData.username} onChange={handleInputChange} className={iconInputClass} required />
@@ -767,7 +674,7 @@ useEffect(() => {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Email Address</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Email Address</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">✉️</span>
           <input type="email" name="email" value={profileData.email} onChange={handleInputChange} className={iconInputClass} required />
@@ -775,7 +682,7 @@ useEffect(() => {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Phone Number (optional)</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Phone Number (optional)</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📞</span>
           <input type="text" name="phone_number" value={profileData.phone_number} onChange={handleInputChange} className={iconInputClass} />
@@ -791,7 +698,7 @@ useEffect(() => {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">State</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>State</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📍</span>
           <input type="text" name="state" value={profileData.state} onChange={handleInputChange} className={iconInputClass} />
@@ -799,7 +706,7 @@ useEffect(() => {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Country</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Country</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🌐</span>
           <input type="text" name="country" value={profileData.country} onChange={handleInputChange} className={iconInputClass} />
@@ -807,7 +714,7 @@ useEffect(() => {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Postal code</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Postal code</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📮</span>
           <input type="text" name="postal_code" value={profileData.postal_code} onChange={handleInputChange} className={iconInputClass} />
@@ -815,7 +722,7 @@ useEffect(() => {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-300">Tax ID</label>
+        <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Tax ID</label>
         <div className="relative">
           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📄</span>
           <input type="text" name="tax_id" value={profileData.tax_id} onChange={handleInputChange} className={iconInputClass} />

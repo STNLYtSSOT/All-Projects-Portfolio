@@ -177,11 +177,11 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Total Collected</p>
-          <p className="text-2xl font-bold mt-2 tracking-tight text-emerald-500">{formatCurrencyValue(totalCollectedPoolGhs)}</p>
+          <p className={`text-2xl font-bold mt-2 tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Outstanding Balances</p>
-          <p className="text-2xl font-bold mt-2 tracking-tight text-rose-500">{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
+          <p className={`text-2xl font-bold mt-2 tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Total Expected Pool</p>
@@ -195,10 +195,11 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
           <div className="flex gap-2 w-full sm:w-auto">
             <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px' }} />
             
-            {/* RBAC: Only Admin or Finance Officer can log payments */}
-            {permissionTier !== 'General Member' && (
-              <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-xl transition-colors cursor-pointer shrink-0">+ Log Payment</button>
-            )}
+            {/* RBAC: Only Admin or Financial Analyst can log payments */}
+            {(permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
+            <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer">+ Log Payment</button>
+)}
+
           </div>
         </div>
         
