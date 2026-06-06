@@ -95,7 +95,12 @@ const handleConfirm2FAVerification = async (e: React.FormEvent) => {
 
 
   const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
-  const inputClass = `w-full px-4 py-2.5 bg-[#161C2A] border rounded-xl text-sm text-white focus:outline-hidden focus:border-indigo-500 transition-colors ${isDarkMode ? 'border-slate-800' : 'border-slate-200 bg-slate-50 text-slate-900'}`;
+  
+  const inputClass = `w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
+    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+  }`;
+
+   
 
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');

@@ -7,20 +7,20 @@ interface SidebarProps {
   onLogout: () => void;
   setMobileSidebarOpen?: (open: boolean) => void;
   isSidebarOpen: boolean;
+  permissionTier: string; // Added permissionTier prop
 }
 
-export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout, setMobileSidebarOpen, isSidebarOpen }: SidebarProps) {
+export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout, setMobileSidebarOpen, isSidebarOpen, permissionTier }: SidebarProps) {
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
     assets: false,
     transactions: false,
     logs: false,
     settings: false,
-
   });
 
   const handleTabClick = (tabId: string) => {
     setActiveTab(tabId);
-    if (setMobileSidebarOpen) setMobileSidebarOpen(false); // Automatically closes drawer layout on tap
+    if (setMobileSidebarOpen) setMobileSidebarOpen(false);
   };
 
   const navClass = (tabId: string) => `
@@ -38,29 +38,17 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
   `;
 
   return (
-    
     <aside className={`w-64 fixed inset-y-0 left-0 z-50 flex flex-col border-r h-screen transition-transform duration-300 ease-in-out lg:translate-x-0 ${
       isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
     } ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
 
-      
-      {/* Brand Workspace Profile Row */}
       <div className="h-16 flex items-center px-6 border-b border-inherit">
         <div className="flex items-center gap-3">
-          {/* Real Integrated Quadra Assets Logo */}
-          <img 
-            src="logo.svg" 
-            alt="Quadra Assets Logo" 
-            className="h-6 w-6 object-contain aspect-square shrink-0 mix-blend-screen brightness-125"
-            loading="eager"
-          />
-          <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-            Quadra Assets Corp
-          </span>
+          <img src="logo.svg" alt="Quadra Assets Corp" className="h-6 w-6 object-contain aspect-square shrink-0 mix-blend-screen brightness-125" loading="eager" />
+          <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Quadra Assets Corp</span>
         </div>
       </div>
 
-      {/* Main Core Navigation Track */}
       <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
         <div onClick={() => handleTabClick('dashboard')} className={navClass('dashboard')}>
           <div className="flex items-center gap-3">
@@ -69,30 +57,36 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
           </div>
         </div>
 
-        <div onClick={() => handleTabClick('users')} className={navClass('users')}>
-          <div className="flex items-center gap-3">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354l1.104-.552a1.012 1.012 0 011.39.414l2.122 4.244a1.014 1.014 0 01-.415 1.391L15 10.414V13a1 1 0 01-1 1h-4a1 1 0 01-1-1v-2.586l-1.205-.603a1.014 1.014 0 01-.415-1.391l2.122-4.244a1.013 1.013 0 011.39-.414L12 4.354z" /></svg>
-            <span>Users</span>
-          </div>
-        </div>
-
-        {/* Accordions */}
-        <div>
-          <div onClick={() => setOpenMenus(p => ({...p, assets: !p.assets}))} className={navClass('assets-parent')}>
+        {/* Restricted: Users View (Admin Only) */}
+        {permissionTier === 'Admin' && (
+          <div onClick={() => handleTabClick('users')} className={navClass('users')}>
             <div className="flex items-center gap-3">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-              <span>Assets</span>
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354l1.104-.552a1.012 1.012 0 011.39.414l2.122 4.244a1.014 1.014 0 01-.415 1.391L15 10.414V13a1 1 0 01-1 1h-4a1 1 0 01-1-1v-2.586l-1.205-.603a1.014 1.014 0 01-.415-1.391l2.122-4.244a1.013 1.013 0 011.39-.414L12 4.354z" /></svg>
+              <span>Users</span>
             </div>
           </div>
-          {openMenus.assets && (
-            <div className="mt-1 space-y-1">
-              <div onClick={() => handleTabClick('assets-capital')} className={subNavClass('assets-capital')}>Capital</div>
-              <div onClick={() => handleTabClick('assets-liabilities')} className={subNavClass('assets-liabilities')}>Liabilities</div>
-            </div>
-          )}
-        </div>
+        )}
 
-        {/* Transactions */}
+        {/* Restricted: Assets (Admin/Finance Only) */}
+        {permissionTier !== 'General Member' && (
+          <div>
+            <div onClick={() => setOpenMenus(p => ({...p, assets: !p.assets}))} className={navClass('assets-parent')}>
+              <div className="flex items-center gap-3">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                <span>Assets</span>
+              </div>
+            </div>
+            {openMenus.assets && (
+              <div className="mt-1 space-y-1">
+                <div onClick={() => handleTabClick('assets-capital')} className={subNavClass('assets-capital')}>Capital</div>
+                <div onClick={() => handleTabClick('assets-liabilities')} className={subNavClass('assets-liabilities')}>Liabilities</div>
+                <div onClick={() => handleTabClick('assets-calculator')} className={subNavClass('assets-calculator')}>Interest Calculator</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Transactions (Always available - Read Only mode handled in view) */}
         <div>
           <div onClick={() => setOpenMenus(p => ({...p, transactions: !p.transactions}))} className={navClass('transactions-parent')}>
             <div className="flex items-center gap-3">
@@ -108,33 +102,33 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
           )}
         </div>
 
-                {/* Stats Tab */}
-        <div onClick={() => handleTabClick('stats')} className={navClass('stats')}>
-          <div className="flex items-center gap-3">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10a2 2 0 01-2 2h-2a2 2 0 01-2-2zm9 0v-4a2 2 0 00-2-2h-2a2 2 0 00-2 2v4a2 2 0 002 2h2a2 2 0 002-2z" /></svg>
-            <span>Stats</span>
-          </div>
-        </div>
-
-                {/* Logs Accordion */}
-        <div>
-          <div onClick={() => setOpenMenus(p => ({...p, logs: !p.logs}))} className={navClass('logs-parent')}>
-            <div className="flex items-center gap-3">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.168.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
-              <span>Logs</span>
+        {/* Stats & Logs (Restricted) */}
+        {permissionTier !== 'General Member' && (
+          <>
+            <div onClick={() => handleTabClick('stats')} className={navClass('stats')}>
+              <div className="flex items-center gap-3">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10a2 2 0 01-2 2h-2a2 2 0 01-2-2zm9 0v-4a2 2 0 00-2-2h-2a2 2 0 00-2 2v4a2 2 0 002 2h2a2 2 0 002-2z" /></svg>
+                <span>Stats</span>
+              </div>
             </div>
+            <div>
+              <div onClick={() => setOpenMenus(p => ({...p, logs: !p.logs}))} className={navClass('logs-parent')}>
+                <div className="flex items-center gap-3">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.168.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+                  <span>Logs</span>
+                </div>
+              </div>
+              {openMenus.logs && (
+                <div className="mt-1 space-y-1">
+                  <div onClick={() => handleTabClick('logs-minutes')} className={subNavClass('logs-minutes')}>Browse minutes</div>
+                  <div onClick={() => handleTabClick('logs-balance-sheet')} className={subNavClass('logs-balance-sheet')}>Generate balance sheet</div>
+                  <div onClick={() => handleTabClick('logs-records')} className={subNavClass('logs-records')}>Records</div>
+                </div>
+              )}
             </div>
-          {openMenus.logs && (
-            <div className="mt-1 space-y-1">
-              <div onClick={() => handleTabClick('logs-minutes')} className={subNavClass('logs-minutes')}>Browse minutes</div>
-              <div onClick={() => handleTabClick('logs-balance-sheet')} className={subNavClass('logs-balance-sheet')}>Generate balance sheet</div>
-              <div onClick={() => handleTabClick('logs-records')} className={subNavClass('logs-records')}>Records</div>
-            </div>
-          )}
-        </div>
+          </>
+        )}
 
-
-        {/* Messages Tab */}
         <div onClick={() => handleTabClick('messages')} className={navClass('messages')}>
           <div className="flex items-center gap-3">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
@@ -142,7 +136,7 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
           </div>
         </div>
 
-        {/* Settings Accordion */}
+        {/* Settings (Always available) */}
         <div>
           <div onClick={() => setOpenMenus(p => ({...p, settings: !p.settings}))} className={navClass('settings-parent')}>
             <div className="flex items-center gap-3">
@@ -159,8 +153,6 @@ export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout,
           )}
         </div>
 
-
-        {/* Logout Control Action Button */}
         <div onClick={onLogout} className="pt-4 mt-4 border-t border-slate-800/40">
           <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>

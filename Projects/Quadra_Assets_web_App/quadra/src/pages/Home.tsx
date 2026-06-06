@@ -216,7 +216,7 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
                 />
                 <div>
                   <h4 className="text-[10px] font-bold">Amo Kofi Manu Asare</h4>
-                  <p className="text-[8px] text-slate-500">Chief of Agric Architecture</p>
+                  <p className="text-[8px] text-slate-500">Business And Ground Operations Lead</p>
                 </div>
               </div>
             </div>
