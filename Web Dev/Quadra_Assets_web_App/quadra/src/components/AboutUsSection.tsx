@@ -37,9 +37,9 @@ export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
               </span>
             </h2>
             <p className={`text-xs sm:text-sm leading-relaxed ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Quadra Assets is a forward-thinking investment firm founded by five dynamic
+              Quadra Assets is a forward-thinking organizational body founded by five dynamic
               university graduates united by a singular, ambitious mission: to revolutionize
-              asset management across Africa. Born from a shared vision during our academic
+              asset acquisition across Africa. Born from a shared vision during our academic
               years, we combined our collective expertise in financial analysis, economics,
               and resource management to form a structured, modern corporation designed to
               scale. We refuse to stay safe in traditional silos. Instead, we bridge the gap

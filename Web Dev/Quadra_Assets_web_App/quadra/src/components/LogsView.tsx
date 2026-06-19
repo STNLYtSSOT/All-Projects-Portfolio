@@ -28,7 +28,10 @@ interface DocumentItem {
 
   const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
   const badgeBg = isDarkMode ? 'bg-[#161C2A] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200';
-  const inputBg = isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900';
+  
+  const inputBg = `px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${
+    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+  }`;
 
   const headingInfo = type === 'minutes' ? {
     title: 'Board Meeting Minutes',

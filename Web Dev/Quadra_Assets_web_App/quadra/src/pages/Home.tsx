@@ -216,7 +216,7 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
                 />
                 <div>
                   <h4 className="text-[10px] font-bold">Amo Kofi Manu Asare</h4>
-                  <p className="text-[8px] text-slate-500">Chief of Agric Architecture</p>
+                  <p className="text-[8px] text-slate-500">Business And Ground Operations Lead</p>
                 </div>
               </div>
             </div>
@@ -386,7 +386,7 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="Enter your email"
-                        className={`w-full px-4 py-3 bg-[#161C2A] border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                        className={`w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                       />
                     </div>
 
@@ -400,7 +400,7 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="Enter your password"
-                          className={`w-full px-4 py-3 pr-11 bg-[#161C2A] border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                          className={`w-full px-4 py-3 pr-11 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                         />
                         <button
                           type="button"
@@ -440,7 +440,7 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="Re-enter your password"
-                          className={`w-full px-4 py-3 bg-[#161C2A] border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                          className={`w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                         />
                       
                           
@@ -594,6 +594,5 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
       </GridBackground>
     );
   }
-
 
 

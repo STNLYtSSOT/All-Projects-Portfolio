@@ -19,7 +19,7 @@ interface MessageRecord {
 
 export default function MessagesView({ isDarkMode }: { isDarkMode: boolean }) {
   const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
-  const chatItemBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
+  //const chatItemBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
 
   const [users, setUsers] = useState<ProfileRecord[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -107,7 +107,8 @@ useEffect(() => {
       
       {/* LEFT PANE: Live Workspace Profiles List */}
       <div className="lg:col-span-4 border-r border-inherit flex flex-col overflow-y-auto divide-y divide-slate-800/40">
-        <div className="p-4">
+        <div className={`w-full px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden ${
+  isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`}>
           <input type="text" placeholder="Search conversations..." className={`w-full px-3 py-1.5 rounded-lg text-xs bg-[#161C2A] border border-slate-800 text-white placeholder-slate-500 focus:outline-hidden ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`} />
         </div>
         <div className="flex-1 overflow-y-auto space-y-0.5 p-2">
@@ -137,7 +138,8 @@ useEffect(() => {
                 const isOutgoing = msg.sender_id === currentUser;
                 return (
                   <div key={msg.id} className={`flex gap-3 max-w-[80%] ${isOutgoing ? 'ml-auto justify-end' : ''}`}>
-                    <div className={`p-3 rounded-2xl ${isOutgoing ? 'rounded-tr-none bg-indigo-600 text-white' : `rounded-tl-none ${chatItemBg}`}`}>
+                    <div className={`flex-1 px-4 py-2.5 rounded-xl text-xs border focus:outline-hidden ${
+  isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`}>
                       <p className="leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                       <span className={`text-[9px] font-medium mt-1 block ${isOutgoing ? 'text-indigo-200 text-right' : 'text-slate-500 text-left'}`}>
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

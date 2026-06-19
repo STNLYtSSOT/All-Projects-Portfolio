@@ -45,7 +45,10 @@ const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
   const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
   const cardBg = isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-50 border-slate-100';
-  const formInputStyle = `px-3 py-2 text-xs rounded-xl border focus:outline-hidden bg-[#161C2A] text-white border-slate-800 ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`;
+  
+  const formInputStyle = `px-3 py-2 text-xs rounded-xl border focus:outline-hidden transition-colors ${
+    isDarkMode ? 'bg-[#161C2A] text-white border-slate-800' : 'bg-slate-50 border-slate-300 text-slate-900'
+  }`;
 
   // Unified data loader block safely isolating dependencies 
   useEffect(() => {
