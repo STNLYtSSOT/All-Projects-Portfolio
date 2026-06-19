@@ -195,7 +195,7 @@ export default function Home() {
 
             {/* Article 2: Agriculture & News Placeholder */}
             <Link to="/articles/agric-placeholder" className="group block">
-              <div className="aspect-[4/3] w-full bg-gray-100 mb-6 overflow-hidden rounded-md">
+              <div className="aspect-4/3 w-full bg-gray-100 mb-6 overflow-hidden rounded-md">
                  <div className="w-full h-full flex items-center justify-center text-gray-400 group-hover:scale-105 transition-transform duration-700 ease-out">
                    [ Dynamic Graphic: Ghanaian Agriculture / Global News ]
                  </div>
