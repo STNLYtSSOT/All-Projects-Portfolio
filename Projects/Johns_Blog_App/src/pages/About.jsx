@@ -22,7 +22,6 @@ const VALUES = [
       <svg width="36" height="36" viewBox="0 0 36 36" fill="none"
            stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
         <circle cx="18" cy="18" r="14" />
-        {/* Quarter-fill slice — matches the pie-segment icon in reference */}
         <path d="M18 4 L18 18 L4 18" />
       </svg>
     ),
@@ -45,7 +44,6 @@ const VALUES = [
     icon: (
       <svg width="36" height="36" viewBox="0 0 36 36" fill="none"
            stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        {/* Arrow-in-circle — top-right diagonal arrow */}
         <circle cx="18" cy="18" r="14" />
         <path d="M13 23 L23 13 M18 13 L23 13 L23 18" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -91,23 +89,21 @@ export default function About() {
   }, []);
 
   return (
-    // Changed from stark white to a very soft icy blue tint
     <div className="w-full bg-[#f6fafe]">
 
       {/* ══════════════════════════════════════════════════════════
           SECTION 1 — HERO
-          Left: sky-blue panel + Vertical Forecast card
+          Left: blue_Gradient background panel + Vertical Forecast card
           Right: soft blue panel + hook quote
       ══════════════════════════════════════════════════════════ */}
       <section className="grid grid-cols-1 lg:grid-cols-2 min-h-screen">
 
-        {/* ── Left: Blue atmosphere ── */}
+        {/* ── Left: Blue atmosphere (Replaced CSS with Background Image) ── */}
         <div
-          className="relative flex items-center justify-center
-                     px-10 py-20 lg:py-28 min-h-[55vh] lg:min-h-screen"
-          style={{ background: 'linear-gradient(160deg, #b6d9f5 0%, #cce7fc 100%)' }}
+          className="relative flex items-center justify-center px-10 py-20 lg:py-28 min-h-[55vh] lg:min-h-screen bg-cover bg-center"
+          style={{ backgroundImage: "url('/blue_Gradient background.png')" }}
         >
-          {/* Vertical Forecast card matching the first screenshot */}
+          {/* Vertical Forecast card */}
           <div
             className="w-full max-w-sm bg-white/95 backdrop-blur-sm rounded-3xl p-6 relative overflow-hidden"
             style={{ boxShadow: '0 12px 40px rgba(0,0,0,0.08)' }}
@@ -164,10 +160,12 @@ export default function About() {
 
       {/* ══════════════════════════════════════════════════════════
           SECTION 2 — MY VALUES
-          Centered heading + 4 styled cards
+          Now wrapped entirely in Values section.png
       ══════════════════════════════════════════════════════════ */}
-      {/* Divider softened to match the blue theme */}
-      <section className="border-t border-[#d3e5f5] py-24 px-6 md:px-10">
+      <section 
+        className="border-t border-[#d3e5f5] py-24 px-6 md:px-10 bg-cover bg-center"
+        style={{ backgroundImage: "url('/Values section.png')" }}
+      >
         <div className="max-w-7xl mx-auto">
 
           <h2 className="text-4xl md:text-5xl font-bold text-slate-900
@@ -177,7 +175,6 @@ export default function About() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {VALUES.map((v, i) => (
-              // Cards tinted slightly deeper blue with a soft border to match the aesthetic
               <div key={i} className="rounded-2xl p-7 border border-[#dceaf7]"
                    style={{ backgroundColor: '#eef5fc' }}>
                 <div className="text-slate-700 mb-5">{v.icon}</div>
@@ -194,43 +191,31 @@ export default function About() {
 
       {/* ══════════════════════════════════════════════════════════
           SECTION 3 — MY STORY
-          Left: Figma portrait placeholder (full bleed)
+          Left: Portrait sitting on Gradient background.png + SVG Frame
           Right: label + name + bio
       ══════════════════════════════════════════════════════════ */}
       <section className="border-t border-[#d3e5f5] grid grid-cols-1 lg:grid-cols-2">
 
-        {/* ── Left: Figma placeholder ── */}
+        {/* ── Left: Portrait Container ── */}
         <div
-          className="relative min-h-120 lg:min-h-170 flex items-center justify-center"
-          style={{ backgroundColor: '#C2D8EE' }}
+          className="relative min-h-120 lg:min-h-170 flex items-center justify-center p-8 lg:p-16 bg-cover bg-center"
+          style={{ backgroundImage: "url('/Gradient background.png')" }}
         >
-          {/* Dashed boundary — remove once Figma export is ready */}
-          <div
-            className="absolute inset-6 rounded-2xl flex flex-col
-                       items-center justify-center text-center px-8"
-            style={{ border: '2px dashed rgba(96,165,250,0.55)' }}
-          >
-            {/* Image icon */}
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center mb-4"
-              style={{ backgroundColor: 'rgba(147,197,253,0.5)' }}
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
-                   stroke="#3b82f6" strokeWidth="1.5" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <path d="M21 15 L16 10 L5 21" strokeLinejoin="round" />
-              </svg>
-            </div>
+          {/* By wrapping both images in this relative div, the SVG anchors to the portrait instead of the screen edge */}
+          <div className="relative inline-block">
+            {/* === SVG FRAME OVERLAY === */}
+            <img 
+              src="/Frame 2.svg" 
+              alt="Decorative Frame Overlay" 
+              className="absolute -top-16 -left-16 md:-top-20 md:-left-24 w-60 md:w-80 rotate-[-15deg] z-20 pointer-events-none drop-shadow-md max-w-none"
+            />
 
-            <p className="text-blue-500 font-semibold text-xs uppercase tracking-widest mb-2">
-              Figma Design Placeholder
-            </p>
-            <p className="text-xs leading-relaxed max-w-60"
-               style={{ color: 'rgba(96,165,250,0.85)' }}>
-              Your blue / duotone portrait with decorative circle overlays goes
-              here. Export from Figma and swap&nbsp;this&nbsp;out.
-            </p>
+            {/* ── Actual Portrait ── */}
+            <img 
+              src="/John_Newman.jpeg" 
+              alt="John Newman Portrait" 
+              className="relative z-10 w-full max-w-sm lg:max-w-md rounded-2xl shadow-2xl object-cover"
+            />
           </div>
         </div>
 

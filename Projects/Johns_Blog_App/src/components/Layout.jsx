@@ -3,7 +3,7 @@ import { Link, Outlet } from 'react-router-dom';
 
 export default function Layout() {
 
-    const [showTopBtn, setShowTopBtn] = useState(false);
+  const [showTopBtn, setShowTopBtn] = useState(false);
 
   // Listen for scrolling to show/hide the button
   useEffect(() => {
@@ -30,43 +30,46 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex flex-col font-sans bg-white">
       {/* NAVIGATION - Seamless Yellow */}
-        <nav className="fixed top-0 w-full z-50 bg-white/10 backdrop-blur-md border-b border-white/20 transition-all duration-300">
-  <div className="flex justify-between items-center p-4 md:px-8">
-    
-    {/* Logo/Name */}
-    <Link to="/" className="text-xl font-black text-slate-900 tracking-tight">
-      John Newman's Blog
-    </Link>
+      <nav className="fixed top-0 w-full z-50 bg-white/10 backdrop-blur-md border-b border-white/20 transition-all duration-300">
+        <div className="flex justify-between items-center p-4 md:px-8">
+          
+          {/* Logo/Name */}
+          <Link to="/" className="text-xl font-black text-slate-900 tracking-tight">
+            John Newman's Blog
+          </Link>
 
-    {/* Links */}
-    <div className="flex space-x-6 text-sm font-semibold text-slate-800">
-      <Link to="/" className="hover:text-black transition-colors">Home</Link>
-      <Link to="/articles" className="hover:text-black transition-colors">Articles</Link>
-      <Link to="/about" className="hover:text-black transition-colors">About</Link>
-    </div>
+          {/* Links */}
+          <div className="flex space-x-6 text-sm font-semibold text-slate-800">
+            <Link to="/" className="hover:text-black transition-colors">Home</Link>
+            <Link to="/articles" className="hover:text-black transition-colors">Articles</Link>
+            <Link to="/about" className="hover:text-black transition-colors">About</Link>
+          </div>
 
-  </div>
-</nav>
+        </div>
+      </nav>
 
       {/* MAIN CONTENT AREA */}
       <main className="grow w-full">
         <Outlet />
       </main>
 
-      {/* FOOTER - The Calm Sea Blue Anchor */}
-      <footer className="w-full bg-[#C5E0F6] pt-16 pb-8 px-8 border-t-2 border-black">
+      {/* FOOTER - Updated to use the custom gradient background image */}
+      <footer 
+        className="w-full pt-16 pb-8 px-8 border-t-2 border-black bg-cover bg-center"
+        style={{ backgroundImage: "url('/blue_Gradient background.png')" }}
+      >
         <div className="max-w-7xl mx-auto">
 
-            {/* FLOATING BACK-TO-TOP BUTTON */}
-            {showTopBtn && (
+          {/* FLOATING BACK-TO-TOP BUTTON */}
+          {showTopBtn && (
             <button
-                onClick={goToTop}
-                className="fixed bottom-8 right-8 z-50 flex items-center justify-center w-14 h-14 bg-[#EAF528] border-2 border-black text-black text-2xl font-black rounded-full shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all duration-200"
-                aria-label="Back to top"
-                >
-                ↑
+              onClick={goToTop}
+              className="fixed bottom-8 right-8 z-50 flex items-center justify-center w-14 h-14 bg-[#EAF528] border-2 border-black text-black text-2xl font-black rounded-full shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all duration-200"
+              aria-label="Back to top"
+            >
+              ↑
             </button>
-            )}
+          )}
           
           {/* Newsletter Section */}
           <div className="mb-16 max-w-2xl">

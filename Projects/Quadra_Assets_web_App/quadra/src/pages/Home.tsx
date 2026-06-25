@@ -254,7 +254,7 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
               </p>
               <div className="flex items-center gap-3">
                 <img 
-                    src="pic-john.jpg" 
+                    src="pic-john.jpeg" 
                     alt="Profile" 
                     className="w-8 h-8 rounded-full object-cover bg-slate-700" 
                 />
