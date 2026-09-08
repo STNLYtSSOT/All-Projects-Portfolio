@@ -26,7 +26,10 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
       // first — a leftover pending factor from an earlier attempt was
       // what originally suppressed a fresh QR code from being issued.
       const { data: existingFactors } = await supabase.auth.mfa.listFactors();
-      const staleTotp = existingFactors?.totp?.find(f => f.status === 'unverified');
+      const staleTotp = existingFactors?.totp?.find((factor) => {
+        const status = String((factor as { status?: string | null }).status ?? '').toLowerCase();
+        return status === 'unverified' || status === 'pending' || status === 'pending_enrollment';
+      });
       if (staleTotp) {
         await supabase.auth.mfa.unenroll({ factorId: staleTotp.id });
       }
