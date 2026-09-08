@@ -1,24 +1,30 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
-
+import { type CurrencyCode } from '../lib/currency';
+import Toast from './Toast';
+import { useToast } from './useToast';
 
 interface DashboardViewProps {
   isDarkMode: boolean;
-  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
+  activeCurrency: CurrencyCode;
   formatGlobalValue: (ghsAmount: number) => string;
+  onNavigateToStats: () => void;
 }
 
 interface RecentActivity { id: string; desc: string; type: 'capital' | 'liability' | 'due' | 'portfolio'; ghs: number; date: string }
 
-export default function DashboardView({ isDarkMode, activeCurrency, formatGlobalValue }: DashboardViewProps) {
+export default function DashboardView({ isDarkMode, activeCurrency, formatGlobalValue, onNavigateToStats }: DashboardViewProps) {
   const [metrics, setMetrics] = useState({ totalAssets: 0, liabilities: 0, duesCollected: 0, portfolioWorth: 0 });
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const { showToast, toastMessage, triggerToast } = useToast();
 
   useEffect(() => {
     const aggregateRealtimeDatabaseMetrics = async () => {
       try {
         setLoading(true);
+        setHasLoadError(false);
         // 1. Fetch data concurrently across all relevant operational tables
         const [ledgerRes, duesRes, portfolioRes] = await Promise.all([
           supabase.from('company_ledgers').select('*'),
@@ -52,13 +58,18 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
         setActivities(compiledActivity);
       } catch (err) {
         console.error('Failed computing operational workspace metrics:', err);
+        // FIX: this previously failed completely silently — a fetch
+        // failure looked identical to "no data yet" to the user, with
+        // only a console.error nobody but a developer would ever see.
+        setHasLoadError(true);
+        triggerToast('Could not load your workspace metrics. Please try refreshing.', 4000);
       } finally {
         setLoading(false);
       }
     };
 
     aggregateRealtimeDatabaseMetrics();
-  }, [activeCurrency]);
+  }, [activeCurrency, triggerToast]);
 
   if (loading) return <div className="text-center p-12 text-slate-400 text-xs tracking-wide">Recalculating real-time workspace metrics...</div>;
 
@@ -86,7 +97,9 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
           <h4 className="text-sm font-bold text-white mb-4">Workspace Recent Activity Logs</h4>
           <div className="space-y-3">
             {activities.length === 0 ? (
-              <p className="text-xs text-slate-500">No recent ledger rows detected across your organization.</p>
+              <p className="text-xs text-slate-500">
+                {hasLoadError ? 'Could not load recent activity — please try refreshing.' : 'No recent ledger rows detected across your organization.'}
+              </p>
             ) : activities.map((act) => (
               <div key={act.id} className={`flex items-center justify-between p-3.5 rounded-xl border ${isDarkMode ? 'bg-[#121824] border-slate-800/60' : 'bg-slate-50 border-slate-200'}`}>
                 <div>
@@ -101,7 +114,13 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
           </div>
         </div>
 
-        <div className="lg:col-span-5 p-6 rounded-2xl bg-linear-to-br from-indigo-600 to-purple-800 text-white flex flex-col justify-between">
+        <div
+          onClick={onNavigateToStats}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onNavigateToStats(); }}
+          className="lg:col-span-5 p-6 rounded-2xl bg-linear-to-br from-indigo-600 to-purple-800 text-white flex flex-col justify-between cursor-pointer hover:brightness-110 transition-all"
+        >
           <div>
             <p className="text-xs opacity-75 uppercase tracking-wider font-bold text-indigo-200">Net Portfolio Allocation</p>
             <h2 className="text-3xl font-black mt-3 tracking-tight">{formatGlobalValue(metrics.portfolioWorth)}</h2>
@@ -109,6 +128,8 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
           <p className="text-xs opacity-80 mt-12 font-medium hover:translate-x-1 transition-transform cursor-pointer">View full performance dashboards →</p>
         </div>
       </div>
+
+      {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );
 }

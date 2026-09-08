@@ -1,0 +1,262 @@
+import { supabase } from '../supabaseClient';
+import { getContainerBg } from '../lib/theme';
+import type { ProfileFormData } from './useSettingsProfile';
+
+interface ProfileSettingsPanelProps {
+  isDarkMode: boolean;
+  avatarUrl: string | null;
+  setAvatarUrl: (url: string | null) => void;
+  profileData: ProfileFormData;
+  setProfileData: React.Dispatch<React.SetStateAction<ProfileFormData>>;
+  triggerToast: (message: string, durationMs?: number) => void;
+  onProfileUpdate: (fields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => void;
+}
+
+export default function ProfileSettingsPanel({
+  isDarkMode, avatarUrl, setAvatarUrl, profileData, setProfileData, triggerToast, onProfileUpdate,
+}: ProfileSettingsPanelProps) {
+  const containerBg = getContainerBg(isDarkMode);
+  const iconInputClass = `w-full pl-11 pr-4 py-2.5 bg-[#161C2A] border rounded-xl text-sm text-white focus:outline-hidden focus:border-indigo-500 transition-colors ${isDarkMode ? 'border-slate-800' : 'border-slate-200 bg-slate-50 text-slate-900'}`;
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setProfileData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const fileExt = file.name.split('.').pop();
+      const filePath = `${user.id}/avatar.${fileExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(filePath);
+
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .upsert({ id: user.id, avatar_url: publicUrl }, { onConflict: 'id' });
+
+      if (updateError) throw updateError;
+
+      setAvatarUrl(publicUrl);
+      // FIX: this previously never told the header/DashboardLayout about
+      // the new avatar, so it only updated after the full profile form
+      // was separately submitted. Now it syncs immediately.
+      onProfileUpdate({ avatarUrl: publicUrl });
+      triggerToast('Profile picture updated successfully!');
+    } catch (err: unknown) {
+      console.error('Upload process failed:', (err as Error).message);
+      triggerToast('Failed to upload profile picture.');
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // FIX: this previously only cleared local state — the file stayed
+      // in Storage and profiles.avatar_url was untouched, so it came
+      // back on refresh. Now it actually deletes the stored file(s) and
+      // clears the DB column.
+      const { data: files } = await supabase.storage.from('avatars').list(user.id);
+      if (files && files.length > 0) {
+        const pathsToRemove = files.map(f => `${user.id}/${f.name}`);
+        await supabase.storage.from('avatars').remove(pathsToRemove);
+      }
+
+      const { error } = await supabase.from('profiles').update({ avatar_url: null }).eq('id', user.id);
+      if (error) throw error;
+
+      setAvatarUrl(null);
+      onProfileUpdate({ avatarUrl: null });
+      triggerToast('Profile picture removed.');
+    } catch (err: unknown) {
+      console.error('Avatar removal failed:', (err as Error).message);
+      triggerToast('Failed to remove profile picture.');
+    }
+  };
+
+  const handleResetForm = () => {
+    // FIX: previously wiped all fields (several marked required) with a
+    // single click and no way back short of a refresh. Now confirms first.
+    const confirmed = window.confirm('Discard all unsaved changes to this form?');
+    if (!confirmed) return;
+    setProfileData({ full_name: '', username: '', email: '', phone_number: '', state: '', country: '', postal_code: '', tax_id: '', department: '' });
+  };
+
+  const saveProfileChanges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const nameParts = profileData.full_name.trim().split(' ');
+      const derivedInitials = nameParts.map(p => p[0]).join('').toUpperCase().slice(0, 3) || '??';
+
+      const updates = {
+        id: user.id,
+        full_name: profileData.full_name,
+        department: profileData.department,
+        username: profileData.username,
+        email: profileData.email,
+        phone_number: profileData.phone_number,
+        state: profileData.state,
+        country: profileData.country,
+        postal_code: profileData.postal_code,
+        tax_id: profileData.tax_id,
+        avatar_initials: derivedInitials,
+        updated_at: new Date().toISOString(),
+      };
+
+      const { error } = await supabase.from('profiles').upsert(updates, { onConflict: 'id' });
+      if (error) throw error;
+
+      onProfileUpdate({
+        name: profileData.full_name,
+        initials: derivedInitials,
+        avatarUrl,
+        username: profileData.username,
+      });
+
+      triggerToast('Workspace metadata details configuration updated successfully!');
+    } catch (err: unknown) {
+      console.error('Database configuration upsert processing error caught:', (err as Error).message);
+      triggerToast('Error updates failed profiles processing.');
+    }
+  };
+
+  return (
+    <div className="space-y-6 text-left animate-fade-in max-w-4xl">
+      {/* 1. Public Avatar Block */}
+      <div className={`p-6 rounded-2xl border ${containerBg}`}>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Public Avatar</h3>
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-lg font-bold text-white overflow-hidden border border-slate-800 shrink-0">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Avatar Preview" className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-2xl">👦🏽</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-colors block m-0">
+              Change Avatar
+              <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+            </label>
+            <button type="button" onClick={handleAvatarRemove} className="text-xs font-bold text-rose-500 hover:text-rose-400 cursor-pointer bg-transparent border-0">Remove</button>
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={saveProfileChanges} className="space-y-6">
+        {/* 2. Personal Information */}
+        <div className={`p-6 rounded-2xl border ${containerBg}`}>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Personal Information</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Full Name</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">👤</span>
+                <input type="text" name="full_name" value={profileData.full_name} onChange={handleInputChange} className={iconInputClass} required />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Corporate Department</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🏢</span>
+                <input type="text" name="department" value={profileData.department || ''} onChange={handleInputChange} className={iconInputClass} placeholder="e.g., Investment Unit, Administration" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Username</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">@</span>
+                <input type="text" name="username" value={profileData.username} onChange={handleInputChange} className={iconInputClass} required />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Email Address</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">✉️</span>
+                <input type="email" name="email" value={profileData.email} onChange={handleInputChange} className={iconInputClass} required />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Phone Number (optional)</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📞</span>
+                <input type="text" name="phone_number" value={profileData.phone_number} onChange={handleInputChange} className={iconInputClass} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Address */}
+        <div className={`p-6 rounded-2xl border ${containerBg}`}>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Address</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>State</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📍</span>
+                <input type="text" name="state" value={profileData.state} onChange={handleInputChange} className={iconInputClass} />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Country</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🌐</span>
+                <input type="text" name="country" value={profileData.country} onChange={handleInputChange} className={iconInputClass} />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Postal code</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📮</span>
+                <input type="text" name="postal_code" value={profileData.postal_code} onChange={handleInputChange} className={iconInputClass} />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Tax ID</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📄</span>
+                <input type="text" name="tax_id" value={profileData.tax_id} onChange={handleInputChange} className={iconInputClass} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end items-center gap-3 pt-2">
+          <button type="button" onClick={handleResetForm} className="text-xs font-bold text-slate-400 hover:text-white transition-colors cursor-pointer bg-transparent border-0 px-2 py-2.5">
+            Reset Form Fields
+          </button>
+          <button type="submit" className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md shadow-blue-600/10 cursor-pointer transition-all flex items-center gap-1.5 transform active:scale-95">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
+            Update Profile
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

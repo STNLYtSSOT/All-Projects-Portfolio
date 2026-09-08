@@ -1,0 +1,15 @@
+/* Import Tailwind and our Typography plugin */
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* This replaces the old tailwind.config.js theme settings */
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+
+/* Our global airy background style */
+body {
+  background-color: #FAFAFA;
+  color: #0f172a; 
+  -webkit-font-smoothing: antialiased;
+}

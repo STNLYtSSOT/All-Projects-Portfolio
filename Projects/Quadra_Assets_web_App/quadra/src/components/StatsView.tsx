@@ -1,17 +1,11 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-
-const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
-  GHS: 1.0,    // Ghana Cedi Base
-  USD: 15.10,  // Mid-market rates matching previous views
-  EUR: 16.35,
-  GBP: 19.20
-};
-
-const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
+import { type CurrencyCode, CURRENCY_LIST, formatCurrency } from '../lib/currency';
+import { getContainerBg, getInnerBg } from '../lib/theme';
+import { getTotalOwedGhs } from '../lib/dues';
 
 export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
-  const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
+  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isLoading, setIsLoading] = useState(true);
 
   // Core accumulated financial states tracking normalized Ghana Cedis (GHS)
@@ -19,13 +13,18 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const [totalOutflowsGhs, setTotalOutflowsGhs] = useState(0);
   const [totalCapitalGhs, setTotalCapitalGhs] = useState(0);
   const [totalDebtGhs, setTotalDebtGhs] = useState(0);
-  const [portfolioWorthGhs, setPortfolioWorthGhs] = useState(0);
-  const [portfolioInvestedGhs, setPortfolioInvestedGhs] = useState(0);
+  const [, setPortfolioWorthGhs] = useState(0);
   const [duesCompliance, setDuesCompliance] = useState(72); // Populates dynamically via dues collected ratio
   const [, setActiveUserCount] = useState(5);
 
-  const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
-  const innerBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
+  interface AssetAllocationSlice { category: string; assetClass: string; exposurePercent: number; valuationGhs: number }
+  const [assetAllocation, setAssetAllocation] = useState<AssetAllocationSlice[]>([]);
+
+  interface QuarterlyDues { label: string; totalGhs: number }
+  const [quarterlyDues, setQuarterlyDues] = useState<QuarterlyDues[]>([]);
+
+  const containerBg = getContainerBg(isDarkMode);
+  const innerBg = getInnerBg(isDarkMode);
 
     useEffect(() => {
     const aggregateGlobalIntelligenceHub = async () => {
@@ -44,27 +43,69 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
 
         // B. Pull active user counts and calculate dues efficiency indexes
         const { count: profileCount } = await supabase.from('profiles').select('*', { count: 'exact', head: true });
-        const { data: duesPaid } = await supabase.from('member_dues_ledgers').select('amount_paid_ghs');
+        const { data: duesPaid } = await supabase.from('member_dues_ledgers').select('amount_paid_ghs, due_month');
         
         const userCount = profileCount || 5;
         setActiveUserCount(userCount);
         const collectedDuesGhs = (duesPaid || []).reduce((s, d) => s + Number(d.amount_paid_ghs), 0);
-        const expectedDuesGhs = userCount * 200 * 3; // 3-month baseline compilation ratio
+        const expectedDuesGhs = getTotalOwedGhs(200) * userCount; // real elapsed months since Jan 2026 launch, not a frozen guess
         
         if (expectedDuesGhs > 0) {
           setDuesCompliance(Math.round((collectedDuesGhs / expectedDuesGhs) * 100));
         }
 
         // C. Extract investments values
-        const { data: portfolio } = await supabase.from('investment_portfolios').select('invested_amount_ghs, current_valuation_ghs');
+        const { data: portfolio } = await supabase.from('investment_portfolios').select('asset_class, current_valuation_ghs');
         const activePortfolio = portfolio || [];
         
-        const investedGhs = activePortfolio.reduce((s, i) => s + Number(i.invested_amount_ghs), 0);
         const valuationGhs = activePortfolio.reduce((s, i) => s + Number(i.current_valuation_ghs), 0);
-        
-        setPortfolioInvestedGhs(investedGhs);
+
         setPortfolioWorthGhs(valuationGhs);
         setTotalInflowsGhs(collectedDuesGhs + valuationGhs);
+
+        // Real per-asset-class allocation breakdown, replacing what were
+        // previously 3 hardcoded percentages (Treasury Bonds, Real
+        // Estate/REITs, Cash Liquidity) alongside 1 genuinely-computed
+        // one (Growth Equities). All four are now computed the same way.
+        const CLASS_LABELS: Record<string, string> = {
+          'Equities': 'Growth Equities',
+          'Fixed Income': 'Treasury Bonds',
+          'Real Estate': 'Real Estate / REITs',
+          'Cash Reserve': 'Cash Liquidity',
+        };
+        const classTotals: Record<string, number> = {};
+        activePortfolio.forEach(p => {
+          const cls = p.asset_class || 'Unclassified';
+          classTotals[cls] = (classTotals[cls] || 0) + Number(p.current_valuation_ghs || 0);
+        });
+        const allocation: AssetAllocationSlice[] = Object.keys(CLASS_LABELS).map(assetClass => ({
+          category: CLASS_LABELS[assetClass],
+          assetClass,
+          valuationGhs: classTotals[assetClass] || 0,
+          exposurePercent: valuationGhs > 0 ? Math.round(((classTotals[assetClass] || 0) / valuationGhs) * 100) : 0,
+        }));
+        setAssetAllocation(allocation);
+
+        // Real quarterly dues collection trend, replacing the hardcoded
+        // [35, 50, 68, 90] bars. This is genuinely derivable now that
+        // member_dues_ledgers tracks due_month (Section E); a true
+        // historical portfolio ROI-over-time chart is NOT yet derivable
+        // from the schema, since investment_portfolios only stores a
+        // current snapshot valuation, not a valuation history — that
+        // would need a separate time-series table to be added later.
+        const quarterTotals: Record<string, number> = {};
+        (duesPaid || []).forEach((d: { amount_paid_ghs: number; due_month: string | null }) => {
+          if (!d.due_month) return;
+          const date = new Date(d.due_month);
+          const quarter = Math.floor(date.getMonth() / 3) + 1;
+          const key = `Q${quarter} ${date.getFullYear()}`;
+          quarterTotals[key] = (quarterTotals[key] || 0) + Number(d.amount_paid_ghs || 0);
+        });
+        const sortedQuarterKeys = Object.keys(quarterTotals).sort((a, b) => {
+          const [qa, ya] = a.split(' '); const [qb, yb] = b.split(' ');
+          return Number(ya) - Number(yb) || Number(qa.slice(1)) - Number(qb.slice(1));
+        });
+        setQuarterlyDues(sortedQuarterKeys.slice(-4).map(key => ({ label: key, totalGhs: quarterTotals[key] })));
 
       } catch (err) {
         console.error('Critical statistical calculations framework failed:', err);
@@ -76,10 +117,8 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   }, []);
 
   // Utility conversion format tool to map currencies on the fly
-  const formatCurrencyValue = (ghsAmount: number) => {
-    const finalVal = ghsAmount / EXCHANGE_RATES[activeCurrency];
-    return `${CURRENCY_SYMBOLS[activeCurrency]}${finalVal.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-  };
+  const formatCurrencyValue = (ghsAmount: number) =>
+    formatCurrency(ghsAmount, activeCurrency, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
   // Corporate Accounting Ratio Formulas
   const healthScore = totalDebtGhs > 0 ? Math.min(100, Math.round((totalCapitalGhs / totalDebtGhs) * 10)) : 100;
@@ -91,8 +130,14 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
     return <div className="text-center py-12 text-xs text-slate-500">Compiling financial performance dashboards intelligence metrics...</div>;
   }
 
-  // Calculate dynamic asset weights checking portfolio categories ratios
-  const equityRatio = portfolioWorthGhs > 0 ? Math.round((portfolioInvestedGhs / portfolioWorthGhs) * 100) : 52;
+  // Dynamic risk-level classification based on real exposure percentage,
+  // replacing the previously hardcoded per-category level/color strings.
+  const getRiskLevel = (pct: number): { level: string; statusColor: string } => {
+    if (pct >= 40) return { level: 'High Allocation', statusColor: 'text-indigo-400' };
+    if (pct >= 20) return { level: 'Moderate Safe', statusColor: 'text-sky-400' };
+    if (pct >= 10) return { level: 'Stable Low', statusColor: 'text-emerald-400' };
+    return { level: 'Critical Low Warning', statusColor: 'text-amber-400 animate-pulse' };
+  };
 
   return (
     <div className="space-y-6 text-left animate-fade-in">
@@ -105,7 +150,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         </div>
         
         <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5 self-start xl:self-center">
-          {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
+          {CURRENCY_LIST.map((curr) => (
             <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
           ))}
         </div>
@@ -149,17 +194,36 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         </div>
 
         <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
-          <div className="flex items-center justify-between mb-1"><h3 className="text-sm font-bold text-white">Venture Yield Performance (ROI)</h3><span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">+24.3% YoY</span></div>
-          <p className="text-[10px] text-slate-400 mb-4">Unrealized interest accumulation benchmarks over 4 quarters.</p>
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-sm font-bold text-white">Quarterly Dues Collection</h3>
+            {quarterlyDues.length >= 2 && (() => {
+              const latest = quarterlyDues[quarterlyDues.length - 1].totalGhs;
+              const prior = quarterlyDues[quarterlyDues.length - 2].totalGhs;
+              if (prior <= 0) return null;
+              const changePct = Math.round(((latest - prior) / prior) * 100);
+              return (
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${changePct >= 0 ? 'text-emerald-400 bg-emerald-500/10' : 'text-rose-400 bg-rose-500/10'}`}>
+                  {changePct >= 0 ? '+' : ''}{changePct}% QoQ
+                </span>
+              );
+            })()}
+          </div>
+          <p className="text-[10px] text-slate-400 mb-4">
+            Real dues collected per quarter.{quarterlyDues.length === 0 && ' No dues have been logged with a due month yet.'}
+          </p>
           <div className="flex items-end gap-3 h-28 pt-2">
-            {[35, 50, 68, 90].map((height, idx) => (
-              <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                <div style={{ height: `${height}%` }} className="w-full bg-indigo-600/30 hover:bg-indigo-600/50 rounded-t-md transition-all relative group cursor-pointer">
-                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[9px] font-bold px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 border border-slate-800">Q{idx + 1} Target reached</div>
+            {quarterlyDues.map((q) => {
+              const maxGhs = Math.max(...quarterlyDues.map(x => x.totalGhs), 1);
+              const heightPct = Math.max(4, Math.round((q.totalGhs / maxGhs) * 100));
+              return (
+                <div key={q.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <div style={{ height: `${heightPct}%` }} className="w-full bg-indigo-600/30 hover:bg-indigo-600/50 rounded-t-md transition-all relative group cursor-pointer">
+                    <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[9px] font-bold px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 border border-slate-800">{formatCurrencyValue(q.totalGhs)}</div>
+                  </div>
+                  <span className="text-[10px] text-slate-500 font-medium">{q.label}</span>
                 </div>
-                <span className="text-[10px] text-slate-500 font-medium">Q{idx + 1}</span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -168,17 +232,15 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <div><h3 className="text-sm font-bold text-white">Asset Concentration Risk Profiles</h3><p className="text-[10px] text-slate-400 mt-0.5">Monitor asset exposure balance to safeguard operational liquidity.</p></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mt-5">
-          {[
-            { category: 'Growth Equities', exposure: `${equityRatio}%`, level: 'High Allocation', statusColor: 'text-indigo-400' },
-            { category: 'Treasury Bonds', exposure: '30%', level: 'Moderate Safe', statusColor: 'text-sky-400' },
-            { category: 'Real Estate / REITs', exposure: '12%', level: 'Stable Low', statusColor: 'text-emerald-400' },
-            { category: 'Cash Liquidity', exposure: '6%', level: 'Critical Low Warning', statusColor: 'text-amber-400 animate-pulse' },
-          ].map((risk, index) => (
-            <div key={index} className={`p-4 rounded-xl border border-dashed border-slate-800 ${innerBg}`}>
-              <p className="text-[11px] font-medium text-slate-400">{risk.category}</p>
-              <div className="flex items-baseline gap-2 mt-1"><span className="text-xl font-bold text-white">{risk.exposure}</span><span className={`text-[9px] font-bold uppercase tracking-wider ${risk.statusColor}`}>{risk.level}</span></div>
-            </div>
-          ))}
+          {assetAllocation.map((risk) => {
+            const { level, statusColor } = getRiskLevel(risk.exposurePercent);
+            return (
+              <div key={risk.assetClass} className={`p-4 rounded-xl border border-dashed border-slate-800 ${innerBg}`}>
+                <p className="text-[11px] font-medium text-slate-400">{risk.category}</p>
+                <div className="flex items-baseline gap-2 mt-1"><span className="text-xl font-bold text-white">{risk.exposurePercent}%</span><span className={`text-[9px] font-bold uppercase tracking-wider ${statusColor}`}>{level}</span></div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

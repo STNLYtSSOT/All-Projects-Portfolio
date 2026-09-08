@@ -1,15 +1,12 @@
 import { useState, useMemo } from 'react';
+import { type CurrencyCode, CURRENCY_LIST, formatCurrency } from '../lib/currency';
+import { getContainerBg, getInputStyle } from '../lib/theme';
 
 interface InterestCalculatorProps {
   isDarkMode: boolean;
-  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
-  setActiveCurrency: (curr: 'GHS' | 'USD' | 'EUR' | 'GBP') => void;
+  activeCurrency: CurrencyCode;
+  setActiveCurrency: (curr: CurrencyCode) => void;
 }
-
-const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
-  GHS: 1.0, USD: 15.10, EUR: 16.35, GBP: 19.20
-};
-const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
 export default function InterestCalculatorView({ isDarkMode, activeCurrency, setActiveCurrency }: InterestCalculatorProps) {
   // Calculator Input States
@@ -20,16 +17,10 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
   const [compoundFreq, setCompoundFreq] = useState<number>(12); // Default Monthly
 
   // Strict Light/Dark Mode UI Constants
-  const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
-  //const cardBg = isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-50 border-slate-200';
-  const inputStyle = `w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-hidden focus:border-indigo-500 transition-colors ${
-    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-  }`;
+  const containerBg = getContainerBg(isDarkMode);
+  const inputStyle = getInputStyle(isDarkMode);
 
-  const formatCurrency = (amount: number) => {
-    const converted = amount / EXCHANGE_RATES[activeCurrency];
-    return `${CURRENCY_SYMBOLS[activeCurrency]}${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const formatCurrencyDisplay = (amount: number) => formatCurrency(amount, activeCurrency);
 
   // Complex Calculation Engine wrapped in useMemo for performance
   const metrics = useMemo(() => {
@@ -83,7 +74,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
           <p className="text-[11px] text-slate-400 mt-0.5">Forecast portfolio growth, compound yields, and project future asset valuations.</p>
         </div>
         <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5 self-start xl:self-center">
-          {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
+          {CURRENCY_LIST.map((curr) => (
             <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
           ))}
         </div>
@@ -134,18 +125,18 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className={`p-6 rounded-3xl border ${containerBg}`}>
               <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Future Value</p>
-              <p className="text-3xl font-black mt-2 text-indigo-500">{formatCurrency(metrics.totalValue)}</p>
+              <p className="text-3xl font-black mt-2 text-indigo-500">{formatCurrencyDisplay(metrics.totalValue)}</p>
               <p className="text-[10px] text-slate-500 mt-2">Total projected balance</p>
             </div>
             <div className={`p-6 rounded-3xl border ${containerBg}`}>
               <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total Interest</p>
-              <p className="text-3xl font-black mt-2 text-emerald-500">+{formatCurrency(metrics.totalInterest)}</p>
+              <p className="text-3xl font-black mt-2 text-emerald-500">+{formatCurrencyDisplay(metrics.totalInterest)}</p>
               <p className="text-[10px] text-slate-500 mt-2">Pure yield generated</p>
             </div>
             <div className={`p-6 rounded-3xl border ${containerBg}`}>
               <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Metrics</p>
               <div className="mt-2 space-y-1">
-                <div className="flex justify-between text-sm"><span className="text-slate-400">Total Invested:</span> <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrency(metrics.totalPrincipal)}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-slate-400">Total Invested:</span> <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyDisplay(metrics.totalPrincipal)}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-slate-400">Effective APY:</span> <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{metrics.effectiveApy.toFixed(2)}%</span></div>
                 <div className="flex justify-between text-sm"><span className="text-slate-400">Net ROI:</span> <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{metrics.roi.toFixed(1)}%</span></div>
               </div>
@@ -169,10 +160,10 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
                 {metrics.yearlyData.map((row) => (
                   <tr key={row.year} className="hover:bg-slate-500/5 text-[11px] transition-colors">
                     <td className={`py-3.5 pl-2 font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Year {row.year}</td>
-                    <td className="py-3.5 text-slate-400">{formatCurrency(row.startBalance)}</td>
-                    <td className="py-3.5 text-slate-400">{formatCurrency(row.contributions)}</td>
-                    <td className="py-3.5 font-bold text-emerald-500">+{formatCurrency(row.interestEarned)}</td>
-                    <td className={`py-3.5 pr-2 text-right font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrency(row.endBalance)}</td>
+                    <td className="py-3.5 text-slate-400">{formatCurrencyDisplay(row.startBalance)}</td>
+                    <td className="py-3.5 text-slate-400">{formatCurrencyDisplay(row.contributions)}</td>
+                    <td className="py-3.5 font-bold text-emerald-500">+{formatCurrencyDisplay(row.interestEarned)}</td>
+                    <td className={`py-3.5 pr-2 text-right font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyDisplay(row.endBalance)}</td>
                   </tr>
                 ))}
               </tbody>

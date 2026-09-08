@@ -1,35 +1,39 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-
-//imported components and pages
-import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
+import ScrollToTop from './components/ScrollToTop';
 import Home from './pages/Home';
 import Articles from './pages/Articles';
+import ArticleEditor from './admin/ArticleEditor';
+import SubscribersManager from './admin/SubscribersManager';
+import ArticleDetail from './pages/ArticleDetail';
 import About from './pages/About';
 
-
+// Admin
+import AdminLayout from './admin/AdminLayout';
+import AdminLogin from './admin/AdminLogin';
+import Dashboard from './admin/Dashboard'; 
 
 export default function App() {
   return (
     <BrowserRouter>
-      
-      {/* ScrollToTop ensures that when navigating to a new route, the page scrolls to the top */}
       <ScrollToTop />
-
       <Routes>
-        {/* The Layout component wraps everything. 
-            The yellow Nav and blue Footer  visible on all  child routes. */}
+        {/* PUBLIC ROUTES */}
         <Route path="/" element={<Layout />}>
-          
-          {/* Default route (Home Page) */}
           <Route index element={<Home />} />
-          
-          {/* Articles Page Route */}
           <Route path="articles" element={<Articles />} />
-          
-          {/* About Page Route */}
+          <Route path="articles/:slug" element={<ArticleDetail />} />
           <Route path="about" element={<About />} />
-          
+        </Route>
+
+        {/* UNPROTECTED ADMIN LOGIN */}
+        <Route path="/admin/login" element={<AdminLogin />} />
+
+        {/* PROTECTED ADMIN ROUTES */}
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="editor" element={<ArticleEditor />} />
+          <Route path="subscribers" element={<SubscribersManager />} />
         </Route>
       </Routes>
     </BrowserRouter>

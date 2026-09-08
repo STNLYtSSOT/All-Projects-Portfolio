@@ -173,9 +173,11 @@ export default function GridBackground({ isDarkMode, children }: GridBackgroundP
     initParticles();
     animationRef.current = requestAnimationFrame(animate);
 
-    window.addEventListener('resize', () => { resize(); initParticles(); });
+    const handleResize = () => { resize(); initParticles(); };
+    window.addEventListener('resize', handleResize);
     return () => {
       cancelAnimationFrame(animationRef.current);
+      window.removeEventListener('resize', handleResize);
     };
   }, [isDarkMode]);
 

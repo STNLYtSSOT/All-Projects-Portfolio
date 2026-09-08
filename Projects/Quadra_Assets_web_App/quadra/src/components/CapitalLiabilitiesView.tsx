@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { type CurrencyCode, CURRENCY_LIST, EXCHANGE_RATES, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface CapitalLiabilitiesProps {
   type: 'capital' | 'liabilities';
   isDarkMode: boolean;
-  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
-  setActiveCurrency: (curr: 'GHS' | 'USD' | 'EUR' | 'GBP') => void;
+  activeCurrency: CurrencyCode;
+  setActiveCurrency: (curr: CurrencyCode) => void;
 }
 
 interface LedgerItem {
@@ -13,21 +15,11 @@ interface LedgerItem {
   created_at: string;
   description: string;
   category: string;
-  base_currency: 'GHS' | 'USD' | 'EUR' | 'GBP';
+  base_currency: CurrencyCode;
   input_amount: number;
   amount_in_ghs: number;
   status: 'Completed' | 'Pending';
 }
-
-// Fixed real-world mid-market exchange rate anchors (Base currency: Ghana Cedis - GHS)
-const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = {
-  GHS: 1.0,    // 1 GHS = 1.00 GHS
-  USD: 15.10,  // 1 USD = 15.10 GHS
-  EUR: 16.35,  // 1 EUR = 16.35 GHS
-  GBP: 19.20   // 1 GBP = 19.20 GHS
-};
-
-const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
     export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency }: CapitalLiabilitiesProps) {
   const [ledgerEntries, setLedgerEntries] = useState<LedgerItem[]>([]);
@@ -40,15 +32,13 @@ const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [inputAmount, setInputAmount] = useState('');
-  const [inputCurrency, setInputCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('GHS');
-  const [status] = useState<'Completed' | 'Pending'>('Completed');
+  const [inputCurrency, setInputCurrency] = useState<CurrencyCode>('GHS');
+  const [status, setStatus] = useState<'Completed' | 'Pending'>('Completed');
 
-  const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
+  const containerBg = getContainerBg(isDarkMode);
   const cardBg = isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-50 border-slate-100';
   
-  const formInputStyle = `px-3 py-2 text-xs rounded-xl border focus:outline-hidden transition-colors ${
-    isDarkMode ? 'bg-[#161C2A] text-white border-slate-800' : 'bg-slate-50 border-slate-300 text-slate-900'
-  }`;
+  const formInputStyle = getCompactInputStyle(isDarkMode);
 
   // Unified data loader block safely isolating dependencies 
   useEffect(() => {
@@ -112,10 +102,32 @@ const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
   };
 
    // Dynamic value format tool: Converts the core GHS database numbers out to the chosen viewing currency
-  const formatValue = (ghsAmount: number) => {
-    const rateToApply = EXCHANGE_RATES[activeCurrency];
-    const convertedValue = ghsAmount / rateToApply;
-    return `${CURRENCY_SYMBOLS[activeCurrency]}${convertedValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const formatValue = (ghsAmount: number) => formatCurrencyShared(ghsAmount, activeCurrency);
+
+  // Real CSV export, replacing a button that previously only showed an
+  // alert() claiming to export without producing any file. Exports the
+  // GHS base amount (not the currently-displayed converted currency),
+  // since that's the stable, unambiguous figure for a data export.
+  const handleExportCsv = () => {
+    const headers = ['Date', 'Description', 'Category', 'Amount (GHS)', 'Status'];
+    const rows = ledgerEntries.map(row => [
+      new Date(row.created_at).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }),
+      `"${row.description.replace(/"/g, '""')}"`,
+      `"${row.category.replace(/"/g, '""')}"`,
+      row.amount_in_ghs.toFixed(2),
+      row.status,
+    ]);
+    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `quadra-${type}-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Automated mathematical aggregation blocks running across your active database categories
@@ -171,7 +183,7 @@ const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
         <div className="flex items-center gap-2 self-start xl:self-center">
           {/* Currency Toggle Buttons Grid Row */}
           <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
-            {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
+            {CURRENCY_LIST.map((curr) => (
               <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
             ))}
           </div>
@@ -187,13 +199,13 @@ const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
             <input type="text" placeholder="Source / Description" value={description} onChange={(e) => setDescription(e.target.value)} className={formInputStyle} required />
             <input type="text" placeholder={pageHeaderInfo.categoryLabel} value={category} onChange={(e) => setCategory(e.target.value)} className={formInputStyle} required />
             <input type="number" step="any" placeholder="Input Amount" value={inputAmount} onChange={(e) => setInputAmount(e.target.value)} className={formInputStyle} required />
-            <select value={inputCurrency} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setInputCurrency(e.target.value as 'GHS' | 'USD' | 'EUR' | 'GBP')}
+            <select value={inputCurrency} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setInputCurrency(e.target.value as CurrencyCode)}
  className={formInputStyle}>
               <option value="GHS">Ghana Cedi (GH₵)</option><option value="USD">US Dollar ($)</option><option value="EUR">Euro (€)</option><option value="GBP">British Pound (£)</option>
             </select>
           </div>
           <div className="flex items-center gap-3 border-t border-slate-800/40 pt-3">
-            <select value={status} onChange={(e) => setInputCurrency(e.target.value as 'GHS' | 'USD' | 'EUR' | 'GBP')} className={formInputStyle}>
+            <select value={status} onChange={(e) => setStatus(e.target.value as 'Completed' | 'Pending')} className={formInputStyle}>
               <option value="Completed">Completed</option><option value="Pending">Pending</option>
             </select>
             <button type="submit" disabled={isSaving} className="ml-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer">{isSaving ? 'Processing...' : 'Execute Entry Log'}</button>
@@ -221,7 +233,7 @@ const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold text-white">Ledger Transactions</h3>
-          <button onClick={() => alert('Exporting structured data schema to standard spreadsheet formats...')} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer">Export CSV</button>
+          <button onClick={handleExportCsv} disabled={ledgerEntries.length === 0} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">Export CSV</button>
         </div>
 
         {/* Desktop View Table Interface Layout */}

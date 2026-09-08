@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
+import LoadingSpinner from './LoadingSpinner';
+import { getContainerBg } from '../lib/theme';
 
 interface ProfileRecord {
   id: string;
@@ -18,10 +20,11 @@ interface MessageRecord {
 }
 
 export default function MessagesView({ isDarkMode }: { isDarkMode: boolean }) {
-  const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
+  const containerBg = getContainerBg(isDarkMode);
   //const chatItemBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
 
   const [users, setUsers] = useState<ProfileRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [textReply, setTextReply] = useState('');
@@ -31,14 +34,21 @@ export default function MessagesView({ isDarkMode }: { isDarkMode: boolean }) {
   // Fetch all workspace users for the left sidebar pane
 useEffect(() => {
   const fetchWorkspaceMembers = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) setCurrentUser(user.id);
+    try {
+      setIsLoading(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) setCurrentUser(user.id);
 
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, avatar_initials, avatar_url')
-      .neq('id', user?.id || ''); // Exclude yourself from the direct message sidebar list
-    if (data) setUsers(data);
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, full_name, avatar_initials, avatar_url')
+        .neq('id', user?.id || ''); // Exclude yourself from the direct message sidebar list
+      if (data) setUsers(data);
+    } catch (err) {
+      console.error('Failed loading workspace members:', err);
+    } finally {
+      setIsLoading(false);
+    }
   };
   fetchWorkspaceMembers();
 }, []);
@@ -95,6 +105,14 @@ useEffect(() => {
   }
 };
 
+
+    if (isLoading) {
+    return (
+      <div className={`p-12 rounded-2xl border text-center ${containerBg}`}>
+        <LoadingSpinner isDarkMode={isDarkMode} message="Loading workspace team members..." />
+      </div>
+    );
+  }
 
     return (
   <div className="space-y-6 text-left animate-fade-in">

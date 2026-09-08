@@ -5,6 +5,7 @@ import TeamSection from '../components/TeamSection';
 import AboutUsSection from '../components/AboutUsSection';
 import { supabase } from '../supabaseClient';
 import GridBackground from '../components/GridBackground';
+import { getStoredTheme, setStoredTheme } from '../lib/theme';
 
 
 type AuthMode = 'signin' | 'signup' | null;
@@ -12,7 +13,11 @@ type AuthMode = 'signin' | 'signup' | null;
 
 
 export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void }) {
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode, setIsDarkModeState] = useState(getStoredTheme);
+  const setIsDarkMode = (value: boolean) => {
+    setIsDarkModeState(value);
+    setStoredTheme(value);
+  };
   const [authMode, setAuthMode] = useState<AuthMode>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -59,11 +64,38 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
       behavior: 'smooth',
     });
   };
+
+  // Checks the flagged_emails table (via a safe boolean-only RPC — see
+  // Section B migration) before ever attempting signup or sign-in.
+  // Returns true if the email is flagged, and sets a clear error message
+  // telling the person how to resolve it, matching the agreed messaging:
+  // contact the admin to have the flag removed before signing up again.
+  const checkIfEmailFlagged = async (emailToCheck: string): Promise<boolean> => {
+    const { data, error } = await supabase.rpc('is_email_flagged', { check_email: emailToCheck });
+    if (error) {
+      console.error('Flagged-email check failed:', error);
+      return false; // fail open rather than blocking legitimate users on an RPC hiccup
+    }
+    if (data === true) {
+      setAuthError(
+        'This email is flagged on the platform and can no longer be used to sign up or log in. ' +
+        'Please contact the administrator at stanleykoduah111@gmail.com to have the flag removed.'
+      );
+      return true;
+    }
+    return false;
+  };
   
     const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setAuthError(null);
+
+    const isFlagged = await checkIfEmailFlagged(email);
+    if (isFlagged) {
+      setLoading(false);
+      return;
+    }
 
     if (authMode === 'signup') {
       if (password !== confirmPassword) {
@@ -98,6 +130,12 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
     }
     setLoading(true);
     setAuthError(null);
+
+    const isFlagged = await checkIfEmailFlagged(email);
+    if (isFlagged) {
+      setLoading(false);
+      return;
+    }
     
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
@@ -594,5 +632,4 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
       </GridBackground>
     );
   }
-
 

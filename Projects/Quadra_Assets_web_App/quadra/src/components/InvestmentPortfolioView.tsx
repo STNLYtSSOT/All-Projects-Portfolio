@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { type CurrencyCode, CURRENCY_LIST, EXCHANGE_RATES, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface PortfolioProps {
   isDarkMode: boolean;
-  activeCurrency: 'GHS' | 'USD' | 'EUR' | 'GBP';
-  setActiveCurrency: (curr: 'GHS' | 'USD' | 'EUR' | 'GBP') => void;
+  activeCurrency: CurrencyCode;
+  setActiveCurrency: (curr: CurrencyCode) => void;
   permissionTier: string; // RBAC integration
 }
 
@@ -12,16 +14,13 @@ interface PortfolioVehicleItem {
   id: string;
   vehicle_name: string;
   asset_class: 'Equities' | 'Fixed Income' | 'Real Estate' | 'Cash Reserve';
-  invested_base_currency: 'GHS' | 'USD' | 'EUR' | 'GBP';
+  invested_base_currency: CurrencyCode;
   input_invested_amount: number;
   input_current_valuation: number;
   invested_amount_ghs: number;
   current_valuation_ghs: number;
   created_at: string;
 }
-
-const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = { GHS: 1.0, USD: 15.10, EUR: 16.35, GBP: 19.20 };
-const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
 
 export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: PortfolioProps) {
   const [portfolioItems, setPortfolioItems] = useState<PortfolioVehicleItem[]>([]);
@@ -32,14 +31,14 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
 
   const [vehicleName, setVehicleName] = useState('');
   const [assetClass, setAssetClass] = useState<'Equities' | 'Fixed Income' | 'Real Estate' | 'Cash Reserve'>('Equities');
-  const [inputCurrency, setInputCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('GHS');
+  const [inputCurrency, setInputCurrency] = useState<CurrencyCode>('GHS');
   const [investedAmount, setInvestedAmount] = useState('');
   const [currentValuation, setCurrentValuation] = useState('');
 
   // Strict Light/Dark Mode Fixes
-  const containerBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
+  const containerBg = getContainerBg(isDarkMode);
   const itemBg = isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-50 border-slate-200';
-  const inputStyle = `px-3 py-2 text-xs rounded-xl border focus:outline-hidden ${isDarkMode ? 'bg-[#161C2A] text-white border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-300'}`;
+  const inputStyle = getCompactInputStyle(isDarkMode);
 
   useEffect(() => {
     const downloadPortfolioPools = async () => {
@@ -78,9 +77,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
     }
   };
 
-  const formatCurrency = (ghsValue: number) => {
-    return `${CURRENCY_SYMBOLS[activeCurrency]}${(ghsValue / EXCHANGE_RATES[activeCurrency]).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const formatCurrency = (ghsValue: number) => formatCurrencyShared(ghsValue, activeCurrency);
 
   const netInvestedGhs = portfolioItems.reduce((acc, item) => acc + Number(item.invested_amount_ghs), 0);
   const netWorthGhs = portfolioItems.reduce((acc, item) => acc + Number(item.current_valuation_ghs), 0);
@@ -98,7 +95,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
         </div>
         <div className="flex items-center gap-2 self-start xl:self-center">
           <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
-            {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
+            {CURRENCY_LIST.map((curr) => (
               <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
             ))}
           </div>
@@ -123,7 +120,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
             </select>
             <input type="number" step="any" placeholder="Invested Cost Basis" value={investedAmount} onChange={(e) => setInvestedAmount(e.target.value)} className={inputStyle} required />
             <input type="number" step="any" placeholder="Current Valuation" value={currentValuation} onChange={(e) => setCurrentValuation(e.target.value)} className={inputStyle} required />
-            <select value={inputCurrency} onChange={(e) => setInputCurrency(e.target.value as 'GHS' | 'USD' | 'EUR' | 'GBP')} className={inputStyle}>
+            <select value={inputCurrency} onChange={(e) => setInputCurrency(e.target.value as CurrencyCode)} className={inputStyle}>
             <option value="GHS">GHS (₵)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option>
             </select>
           </div>

@@ -12,16 +12,20 @@ import BalanceSheetView from '../components/BalanceSheetView';
 import StatsView from '../components/StatsView';
 import MessagesView from '../components/MessagesView';
 import LoadingSpinner from '../components/LoadingSpinner';
+import PendingApplicationView from '../components/PendingApplicationView';
 import { supabase } from '../supabaseClient';
+import { type CurrencyCode, formatCurrency } from '../lib/currency';
+import { getStoredTheme, setStoredTheme } from '../lib/theme';
 
 export default function DashboardLayout({ onLogout }: { onLogout: () => void }) {
-  const EXCHANGE_RATES: Record<'GHS' | 'USD' | 'EUR' | 'GBP', number> = { GHS: 1.0, USD: 15.10, EUR: 16.35, GBP: 19.20 };
-  const CURRENCY_SYMBOLS = { GHS: 'GH₵', USD: '$', EUR: '€', GBP: '£' };
-  
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode, setIsDarkModeState] = useState(getStoredTheme);
+  const setIsDarkMode = (value: boolean) => {
+    setIsDarkModeState(value);
+    setStoredTheme(value);
+  };
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeCurrency, setActiveCurrency] = useState<'GHS' | 'USD' | 'EUR' | 'GBP'>('USD');
+  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isSessionLoading, setIsSessionLoading] = useState(true);
 
   const [profile, setProfile] = useState<{ 
@@ -34,12 +38,12 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     onLogout();
   }, [onLogout]);
 
-  // 10-Minute Inactivity Auto-Logout
+  // 15-Minute Inactivity Auto-Logout
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>;
     const resetTimer = () => {
       clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => handleSecureLogout(), 10 * 60 * 1000); // 10 minutes
+      timeoutId = setTimeout(() => handleSecureLogout(), 15 * 60 * 1000); // 15 minutes
     };
     window.addEventListener('mousemove', resetTimer);
     window.addEventListener('keypress', resetTimer);
@@ -87,12 +91,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     initSession();
   }, [onLogout]);
 
-  const formatGlobalValue = (ghsAmount: number) => {
-    const converted = ghsAmount / EXCHANGE_RATES[activeCurrency];
-    return `${CURRENCY_SYMBOLS[activeCurrency]}${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const formatGlobalValue = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
 
-  const handleProfileSync = (updatedFields: { name: string; initials: string; avatarUrl: string | null; username?: string }) => {
+  const handleProfileSync = (updatedFields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => {
     setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
   };
 
@@ -106,25 +107,12 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   if (profile?.operationalStatus === 'Pending') {
     return (
-      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
-        <div className={`max-w-md w-full p-8 rounded-3xl border shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-          <h2 className="text-2xl font-bold mb-2">Complete Your Application</h2>
-          <p className="text-sm text-slate-400 mb-6">Please provide your details for board review.</p>
-          <button 
-            onClick={async () => {
-              const { data: { user } } = await supabase.auth.getUser();
-              if(user) {
-                await supabase.from('profiles').update({ operational_status: 'Under Review' }).eq('id', user.id);
-                setProfile({...profile, operationalStatus: 'Under Review'});
-              }
-            }}
-            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold cursor-pointer transition-colors"
-          >
-            Submit Application
-          </button>
-          <button onClick={handleSecureLogout} className="w-full mt-4 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
-        </div>
-      </div>
+      <PendingApplicationView
+        isDarkMode={isDarkMode}
+        onProfileUpdate={(fields) => handleProfileSync(fields)}
+        onSubmitted={() => setProfile(prev => prev ? { ...prev, operationalStatus: 'Under Review' } : null)}
+        onLogout={handleSecureLogout}
+      />
     );
   }
 
@@ -135,6 +123,36 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           <h2 className="text-2xl font-bold mb-2">Application Under Review</h2>
           <p className="text-sm text-slate-400 mb-6">Your workspace access request is currently being reviewed by an Administrator. You will be notified once approved.</p>
           <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
+        </div>
+      </div>
+    );
+  }
+
+  // 'Suspended' previously existed as a selectable status in UsersView's
+  // Manage Access dropdown, but nothing anywhere in the app actually
+  // checked for or enforced it — a suspended member's dashboard would
+  // render completely normally. This closes that gap, and gives a
+  // self-service way back in, matching Account Settings' "Deactivate
+  // Account" row, which explicitly promises "restore it anytime."
+  if (profile?.operationalStatus === 'Suspended') {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+          <h2 className="text-2xl font-bold mb-2">Account Deactivated</h2>
+          <p className="text-sm text-slate-400 mb-6">Your account is currently deactivated. You can reactivate it below to regain access.</p>
+          <button
+            onClick={async () => {
+              const { data: { user } } = await supabase.auth.getUser();
+              if (user) {
+                await supabase.from('profiles').update({ operational_status: 'Active' }).eq('id', user.id);
+                setProfile(prev => prev ? { ...prev, operationalStatus: 'Active' } : null);
+              }
+            }}
+            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold cursor-pointer transition-colors"
+          >
+            Reactivate My Account
+          </button>
+          <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
         </div>
       </div>
     );
@@ -160,27 +178,26 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         </div>
         
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-          <div className="hidden sm:flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
-            {(['GHS', 'USD', 'EUR', 'GBP'] as const).map((curr) => (
-              <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2 py-0.5 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
-            ))}
-          </div>
-
-          <button onClick={() => setIsDarkMode(!isDarkMode)} className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '☀️' : '🌙'}</button>
-          <div className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0">
+          <button onClick={() => setIsDarkMode(!isDarkMode)} aria-label="Toggle theme" className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '🌙' : '☀️'}</button>
+          <button
+            onClick={() => setActiveTab('settings-profile')}
+            aria-label="Go to profile settings"
+            className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
+          >
             {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <span>{profile ? profile.initials : '...'}</span>}
-          </div>
+          </button>
         </div>
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} formatGlobalValue={formatGlobalValue} />}
+        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => setActiveTab('stats')} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
         {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
         
+        {activeTab.startsWith('settings') && <SettingsView subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} isDarkMode={isDarkMode} onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)} />}
+
         {profile?.permissionTier !== 'General Member' && (
           <>
-            {activeTab.startsWith('settings') && <SettingsView subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} isDarkMode={isDarkMode} onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)} />}
             {activeTab === 'users' && profile?.permissionTier === 'Admin' && <UsersView isDarkMode={isDarkMode} />}
             {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
