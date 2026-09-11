@@ -51,7 +51,7 @@ export default function SubscribersManager() {
       <div className="bg-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] p-6 mb-12">
         <h2 className="text-xl font-black mb-4">Pipeline Status</h2>
         <p className="text-slate-600 mb-2"><strong>Total Active Subscribers:</strong> {subscribers.filter(s => s.status === 'active').length}</p>
-        <p className="text-slate-600 text-sm italic">Click the button above to compile the 3 most recent articles and email them to the active list via Resend.</p>
+        <p className="text-slate-600 text-sm italic">Click the button above to compile the 3 most recent articles and email them to the active list.</p>
       </div>
 
       <h2 className="text-2xl font-black text-slate-900 mb-4">Subscriber Directory</h2>

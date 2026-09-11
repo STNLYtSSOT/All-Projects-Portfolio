@@ -1,13 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { getModalOverlayBg, getModalBoxBg } from '../lib/theme';
 
 interface TwoFactorModalProps {
   isDarkMode: boolean;
   triggerToast: (message: string, durationMs?: number) => void;
+  /** Hides the Cancel button and prevents dismissing without enrolling. */
+  mandatory?: boolean;
+  /** Skips the clickable trigger row and opens the enrollment flow immediately on mount. */
+  autoOpen?: boolean;
+  /** Hides the trigger row entirely (used alongside autoOpen for a full-page gate). */
+  hideTrigger?: boolean;
+  /** Called after a successful verification, in addition to the normal toast/close behavior. */
+  onEnrolled?: () => void;
 }
 
-export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorModalProps) {
+export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, autoOpen, hideTrigger, onEnrolled }: TwoFactorModalProps) {
   const [showMfaModal, setShowMfaModal] = useState(false);
   const [mfaSecret, setMfaSecret] = useState('');
   const [mfaQrSvg, setMfaQrSvg] = useState('');
@@ -22,14 +30,8 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
     try {
       setIsMfaProcessing(true);
 
-      // Clear out any stale, previously-abandoned unverified TOTP factor
-      // first — a leftover pending factor from an earlier attempt was
-      // what originally suppressed a fresh QR code from being issued.
       const { data: existingFactors } = await supabase.auth.mfa.listFactors();
-      const staleTotp = existingFactors?.totp?.find((factor) => {
-        const status = String((factor as { status?: string | null }).status ?? '').toLowerCase();
-        return status === 'unverified' || status === 'pending' || status === 'pending_enrollment';
-      });
+      const staleTotp = existingFactors?.totp?.find((factor: { status?: string | null }) => String(factor.status ?? '').toLowerCase() === 'unverified');
       if (staleTotp) {
         await supabase.auth.mfa.unenroll({ factorId: staleTotp.id });
       }
@@ -56,6 +58,17 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
     }
   };
 
+  useEffect(() => {
+    if (autoOpen) {
+      const initTimer = setTimeout(() => {
+        handleInitialize2FA();
+      }, 0);
+      
+      return () => clearTimeout(initTimer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen]);
+
   const handleConfirm2FAVerification = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mfaTokenCode.trim().length !== 6 || !mfaFactorId) return;
@@ -72,6 +85,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
       triggerToast('Two-Factor Authentication activated successfully!');
       setShowMfaModal(false);
       setMfaTokenCode('');
+      onEnrolled?.();
     } catch (err: unknown) {
       console.error('2FA verification challenge rejected:', (err as Error).message);
       alert('Invalid token code. Verification check failed, please try again.');
@@ -82,19 +96,34 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
 
   return (
     <>
-      <div
-        onClick={handleInitialize2FA}
-        className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-slate-500/5 transition-colors cursor-pointer ${getModalBoxBg(isDarkMode)}`}
-      >
-        <div className="flex items-center gap-3">
-          <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
-          <div>
-            <h4 className="text-xs font-bold text-slate-200">Enable 2FA Authentication</h4>
-            <p className="text-[10px] text-slate-400 mt-0.5">{isMfaProcessing ? 'Configuring secure vault factors...' : 'Add an extra layer of security to your account.'}</p>
+      {!hideTrigger && (
+        <div
+          onClick={handleInitialize2FA}
+          className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-slate-500/5 transition-colors cursor-pointer ${getModalBoxBg(isDarkMode)}`}
+        >
+          <div className="flex items-center gap-3">
+            <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+            <div>
+              <h4 className="text-xs font-bold text-slate-200">Enable 2FA Authentication</h4>
+              <p className="text-[10px] text-slate-400 mt-0.5">{isMfaProcessing ? 'Configuring secure vault factors...' : 'Add an extra layer of security to your account.'}</p>
+            </div>
           </div>
+          <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
         </div>
-        <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-      </div>
+      )}
+
+      {/* Fallback for when hideTrigger is set (full-page gate context)
+          and the autoOpen enrollment call itself failed — without this,
+          there would be no visible way to retry. */}
+      {hideTrigger && !showMfaModal && !isMfaProcessing && (
+        <button
+          type="button"
+          onClick={handleInitialize2FA}
+          className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors"
+        >
+          Retry 2FA Setup
+        </button>
+      )}
 
       {showMfaModal && (
         <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalOverlayBg}`}>
@@ -102,6 +131,9 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
             <div className="text-center space-y-2">
               <h3 className="text-sm font-bold tracking-tight">Configure Authenticator App</h3>
               <p className="text-[11px] text-slate-400">Scan this code using an app like Google Authenticator or 1Password.</p>
+              {mandatory && (
+                <p className="text-[10px] text-amber-400 font-medium pt-1">Two-factor authentication is required for your account tier before you can continue.</p>
+              )}
             </div>
 
             {/* qr_code is a data URI (data:image/svg+xml;base64,...), not
@@ -137,8 +169,10 @@ export default function TwoFactorModal({ isDarkMode, triggerToast }: TwoFactorMo
               </div>
 
               <div className="flex gap-2 pt-1">
-                <button type="button" onClick={() => setShowMfaModal(false)} className={`w-1/2 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}>Cancel</button>
-                <button type="submit" disabled={isMfaProcessing || mfaTokenCode.length !== 6} className="w-1/2 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer transition-colors">
+                {!mandatory && (
+                  <button type="button" onClick={() => setShowMfaModal(false)} className={`w-1/2 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}>Cancel</button>
+                )}
+                <button type="submit" disabled={isMfaProcessing || mfaTokenCode.length !== 6} className={`${mandatory ? 'w-full' : 'w-1/2'} py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer transition-colors`}>
                   {isMfaProcessing ? 'Verifying...' : 'Verify & Enable'}
                 </button>
               </div>

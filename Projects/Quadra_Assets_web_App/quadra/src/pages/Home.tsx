@@ -12,7 +12,7 @@ type AuthMode = 'signin' | 'signup' | null;
 
 
 
-export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void }) {
+export default function Home() {
   const [isDarkMode, setIsDarkModeState] = useState(getStoredTheme);
   const setIsDarkMode = (value: boolean) => {
     setIsDarkModeState(value);
@@ -115,9 +115,13 @@ export default function Home({ onLoginSuccess }: { onLoginSuccess: () => void })
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         setAuthError(error.message);
-      } else {
-        onLoginSuccess();
       }
+      // No onLoginSuccess() call here — App.tsx's onAuthStateChange
+      // listener is the sole authority for flipping isAuthenticated,
+      // since it also needs to check whether an MFA step-up challenge
+      // is required before treating the session as fully authenticated.
+      // Calling onLoginSuccess() directly here would race against (and
+      // could bypass) that check.
     }
     setLoading(false);
   };

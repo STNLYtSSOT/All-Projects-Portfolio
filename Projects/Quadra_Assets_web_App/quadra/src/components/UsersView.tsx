@@ -243,7 +243,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           + window.prompt() browser dialogs. */}
       {showRejectConfirm && editingUser && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
           onClick={() => !isRejecting && setShowRejectConfirm(false)}
         >
           <div

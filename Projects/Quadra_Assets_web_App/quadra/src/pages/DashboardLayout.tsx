@@ -13,9 +13,14 @@ import StatsView from '../components/StatsView';
 import MessagesView from '../components/MessagesView';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
+import TwoFactorModal from '../components/TwoFactorModal';
+import Toast from '../components/Toast';
+import { useToast } from '../components/useToast';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency } from '../lib/currency';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
+
+const MFA_REQUIRED_TIERS = ['Admin', 'Financial Analyst'];
 
 export default function DashboardLayout({ onLogout }: { onLogout: () => void }) {
   const [isDarkMode, setIsDarkModeState] = useState(getStoredTheme);
@@ -32,6 +37,16 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     name: string; initials: string; avatarUrl: string | null; username?: string; 
     operationalStatus?: string; permissionTier?: string 
   } | null>(null);
+
+  // Mandatory 2FA enforcement for Admin/Financial Analyst tiers. Note
+  // this is enrollment enforcement only — whether the CURRENT session
+  // has actually completed the login-time challenge is handled
+  // separately and earlier, by App.tsx's AAL check (a session can't
+  // reach this component at all without having already stepped up if
+  // it was enrolled). This check exists for the case where the tier
+  // requires 2FA but no factor has ever been enrolled yet.
+  const [mfaCheckStatus, setMfaCheckStatus] = useState<'checking' | 'required' | 'satisfied' | 'not-applicable'>('checking');
+  const { showToast: showMfaToast, toastMessage: mfaToastMessage, triggerToast: triggerMfaToast } = useToast();
 
   const handleSecureLogout = useCallback(async () => {
     await supabase.auth.signOut();
@@ -90,6 +105,34 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     };
     initSession();
   }, [onLogout]);
+
+  // Checks whether an Admin/Financial Analyst has a verified TOTP
+  // factor enrolled yet. Runs once profile.permissionTier is known.
+  // Tiers not in MFA_REQUIRED_TIERS skip this entirely.
+  useEffect(() => {
+    if (!profile) return;
+
+    if (!profile.permissionTier || !MFA_REQUIRED_TIERS.includes(profile.permissionTier)) {
+      const applyNotApplicableStatus = () => setMfaCheckStatus('not-applicable');
+      setTimeout(applyNotApplicableStatus, 0);
+      return;
+    }
+
+    const checkMfaEnrollment = async () => {
+      try {
+        const { data, error } = await supabase.auth.mfa.listFactors();
+        if (error) throw error;
+        const hasVerifiedFactor = data?.totp?.some(f => f.status === 'verified');
+        setMfaCheckStatus(hasVerifiedFactor ? 'satisfied' : 'required');
+      } catch (err) {
+        console.error('MFA enrollment check failed:', err);
+        // Fail closed for these tiers rather than silently granting
+        // access if the check itself errors — matches "mandatory."
+        setMfaCheckStatus('required');
+      }
+    };
+    checkMfaEnrollment();
+  }, [profile]);
 
   const formatGlobalValue = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
 
@@ -154,6 +197,44 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           </button>
           <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
         </div>
+      </div>
+    );
+  }
+
+  // Still checking whether this tier needs 2FA and, if so, whether a
+  // factor is already enrolled — brief gate to avoid a flash of the
+  // full dashboard before the check resolves.
+  if (mfaCheckStatus === 'checking') {
+    return (
+      <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-[#030712]' : 'bg-slate-50'}`}>
+        <LoadingSpinner isDarkMode={isDarkMode} message="Verifying account security requirements..." />
+      </div>
+    );
+  }
+
+  // Mandatory 2FA enforcement: Admin/Financial Analyst tiers cannot
+  // proceed into the dashboard at all without a verified TOTP factor.
+  // Reuses TwoFactorModal's existing enroll/verify logic (autoOpen +
+  // hideTrigger render it as a standalone full-page flow rather than a
+  // clickable row + floating modal), with the Cancel button removed via
+  // `mandatory` since this can't be dismissed.
+  if (mfaCheckStatus === 'required') {
+    return (
+      <div className={`min-h-screen flex flex-col items-center justify-center p-4 gap-6 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className="text-center max-w-md">
+          <h2 className="text-xl font-bold mb-2">Two-Factor Authentication Required</h2>
+          <p className="text-sm text-slate-400">Your role requires two-factor authentication to be enabled before you can access the workspace.</p>
+        </div>
+        <TwoFactorModal
+          isDarkMode={isDarkMode}
+          triggerToast={triggerMfaToast}
+          mandatory
+          autoOpen
+          hideTrigger
+          onEnrolled={() => setMfaCheckStatus('satisfied')}
+        />
+        <button onClick={handleSecureLogout} className="text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
+        {showMfaToast && <Toast message={mfaToastMessage} isDarkMode={isDarkMode} />}
       </div>
     );
   }

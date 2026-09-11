@@ -1,4 +1,8 @@
 import { useState, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+import { supabase } from '../lib/supabase';
+import { useSiteSettings } from '../hooks/useSiteSettings';
+import { ABOUT_ICONS } from '../lib/aboutIcons';
 
 // ─── Weather condition helper ────────────────────────────────────────────────
 function getCondition(code) {
@@ -13,58 +17,26 @@ function getCondition(code) {
   return 'Thunderstorm';
 }
 
-// ─── Value card data ─────────────────────────────────────────────────────────
-const VALUES = [
-  {
-    title: 'Principled Advocacy',
-    body:  'True leadership is measured by milestones achieved, not just promises made. Advocacy must be rooted in the basic needs of the people.',
-    icon: (
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <circle cx="18" cy="18" r="14" />
-        <path d="M18 4 L18 18 L4 18" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Sustainable Growth',
-    body:  'Examining the shifts in supply chains and local economies to secure the future of farming and yield resilience in Ghana.',
-    icon: (
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <circle cx="18" cy="18" r="14" />
-        <ellipse cx="18" cy="18" rx="7" ry="14" />
-        <line x1="4" y1="18" x2="32" y2="18" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Market Clarity',
-    body:  'Breaking down complex economic shifts and emerging market trends to provide clear, unvarnished insights for the African narrative.',
-    icon: (
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <circle cx="18" cy="18" r="14" />
-        <path d="M13 23 L23 13 M18 13 L23 13 L23 18" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Collective Action',
-    body:  'Navigating high-pressure environments requires resilient strategy and a deep belief in the power of mobilizing for a common cause.',
-    icon: (
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <rect x="5"  y="5"  width="16" height="16" rx="2" />
-        <rect x="15" y="15" width="16" height="16" rx="2" />
-      </svg>
-    ),
-  },
-];
-
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function About() {
+  const { settings, loading: settingsLoading, error: settingsError } = useSiteSettings();
+  const [values, setValues] = useState([]);
+  const [valuesLoading, setValuesLoading] = useState(true);
   const [weather, setWeather] = useState({
     temp:      '--°C',
     condition: 'Loading...',
     ready:     false,
   });
+
+  useEffect(() => {
+    async function fetchValues() {
+      setValuesLoading(true);
+      const { data } = await supabase.from('about_values').select('*').order('display_order');
+      setValues(data || []);
+      setValuesLoading(false);
+    }
+    fetchValues();
+  }, []);
 
   useEffect(() => {
     fetch(
@@ -84,6 +56,19 @@ export default function About() {
       );
   }, []);
 
+  if (settingsLoading || valuesLoading) {
+    return <div className="min-h-screen pt-32 px-8 text-center font-bold text-slate-900">Loading...</div>;
+  }
+
+  if (settingsError) {
+    return (
+      <div className="min-h-screen pt-32 px-8 text-center">
+        <p className="font-bold text-slate-900 mb-2">We couldn't load this page right now.</p>
+        <p className="text-slate-500 text-sm">Please refresh, or check back shortly.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full bg-[#f6fafe] overflow-x-hidden">
 
@@ -98,12 +83,13 @@ export default function About() {
           style={{ backgroundImage: "url('/Gradient background.png')" }}
         >
           <div className="relative inline-block mt-12 lg:mt-0">
-            {/* ── Actual Portrait ── */}
-            <img 
-              src="/John_Newman.jpeg" 
-              alt="John Newman Portrait" 
-              className="relative z-10 w-full max-w-sm lg:max-w-md rounded-2xl shadow-2xl object-cover"
-            />
+            {settings.about_portrait_url && (
+              <img
+                src={settings.about_portrait_url}
+                alt={`${settings.about_story_name} Portrait`}
+                className="relative z-10 w-full max-w-sm lg:max-w-md rounded-2xl shadow-2xl object-cover"
+              />
+            )}
           </div>
         </div>
 
@@ -118,32 +104,11 @@ export default function About() {
             className="font-black text-slate-900 tracking-tight mb-10 leading-none"
             style={{ fontSize: 'clamp(3rem, 6vw, 5.5rem)' }}
           >
-            John Newman
+            {settings.about_story_name}
           </h2>
 
-          <div className="space-y-5 text-slate-700 leading-relaxed text-base lg:text-lg max-w-prose">
-            <p>
-              I am an avid reader on politics, leadership, and diplomacy. My
-              journey into public service and leadership began on the hallowed
-              grounds of the Kwame Nkrumah University of Science and Technology
-              (KNUST), where a burning desire for change led me to serve as the
-              43rd SCISA President.
-            </p>
-            <p>
-              During my tenure, I learned that true leadership is measured by
-              milestones achieved, not just promises made. From advocating for
-              student welfare to navigating the high-pressure environment of
-              campus politics, I witnessed firsthand the power of collective
-              action and resilient strategy.
-            </p>
-            <p>
-              Today, this platform serves as a continuation of that advocacy.
-              Whether I am analyzing the nuances of global diplomacy, breaking
-              down complex financial markets, or exploring the future of
-              agriculture in Ghana, my goal remains the same: to provide
-              critical, unvarnished insights that shape the narrative of our
-              generation.
-            </p>
+          <div className="prose prose-slate max-w-prose text-slate-700 leading-relaxed text-base lg:text-lg space-y-5">
+            <ReactMarkdown>{settings.about_story_body}</ReactMarkdown>
           </div>
 
         </div>
@@ -153,14 +118,13 @@ export default function About() {
       {/* ══════════════════════════════════════════════════════════
           SECTION 2 — MY VALUES
       ══════════════════════════════════════════════════════════ */}
-      <section 
+      <section
         className="relative border-t border-[#d3e5f5] py-24 px-6 md:px-10 bg-cover bg-center z-20"
         style={{ backgroundImage: "url('/Values section.png')" }}
       >
-        {/* === MOVED SVG FRAME OVERLAY (STRADDLING BOTH SECTIONS) === */}
-        <img 
-          src="/Frame 2.svg" 
-          alt="Decorative Frame Overlay" 
+        <img
+          src="/Frame 2.svg"
+          alt="Decorative Frame Overlay"
           className="absolute -top-12 md:-top-16 -left-10 md:-left-2 w-56 md:w-80 rotate-[-15deg] z-10 pointer-events-none drop-shadow-sm max-w-none opacity-80"
         />
 
@@ -171,9 +135,9 @@ export default function About() {
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {VALUES.map((v, i) => (
-              <div key={i} className="rounded-2xl p-7 border border-[#dceaf7]" style={{ backgroundColor: '#eef5fc' }}>
-                <div className="text-slate-700 mb-5">{v.icon}</div>
+            {values.map((v) => (
+              <div key={v.id} className="rounded-2xl p-7 border border-[#dceaf7]" style={{ backgroundColor: '#eef5fc' }}>
+                <div className="text-slate-700 mb-5">{ABOUT_ICONS[v.icon_key]}</div>
                 <h3 className="text-base font-bold text-slate-900 mb-3 leading-tight">
                   {v.title}
                 </h3>
@@ -195,12 +159,10 @@ export default function About() {
           className="relative flex items-center justify-center px-10 py-20 lg:py-28 min-h-[55vh] bg-cover bg-center"
           style={{ backgroundImage: "url('/blue_Gradient background.png')" }}
         >
-          {/* Vertical Forecast card */}
           <div
             className="w-full max-w-sm bg-white/95 backdrop-blur-sm rounded-3xl p-6 relative overflow-hidden"
             style={{ boxShadow: '0 12px 40px rgba(0,0,0,0.08)' }}
           >
-            {/* Top Row */}
             <div className="flex items-center gap-3 mb-5">
               <span
                 className="text-black text-[11px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wide"
@@ -211,14 +173,12 @@ export default function About() {
               <span className="text-slate-500 text-sm font-medium">Accra, GH</span>
             </div>
 
-            {/* Large Image Area */}
             <div className="relative w-full aspect-4/3 rounded-2xl overflow-hidden mb-6 bg-gray-100">
               <img
                 src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?q=80&w=600&auto=format&fit=crop"
                 alt="Accra Skyline"
                 className="w-full h-full object-cover"
               />
-              {/* Gradient overlay for text readability */}
               <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent"></div>
               <div className="absolute bottom-4 left-4 right-4">
                 <span className="text-white text-sm font-medium drop-shadow-md">
@@ -227,7 +187,6 @@ export default function About() {
               </div>
             </div>
 
-            {/* Bottom Info */}
             <h3 className="text-6xl font-black text-slate-900 tracking-tighter mb-3 leading-none">
               {weather.ready ? weather.temp : '--°C'}
             </h3>
@@ -242,8 +201,7 @@ export default function About() {
           <blockquote
             className="text-4xl md:text-5xl font-black text-slate-900 leading-[1.1] tracking-tight"
           >
-            "A passionate youth leader who shares his opinions on matters
-            of public concern."
+            "{settings.about_quote}"
           </blockquote>
         </div>
 
