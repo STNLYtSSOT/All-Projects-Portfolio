@@ -3,6 +3,7 @@ import { Link, Outlet } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useSiteSettings } from '../hooks/useSiteSettings';
 import { SOCIAL_ICONS } from '../lib/socialIcons';
+import AnimatedBrand from './AnimatedBrand';
 
 const SOCIAL_LINKS = [
   { key: 'whatsapp', field: 'social_whatsapp_url', label: 'WhatsApp' },
@@ -62,8 +63,11 @@ export default function Layout() {
       {/* NAVIGATION */}
       <nav className="fixed top-0 w-full z-50 bg-white/10 backdrop-blur-md border-b border-white/20 transition-all duration-300">
         <div className="flex justify-between items-center p-4 md:px-8">
-          <Link to="/" className="text-xl font-black text-slate-900 tracking-tight" onClick={() => setMobileOpen(false)}>
-            John Newman's Blog
+          <Link to="/" onClick={() => setMobileOpen(false)}>
+            <AnimatedBrand
+              symbolClassName="w-7 h-7"
+              textClassName="text-xl font-black text-slate-900 tracking-tight"
+            />
           </Link>
 
           <div className="hidden md:flex space-x-6 text-sm font-semibold text-slate-800">

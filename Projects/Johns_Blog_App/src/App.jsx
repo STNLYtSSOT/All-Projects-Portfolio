@@ -11,6 +11,7 @@ import Unsubscribe from './pages/Unsubscribe';
 // Admin
 import AdminLayout from './admin/AdminLayout';
 import AdminLogin from './admin/AdminLogin';
+import ResetPassword from './pages/ResetPassword';
 import Dashboard from './admin/Dashboard';
 import ArticleEditor from './admin/ArticleEditor';
 import ArticlesManager from './admin/ArticlesManager';
@@ -20,23 +21,7 @@ import AboutPageManager from './admin/AboutPageManager';
 import CategoriesManager from './admin/CategoriesManager';
 import SiteSettingsManager from './admin/SiteSettingsManager';
 
-/**
- * "Background location" modal-routing pattern.
- *
- * When Home/Articles link to an article, they pass
- * `state={{ backgroundLocation: location }}`. That means:
- *   - The main <Routes> below renders based on the BACKGROUND location
- *     (i.e. Home or Articles stays rendered, unchanged, behind the blur).
- *   - A second, independent <Routes> renders ArticleModal on top, matched
- *     against the REAL current location/URL — so the address bar correctly
- *     shows /articles/:slug and it's fully shareable/bookmarkable.
- *
- * If someone lands on /articles/:slug directly (a newsletter link, a
- * search result, a page refresh) there's no backgroundLocation in history
- * state, so it falls through to the main <Routes> and renders the full
- * ArticleDetail page instead — exactly the outside-links-get-a-full-page
- * behavior we wanted.
- */
+
 function AppRoutes() {
   const location = useLocation();
   const backgroundLocation = location.state?.backgroundLocation;
@@ -57,6 +42,7 @@ function AppRoutes() {
 
         {/* UNPROTECTED ADMIN LOGIN */}
         <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/reset-password" element={<ResetPassword />} />
 
         {/* PROTECTED ADMIN ROUTES */}
         <Route path="/admin" element={<AdminLayout />}>

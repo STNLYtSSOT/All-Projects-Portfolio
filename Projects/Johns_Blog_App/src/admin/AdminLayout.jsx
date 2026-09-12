@@ -19,7 +19,7 @@ const CONTENT_NAV = [
 
 const Logo = () => (
   <Link to="/" className="flex items-center gap-3">
-    <img src="/Sticker.svg" alt="" className="w-9 h-9 -rotate-12 drop-shadow-md" />
+    <img src="/Adinkrahene Symbol_2.svg" alt="" className="w-9 h-9 drop-shadow-md" />
     <span className="leading-tight">
       <span className="block text-[#EAF528] font-black tracking-tight text-lg">John Newman</span>
       <span className="block text-white/60 text-[10px] uppercase tracking-[0.2em]">Workspace</span>

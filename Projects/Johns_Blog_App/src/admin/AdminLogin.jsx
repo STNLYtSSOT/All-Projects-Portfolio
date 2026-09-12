@@ -3,6 +3,30 @@ import { useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { getSessionClaims } from '../lib/jwtClaims';
+import AnimatedBrand from '../components/AnimatedBrand';
+
+function EyeToggle({ show, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={show ? 'Hide password' : 'Show password'}
+      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors"
+    >
+      {show ? (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-6 0-10-6-10-8a13.5 13.5 0 0 1 3.06-4.06M9.9 4.24A10.94 10.94 0 0 1 12 4c6 0 10 6 10 8a13.5 13.5 0 0 1-1.67 2.68M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+          <line x1="1" y1="1" x2="23" y2="23" />
+        </svg>
+      ) : (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8-10-8-10-8Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      )}
+    </button>
+  );
+}
 
 function LoginFields({ step, email, setEmail, password, setPassword, showPassword, setShowPassword, otpCode, setOtpCode }) {
   if (step === 'otp') {
@@ -44,24 +68,7 @@ function LoginFields({ step, email, setEmail, password, setPassword, showPasswor
             className="w-full px-4 py-3 pr-11 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#EAF528] focus:border-slate-900 transition-colors"
             required
           />
-          <button
-            type="button"
-            onClick={() => setShowPassword(s => !s)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors"
-          >
-            {showPassword ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-6 0-10-6-10-8a13.5 13.5 0 0 1 3.06-4.06M9.9 4.24A10.94 10.94 0 0 1 12 4c6 0 10 6 10 8a13.5 13.5 0 0 1-1.67 2.68M14.12 14.12a3 3 0 1 1-4.24-4.24" />
-                <line x1="1" y1="1" x2="23" y2="23" />
-              </svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8-10-8-10-8Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            )}
-          </button>
+          <EyeToggle show={showPassword} onClick={() => setShowPassword(s => !s)} />
         </div>
       </div>
     </>
@@ -82,8 +89,13 @@ export default function AdminLogin() {
   const [resending, setResending] = useState(false);
   const [mobileFormOpen, setMobileFormOpen] = useState(false);
 
-  // On load: figure out where the user actually is in the flow, so a
-  // refresh mid-verification doesn't force re-entering the password.
+  // Forgot password
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSending, setResetSending] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetError, setResetError] = useState(null);
+
   useEffect(() => {
     async function checkExisting() {
       const { data: { session } } = await supabase.auth.getSession();
@@ -144,8 +156,6 @@ export default function AdminLogin() {
       return;
     }
 
-    // The already-issued token doesn't carry the fresh claim yet — force a
-    // refresh so the Custom Access Token Hook re-runs and picks it up.
     await supabase.auth.refreshSession();
     navigate('/admin');
   }
@@ -158,10 +168,6 @@ export default function AdminLogin() {
     if (sent) setInfo('New code sent.');
   }
 
-  // Fixes the dead-end: landing on the OTP screen (e.g. from a leftover
-  // session) previously had no way back to the password fields short of
-  // manually clearing browser storage. This fully signs out and resets
-  // the flow to a clean starting point.
   async function handleStartOver() {
     await supabase.auth.signOut();
     setStep('password');
@@ -170,6 +176,29 @@ export default function AdminLogin() {
     setOtpCode('');
     setError(null);
     setInfo(null);
+  }
+
+  function closeForgotModal() {
+    setForgotOpen(false);
+    setResetSent(false);
+    setResetError(null);
+  }
+
+  async function handleSendReset(e) {
+    e.preventDefault();
+    setResetSending(true);
+    setResetError(null);
+
+    const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
+      redirectTo: `${window.location.origin}/admin/reset-password`,
+    });
+
+    setResetSending(false);
+    if (error) {
+      setResetError(error.message);
+    } else {
+      setResetSent(true);
+    }
   }
 
   const handleSubmit = step === 'password' ? handlePasswordSubmit : handleOtpSubmit;
@@ -196,8 +225,8 @@ export default function AdminLogin() {
           className="flex flex-col justify-between p-12 xl:p-16 bg-top bg-no-repeat"
           style={{ backgroundImage: "url('/Footer.png')", backgroundSize: '100% auto', backgroundColor: '#FFF546' }}
         >
-          <Link to="/" className="text-lg font-black text-slate-900 tracking-tight">
-            John Newman's Blog
+          <Link to="/">
+            <AnimatedBrand symbolClassName="w-6 h-6" textClassName="text-lg font-black text-slate-900 tracking-tight" />
           </Link>
 
           <div>
@@ -238,6 +267,17 @@ export default function AdminLogin() {
                 showPassword={showPassword} setShowPassword={setShowPassword}
                 otpCode={otpCode} setOtpCode={setOtpCode}
               />
+
+              {step === 'password' && (
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="self-end -mt-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                >
+                  Forgot password?
+                </button>
+              )}
+
               <button
                 type="submit"
                 disabled={loading}
@@ -278,8 +318,8 @@ export default function AdminLogin() {
         className="lg:hidden min-h-screen w-full flex flex-col p-8 bg-top bg-no-repeat"
         style={{ backgroundImage: "url('/Footer.png')", backgroundSize: '100% auto', backgroundColor: '#FFF546' }}
       >
-        <Link to="/" className="text-lg font-black text-slate-900 tracking-tight">
-          John Newman's Blog
+        <Link to="/">
+          <AnimatedBrand symbolClassName="w-6 h-6" textClassName="text-lg font-black text-slate-900 tracking-tight" />
         </Link>
 
         <div className="flex-1 flex flex-col justify-center">
@@ -303,7 +343,7 @@ export default function AdminLogin() {
         </p>
       </div>
 
-      {/* ============ MOBILE: blurred sign-in modal — its own heading swaps for the code step, hero behind it stays static ============ */}
+      {/* ============ MOBILE: blurred sign-in modal ============ */}
       <AnimatePresence>
         {(mobileFormOpen || step === 'otp') && (
           <div className="lg:hidden fixed inset-0 z-70 flex items-end sm:items-center justify-center">
@@ -361,6 +401,17 @@ export default function AdminLogin() {
                   showPassword={showPassword} setShowPassword={setShowPassword}
                   otpCode={otpCode} setOtpCode={setOtpCode}
                 />
+
+                {step === 'password' && (
+                  <button
+                    type="button"
+                    onClick={() => setForgotOpen(true)}
+                    className="self-end -mt-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+
                 <button
                   type="submit"
                   disabled={loading}
@@ -387,6 +438,85 @@ export default function AdminLogin() {
                     Not you? Start over
                   </button>
                 </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ============ FORGOT PASSWORD MODAL — shared, works regardless of viewport ============ */}
+      <AnimatePresence>
+        {forgotOpen && (
+          <div className="fixed inset-0 z-80 flex items-center justify-center p-4">
+            <motion.div
+              className="absolute inset-0 bg-black/50 backdrop-blur-md"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={closeForgotModal}
+              aria-hidden="true"
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Reset password"
+              className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-8"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.2, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <button
+                onClick={closeForgotModal}
+                aria-label="Close"
+                className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center text-slate-400 hover:text-black transition-colors"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+
+              {resetSent ? (
+                <>
+                  <h2 className="text-xl font-black text-slate-900 mb-2">Check your email</h2>
+                  <p className="text-slate-500 text-sm font-medium">
+                    If an account exists for <span className="font-bold text-slate-700">{resetEmail}</span>, a reset link is on its way.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-xl font-black text-slate-900 mb-1">Reset password</h2>
+                  <p className="text-slate-500 text-sm font-medium mb-6">We'll email you a link to set a new one.</p>
+
+                  {resetError && (
+                    <div className="mb-4 p-3 bg-red-50 border border-red-300 text-red-700 text-sm font-bold rounded-md">
+                      {resetError}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSendReset} className="flex flex-col gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Email</label>
+                      <input
+                        type="email"
+                        value={resetEmail}
+                        onChange={(e) => setResetEmail(e.target.value)}
+                        className="w-full px-4 py-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#EAF528] focus:border-slate-900"
+                        required
+                        autoFocus
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={resetSending}
+                      className="w-full bg-slate-900 text-white px-6 py-3.5 font-bold rounded-md hover:bg-[#EAF528] hover:text-slate-900 transition-colors disabled:opacity-50"
+                    >
+                      {resetSending ? 'Sending…' : 'Send reset link'}
+                    </button>
+                  </form>
+                </>
               )}
             </motion.div>
           </div>

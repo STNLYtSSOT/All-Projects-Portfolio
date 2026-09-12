@@ -1,0 +1,22 @@
+/*
+ * Drives the brandmark's 150-second loop:
+ *   0s–30s   symbol only (text fully clipped)
+ *   30s–60s  text slowly reveals left-to-right
+ *   60s–150s symbol + text held together, static
+ * then repeats indefinitely. Pure CSS (not Framer Motion) since this is a
+ * long-running, non-interactive loop — no benefit to re-rendering React
+ * for it, and CSS keyframes handle a multi-decade... multi-minute timeline
+ * like this with zero runtime cost.
+ */
+
+.brand-reveal-text {
+  display: inline-block;
+  animation: brand-reveal 150s ease-in-out infinite;
+}
+
+@keyframes brand-reveal {
+  0%   { clip-path: inset(0 100% 0 0); }
+  20%  { clip-path: inset(0 100% 0 0); }   /* still fully hidden at 30s */
+  40%  { clip-path: inset(0 0% 0 0); }     /* fully revealed by 60s */
+  100% { clip-path: inset(0 0% 0 0); }     /* held through 150s */
+}
