@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import ConfirmDialog from './ConfirmDialog';
 
 export default function CategoriesManager() {
   const [categories, setCategories] = useState([]);
@@ -9,6 +10,8 @@ export default function CategoriesManager() {
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editingName, setEditingName] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function fetchCategories() {
     setLoading(true);
@@ -73,21 +76,24 @@ export default function CategoriesManager() {
       .select('*', { count: 'exact', head: true })
       .eq('category_id', cat.id);
 
+    setSaving(false);
+
     if (count > 0) {
       alert(`Can't delete "${cat.name}" — ${count} article${count === 1 ? '' : 's'} still use${count === 1 ? 's' : ''} it. Move ${count === 1 ? 'it' : 'them'} to a different category first.`);
-      setSaving(false);
       return;
     }
 
-    if (!window.confirm(`Delete "${cat.name}"?`)) {
-      setSaving(false);
-      return;
-    }
+    setDeleteTarget(cat);
+  }
 
-    const { error } = await supabase.from('categories').delete().eq('id', cat.id);
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from('categories').delete().eq('id', deleteTarget.id);
     if (error) alert('Could not delete category.');
-    else fetchCategories();
-    setSaving(false);
+    else await fetchCategories();
+    setDeleting(false);
+    setDeleteTarget(null);
   }
 
   async function moveCategory(cat, direction) {
@@ -163,6 +169,17 @@ export default function CategoriesManager() {
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete category?"
+        message={`Delete "${deleteTarget?.name}"? This can't be undone.`}
+        confirmLabel="Delete"
+        danger
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import ConfirmDialog from './ConfirmDialog';
 
 export default function SubscribersManager() {
   const [subscribers, setSubscribers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     async function fetchSubscribers() {
@@ -12,19 +14,22 @@ export default function SubscribersManager() {
         .from('subscribers')
         .select('*')
         .order('subscribed_at', { ascending: false });
-      
+
       if (data) setSubscribers(data);
       setLoading(false);
     }
     fetchSubscribers();
   }, []);
 
-  const handleSendNewsletter = async () => {
-    if (!window.confirm("Are you sure you want to dispatch this newsletter to all active subscribers?")) return;
-    
+  function handleSendNewsletter() {
+    setConfirmOpen(true);
+  }
+
+  async function confirmSend() {
+    setConfirmOpen(false);
     setSending(true);
     const { data, error } = await supabase.functions.invoke('send-newsletter');
-    
+
     if (error || (data && data.error)) {
       alert(`Error: ${error?.message || data?.error}`);
     } else if (data && data.message) {
@@ -33,13 +38,13 @@ export default function SubscribersManager() {
       alert(`Success! Newsletter sent to ${data.recipients} subscribers.`);
     }
     setSending(false);
-  };
+  }
 
   return (
     <div className="max-w-5xl mx-auto">
       <div className="flex justify-between items-end mb-8">
         <h1 className="text-4xl font-black text-slate-900 tracking-tight">Newsletter & Subscribers</h1>
-        <button 
+        <button
           onClick={handleSendNewsletter}
           disabled={sending}
           className="bg-black text-[#EAF528] border-2 border-black px-6 py-3 font-bold hover:bg-[#EAF528] hover:text-black transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-y-1 hover:translate-x-1 disabled:opacity-50"
@@ -87,6 +92,16 @@ export default function SubscribersManager() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Send this newsletter?"
+        message="This will dispatch the digest to all active subscribers immediately. This can't be undone."
+        confirmLabel="Send now"
+        loading={sending}
+        onConfirm={confirmSend}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

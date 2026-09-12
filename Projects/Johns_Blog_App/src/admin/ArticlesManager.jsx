@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import ReorderList from './ReorderList';
+import ConfirmDialog from './ConfirmDialog';
 
 const MODES = [
   { key: 'manage', label: 'Manage' },
@@ -15,6 +16,8 @@ export default function ArticlesManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function fetchArticles() {
     setLoading(true);
@@ -81,16 +84,23 @@ export default function ArticlesManager() {
     setBusyId(null);
   }
 
-  async function handleDelete(article) {
-    if (!window.confirm(`Delete "${article.title}"? This can't be undone.`)) return;
-    setBusyId(article.id);
-    const { error } = await supabase.from('articles').delete().eq('id', article.id);
+  function handleDelete(article) {
+    setDeleteTarget(article);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setBusyId(deleteTarget.id);
+    const { error } = await supabase.from('articles').delete().eq('id', deleteTarget.id);
     if (error) {
       alert('Could not delete this article. Please try again.');
     } else {
-      setArticles(prev => prev.filter(a => a.id !== article.id));
+      setArticles(prev => prev.filter(a => a.id !== deleteTarget.id));
     }
     setBusyId(null);
+    setDeleting(false);
+    setDeleteTarget(null);
   }
 
   const StatusPill = ({ article }) => (
@@ -260,6 +270,17 @@ export default function ArticlesManager() {
           </>
         )
       )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete article?"
+        message={`Delete "${deleteTarget?.title}"? This can't be undone.`}
+        confirmLabel="Delete"
+        danger
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
