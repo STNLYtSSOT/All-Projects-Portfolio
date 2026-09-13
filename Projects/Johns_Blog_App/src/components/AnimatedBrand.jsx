@@ -3,8 +3,9 @@ import './animated-brand.css';
 /**
  * The animated symbol-then-wordmark brand, shared by the public site's nav
  * and both hero panels on the sign-in screen (desktop split panel, mobile
- * full-screen). One shared component so the 150-second timing can't drift
- * apart between the three places it appears.
+ * full-screen). One shared component so the timing can't drift apart
+ * between the three places it appears — the actual timing lives in
+ * animated-brand.css.
  */
 export default function AnimatedBrand({ symbolClassName = 'w-7 h-7', textClassName = '', className = '' }) {
   return (

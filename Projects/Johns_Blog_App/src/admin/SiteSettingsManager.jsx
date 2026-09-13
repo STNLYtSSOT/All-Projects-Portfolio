@@ -14,6 +14,7 @@ export default function SiteSettingsManager() {
     contact_email: settings.contact_email || '',
     contact_phone: settings.contact_phone || '',
     social_whatsapp_url: settings.social_whatsapp_url || '',
+    social_tiktok_url: settings.social_tiktok_url || '',
     social_linkedin_url: settings.social_linkedin_url || '',
     social_x_url: settings.social_x_url || '',
     social_instagram_url: settings.social_instagram_url || '',
@@ -80,6 +81,10 @@ export default function SiteSettingsManager() {
             <div>
               <label className={labelClass}>WhatsApp link</label>
               <input type="url" placeholder="https://wa.me/..." value={formValues.social_whatsapp_url} onChange={(e) => update('social_whatsapp_url', e.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>TikTok URL</label>
+              <input type="url" placeholder="https://tiktok.com/@..." value={formValues.social_tiktok_url} onChange={(e) => update('social_tiktok_url', e.target.value)} className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>LinkedIn URL</label>

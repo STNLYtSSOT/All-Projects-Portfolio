@@ -7,6 +7,7 @@ import AnimatedBrand from './AnimatedBrand';
 
 const SOCIAL_LINKS = [
   { key: 'whatsapp', field: 'social_whatsapp_url', label: 'WhatsApp' },
+  { key: 'tiktok', field: 'social_tiktok_url', label: 'TikTok' },
   { key: 'linkedin', field: 'social_linkedin_url', label: 'LinkedIn' },
   { key: 'x', field: 'social_x_url', label: 'X' },
   { key: 'instagram', field: 'social_instagram_url', label: 'Instagram' },
