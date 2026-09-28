@@ -41,7 +41,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   // modal's due-month dropdown) is fetched on demand, filtered to one
   // user_id at a time — a small, targeted query instead of pulling
   // every member's ledger rows up front.
-  const [viewingMember, setViewingMember] = useState<{ name: string; compliance: MonthCompliance[] } | null>(null);
+  const [viewingMember, setViewingMember] = useState<{ id: string; name: string; compliance: MonthCompliance[]; entriesByMonth: Record<string, LedgerEntryDetail[]> } | null>(null);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
   const containerBg = getContainerBg(isDarkMode);
@@ -54,20 +55,38 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   const [payAmountGhs, setPayAmountGhs] = useState('');
   const [isSubmittingPay, setIsSubmittingPay] = useState(false);
 
+  interface LedgerEntryDetail {
+    id: string;
+    amount_paid_ghs: number;
+    created_at: string;
+    due_month: string | null;
+  }
+
   // Targeted per-user fetch: only this one member's ledger rows, not
   // the whole table. Used by both the detail modal and the pay modal.
-  const fetchMemberCompliance = async (userId: string): Promise<MonthCompliance[]> => {
+  // Now also returns individual entries grouped by month (not just the
+  // aggregated sum), needed to let an Admin/Financial Analyst remove a
+  // specific mis-entered payment rather than only seeing a lump total.
+  const fetchMemberDuesDetail = async (userId: string): Promise<{ compliance: MonthCompliance[]; entriesByMonth: Record<string, LedgerEntryDetail[]> }> => {
     const { data: userPayments } = await supabase
       .from('member_dues_ledgers')
-      .select('amount_paid_ghs, due_month')
-      .eq('user_id', userId);
+      .select('id, amount_paid_ghs, due_month, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true });
 
     const paidByMonthKey: Record<string, number> = {};
+    const entriesByMonth: Record<string, LedgerEntryDetail[]> = {};
+
     (userPayments || []).forEach(p => {
-      if (!p.due_month) return;
-      paidByMonthKey[p.due_month] = (paidByMonthKey[p.due_month] || 0) + Number(p.amount_paid_ghs);
+      const key = p.due_month || 'unassigned';
+      if (p.due_month) {
+        paidByMonthKey[p.due_month] = (paidByMonthKey[p.due_month] || 0) + Number(p.amount_paid_ghs);
+      }
+      if (!entriesByMonth[key]) entriesByMonth[key] = [];
+      entriesByMonth[key].push({ id: p.id, amount_paid_ghs: Number(p.amount_paid_ghs), created_at: p.created_at, due_month: p.due_month });
     });
-    return buildMonthlyCompliance(paidByMonthKey, baseRequiredGhs);
+
+    return { compliance: buildMonthlyCompliance(paidByMonthKey, baseRequiredGhs), entriesByMonth };
   };
 
   useEffect(() => {
@@ -183,11 +202,13 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
     if (!selectedUserId || isNaN(parsedAmount) || parsedAmount <= 0) return;
     try {
       setIsSubmittingPay(true);
+      const { data: { user } } = await supabase.auth.getUser();
       const { error } = await supabase.from('member_dues_ledgers').insert({
         user_id: selectedUserId,
         amount_paid_ghs: parsedAmount,
         due_month: selectedDueMonth || null,
         created_at: new Date().toISOString(),
+        logged_by: user?.id || null,
       });
       if (error) throw error;
       setPayAmountGhs('');
@@ -199,6 +220,37 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
       alert('Error inserting transaction token.');
     } finally {
       setIsSubmittingPay(false);
+    }
+  };
+
+  // The actual fix this section was built for: previously there was no
+  // way to remove a mis-entered dues payment at all — no DELETE policy
+  // existed on member_dues_ledgers, and even with one, the UI only ever
+  // showed aggregated monthly totals with nothing individually
+  // clickable to delete. Gated to Admin/Financial Analyst in the UI,
+  // matching the is_dues_admin() RLS policy that actually enforces it.
+  const handleDeleteDuesEntry = async (entryId: string) => {
+    const confirmed = window.confirm('Remove this dues payment entry? This cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      setDeletingEntryId(entryId);
+      const { error } = await supabase.from('member_dues_ledgers').delete().eq('id', entryId);
+      if (error) throw error;
+
+      triggerToast('Dues entry removed.');
+
+      // Refresh both the open detail modal and the main summary table.
+      if (viewingMember) {
+        const { compliance, entriesByMonth } = await fetchMemberDuesDetail(viewingMember.id);
+        setViewingMember({ ...viewingMember, compliance, entriesByMonth });
+      }
+      setRefreshTrigger(prev => prev + 1);
+    } catch (err) {
+      console.error('Failed to delete dues entry:', err);
+      triggerToast('Failed to remove dues entry.');
+    } finally {
+      setDeletingEntryId(null);
     }
   };
 
@@ -310,8 +362,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                         disabled={isLoadingDetail}
                         onClick={async () => {
                           setIsLoadingDetail(true);
-                          const compliance = await fetchMemberCompliance(member.id);
-                          setViewingMember({ name: member.name, compliance });
+                          const { compliance, entriesByMonth } = await fetchMemberDuesDetail(member.id);
+                          setViewingMember({ id: member.id, name: member.name, compliance, entriesByMonth });
                           setIsLoadingDetail(false);
                         }}
                         className={`text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${member.missedMonthsCount > 0 ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'}`}
@@ -335,18 +387,74 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Monthly Compliance</h3>
               <p className={`text-sm font-bold mt-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{viewingMember.name}</p>
             </div>
-            <div className="space-y-1.5">
-              {viewingMember.compliance.map((mc) => (
-                <div key={mc.monthKey} className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
-                  <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>{mc.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-500">{formatCurrencyValue(mc.paidGhs)} / {formatCurrencyValue(mc.requiredGhs)}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${mc.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mc.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mc.status}</span>
+            <div className="space-y-2.5">
+              {viewingMember.compliance.map((mc) => {
+                const entries = viewingMember.entriesByMonth[mc.monthKey] || [];
+                return (
+                  <div key={mc.monthKey} className={`rounded-lg overflow-hidden ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
+                    <div className="flex items-center justify-between px-3 py-2 text-xs">
+                      <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>{mc.label}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-500">{formatCurrencyValue(mc.paidGhs)} / {formatCurrencyValue(mc.requiredGhs)}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${mc.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mc.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mc.status}</span>
+                      </div>
+                    </div>
+                    {/* Individual payment entries within this month — this is
+                        what makes the payments actually removable, rather
+                        than only showing the aggregated monthly total. */}
+                    {entries.length > 0 && (permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
+                      <div className="px-3 pb-2 space-y-1 border-t border-black/10">
+                        {entries.map((entry) => (
+                          <div key={entry.id} className="flex items-center justify-between pt-1.5 text-[10px]">
+                            <span className="text-slate-500">
+                              {formatCurrencyValue(entry.amount_paid_ghs)} · {new Date(entry.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit' })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDuesEntry(entry.id)}
+                              disabled={deletingEntryId === entry.id}
+                              className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingEntryId === entry.id ? 'Removing...' : 'Remove'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
+
               {viewingMember.compliance.length === 0 && (
                 <p className="text-xs text-slate-500 text-center py-4">No due months have elapsed yet.</p>
+              )}
+
+              {/* Legacy payments logged before due_month tracking existed
+                  (Section E) — still shown and removable, just not tied
+                  to a specific month. */}
+              {viewingMember.entriesByMonth['unassigned']?.length > 0 && (
+                <div className={`rounded-lg overflow-hidden ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
+                  <div className="px-3 py-2 text-xs text-slate-400 font-semibold border-b border-black/10">Uncategorized Legacy Payments</div>
+                  {(permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
+                    <div className="px-3 py-2 space-y-1">
+                      {viewingMember.entriesByMonth['unassigned'].map((entry) => (
+                        <div key={entry.id} className="flex items-center justify-between text-[10px]">
+                          <span className="text-slate-500">
+                            {formatCurrencyValue(entry.amount_paid_ghs)} · {new Date(entry.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDuesEntry(entry.id)}
+                            disabled={deletingEntryId === entry.id}
+                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingEntryId === entry.id ? 'Removing...' : 'Remove'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
             <button type="button" onClick={() => setViewingMember(null)} className={`w-full py-2 rounded-xl text-xs font-semibold cursor-pointer ${isDarkMode ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>Close</button>
@@ -372,7 +480,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   }
 
                   // 1. Fetch data directly tied to the user's action
-                  const compliance = await fetchMemberCompliance(newUserId);
+                  const { compliance } = await fetchMemberDuesDetail(newUserId);
                   setSelectedMemberCompliance(compliance);
 
                   // 2. Compute dependent state synchronously after the fetch

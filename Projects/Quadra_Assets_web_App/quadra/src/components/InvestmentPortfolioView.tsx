@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, EXCHANGE_RATES, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { type CurrencyCode, CURRENCY_LIST, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface PortfolioProps {
@@ -63,10 +63,11 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
     try {
       setIsSaving(true);
       const { data: { user } } = await supabase.auth.getUser();
-      const currentRate = EXCHANGE_RATES[inputCurrency];
+      const currentRate = getRate(inputCurrency);
       const { error } = await supabase.from('investment_portfolios').insert({
         vehicle_name: vehicleName.trim(), asset_class: assetClass, invested_base_currency: inputCurrency, input_invested_amount: parsedInvested,
-        input_current_valuation: parsedValuation, invested_amount_ghs: parsedInvested * currentRate, current_valuation_ghs: parsedValuation * currentRate, logged_by: user?.id || null
+        input_current_valuation: parsedValuation, invested_amount_ghs: parsedInvested * currentRate, current_valuation_ghs: parsedValuation * currentRate,
+        fx_rate_used: currentRate, logged_by: user?.id || null
       });
       if (error) throw error;
       setVehicleName(''); setInvestedAmount(''); setCurrentValuation(''); setShowAddForm(false); setRefreshToggle(prev => prev + 1);

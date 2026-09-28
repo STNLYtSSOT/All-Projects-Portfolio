@@ -2,16 +2,21 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 
 export interface NotificationPreferences {
+  // Email: maps to send-account-email (password change + new device)
   security_alerts: boolean;
+  // Email: maps to send-dues-reminders (monthly cron)
   dues_reminders: boolean;
-  activities_digest: boolean;
-  realtime_alerts: boolean;
-  team_updates: boolean;
-  notif_sound: boolean;
-  quiet_hours: string;
-  mentions_comments: boolean;
-  system_alerts: boolean;
-  delivery_method: string;
+  // In-app System Alerts, per category — matches the categories
+  // notify_users() actually creates rows for (Section J/L). Muting one
+  // here means the notification is never even created for this user,
+  // not just hidden client-side. new_message has no mute toggle by
+  // design — direct messages are always delivered.
+  mute_dues_logged: boolean;
+  mute_dues_removed: boolean;
+  mute_portfolio_logged: boolean;
+  mute_document_uploaded: boolean;
+  mute_ledger_updated: boolean;
+  mute_member_removed: boolean;
 }
 
 export interface ProfileFormData {
@@ -27,9 +32,14 @@ export interface ProfileFormData {
 }
 
 const DEFAULT_NOTIF_CONFIG: NotificationPreferences = {
-  security_alerts: true, dues_reminders: true, activities_digest: false,
-  realtime_alerts: true, team_updates: true, notif_sound: true, quiet_hours: 'None',
-  mentions_comments: true, system_alerts: true, delivery_method: 'None'
+  security_alerts: true,
+  dues_reminders: true,
+  mute_dues_logged: false,
+  mute_dues_removed: false,
+  mute_portfolio_logged: false,
+  mute_document_uploaded: false,
+  mute_ledger_updated: false,
+  mute_member_removed: false,
 };
 
 const EMPTY_PROFILE_DATA: ProfileFormData = {

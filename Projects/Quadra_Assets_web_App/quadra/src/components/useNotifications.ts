@@ -1,0 +1,76 @@
+import { useState, useEffect, useCallback } from 'react';
+import { supabase } from '../supabaseClient';
+
+export interface NotificationRow {
+  id: string;
+  category: string;
+  message: string;
+  related_id: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export function useNotifications() {
+  const [notifications, setNotifications] = useState<NotificationRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const unreadCount = notifications.filter(n => !n.is_read).length;
+
+  const fetchNotifications = useCallback(async (uid: string) => {
+    const { data } = await supabase
+      .from('notifications')
+      .select('id, category, message, related_id, is_read, created_at')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (data) setNotifications(data);
+  }, []);
+
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    const init = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setIsLoading(false);
+        return;
+      }
+      setUserId(user.id);
+      await fetchNotifications(user.id);
+      setIsLoading(false);
+
+      // Realtime subscription (enabled on the notifications table in
+      // the Section L migration) — new notifications appear instantly
+      // without needing to poll or refresh.
+      channel = supabase
+        .channel(`notifications-${user.id}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
+          (payload) => {
+            setNotifications(prev => [payload.new as NotificationRow, ...prev]);
+          }
+        )
+        .subscribe();
+    };
+    init();
+
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [fetchNotifications]);
+
+  const markAsRead = async (id: string) => {
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, is_read: true } : n)));
+    await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+  };
+
+  const markAllAsRead = async () => {
+    if (!userId) return;
+    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+    await supabase.from('notifications').update({ is_read: true }).eq('user_id', userId).eq('is_read', false);
+  };
+
+  return { notifications, unreadCount, isLoading, markAsRead, markAllAsRead };
+}

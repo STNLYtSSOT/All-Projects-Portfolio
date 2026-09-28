@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, formatCurrency } from '../lib/currency';
+import { type CurrencyCode, CURRENCY_LIST, formatCurrency, getRatesFetchedAt, isUsingFallbackRates } from '../lib/currency';
 import { getContainerBg, getInnerBg } from '../lib/theme';
 import { getTotalOwedGhs } from '../lib/dues';
 
@@ -147,6 +147,17 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         <div>
           <h2 className="text-xl font-bold tracking-tight text-white">Financial Intelligence Hub</h2>
           <p className="text-xs text-slate-400 mt-0.5">Automated analytics, cash flow runway velocities, and asset concentration risk metrics.</p>
+          {/* Rate transparency: never leave the user guessing whether
+              the figures they're reading reflect live rates. */}
+          {isUsingFallbackRates() ? (
+            <p className="text-[10px] text-amber-400 mt-1.5">
+              ⚠ Live exchange rates unavailable — showing fallback rates. Converted values may be out of date.
+            </p>
+          ) : getRatesFetchedAt() && (
+            <p className="text-[10px] text-slate-500 mt-1.5">
+              Exchange rates updated {new Date(getRatesFetchedAt() as string).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
         </div>
         
         <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5 self-start xl:self-center">

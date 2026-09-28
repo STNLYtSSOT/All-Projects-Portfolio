@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef} from 'react';
 import { supabase } from '../supabaseClient';
 import { getModalOverlayBg, getModalBoxBg } from '../lib/theme';
 
@@ -22,23 +22,30 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
   const [mfaFactorId, setMfaFactorId] = useState('');
   const [mfaTokenCode, setMfaTokenCode] = useState('');
   const [isMfaProcessing, setIsMfaProcessing] = useState(false);
+  const isEnrollingRef = useRef(false);
 
   const modalOverlayBg = getModalOverlayBg(isDarkMode);
   const modalBoxBg = getModalBoxBg(isDarkMode);
 
   const handleInitialize2FA = async () => {
+    if (isEnrollingRef.current) return;
+    isEnrollingRef.current = true;
+    
     try {
       setIsMfaProcessing(true);
 
       const { data: existingFactors } = await supabase.auth.mfa.listFactors();
-      const staleTotp = existingFactors?.totp?.find((factor: { status?: string | null }) => String(factor.status ?? '').toLowerCase() === 'unverified');
-      if (staleTotp) {
-        await supabase.auth.mfa.unenroll({ factorId: staleTotp.id });
+      const staleFactors = existingFactors?.all?.filter(
+        (factor) => factor.factor_type === 'totp' && factor.status === 'unverified'
+      ) ?? [];
+      for (const factor of staleFactors) {
+          await supabase.auth.mfa.unenroll({ factorId: factor.id });
       }
 
       const { data, error } = await supabase.auth.mfa.enroll({
-        factorType: 'totp',
-        issuer: 'Quadra Assets Corp',
+      factorType: 'totp',
+      issuer: 'Quadra Assets Corp',
+      friendlyName: `Authenticator-${Date.now()}`,
       });
 
       if (error) throw error;
@@ -55,6 +62,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
       triggerToast((err as Error).message || 'Failed to start 2FA enrollment.');
     } finally {
       setIsMfaProcessing(false);
+      isEnrollingRef.current = false;
     }
   };
 
@@ -91,6 +99,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
       alert('Invalid token code. Verification check failed, please try again.');
     } finally {
       setIsMfaProcessing(false);
+      isEnrollingRef.current = false;
     }
   };
 

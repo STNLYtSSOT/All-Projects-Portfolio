@@ -14,6 +14,8 @@ import MessagesView from '../components/MessagesView';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import TwoFactorModal from '../components/TwoFactorModal';
+import NotificationBell from '../components/NotificationBell';
+import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
 import { supabase } from '../supabaseClient';
@@ -47,6 +49,13 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // requires 2FA but no factor has ever been enrolled yet.
   const [mfaCheckStatus, setMfaCheckStatus] = useState<'checking' | 'required' | 'satisfied' | 'not-applicable'>('checking');
   const { showToast: showMfaToast, toastMessage: mfaToastMessage, triggerToast: triggerMfaToast } = useToast();
+
+  // "You have messages" login popup — shows once per login for DMs
+  // received while the user was away. Uses sessionStorage (not
+  // localStorage) so it re-appears on each new login rather than being
+  // permanently dismissed.
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+  const [showMessagePopup, setShowMessagePopup] = useState(false);
 
   const handleSecureLogout = useCallback(async () => {
     await supabase.auth.signOut();
@@ -112,13 +121,15 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   useEffect(() => {
     if (!profile) return;
 
-    if (!profile.permissionTier || !MFA_REQUIRED_TIERS.includes(profile.permissionTier)) {
-      const applyNotApplicableStatus = () => setMfaCheckStatus('not-applicable');
-      setTimeout(applyNotApplicableStatus, 0);
-      return;
-    }
-
     const checkMfaEnrollment = async () => {
+      // Yield to the microtask queue to prevent React from flagging this as a synchronous cascading render
+      await Promise.resolve();
+
+      if (!profile.permissionTier || !MFA_REQUIRED_TIERS.includes(profile.permissionTier)) {
+        setMfaCheckStatus('not-applicable');
+        return;
+      }
+
       try {
         const { data, error } = await supabase.auth.mfa.listFactors();
         if (error) throw error;
@@ -131,10 +142,42 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         setMfaCheckStatus('required');
       }
     };
+
     checkMfaEnrollment();
   }, [profile]);
 
   const formatGlobalValue = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
+
+  // Checks for unread direct-message notifications once the user is
+  // fully through the gates. sessionStorage keeps this to once per
+  // login rather than re-firing on every tab switch or re-render.
+  useEffect(() => {
+    if (mfaCheckStatus !== 'satisfied' && mfaCheckStatus !== 'not-applicable') return;
+    if (sessionStorage.getItem('quadra_message_popup_shown')) return;
+
+    const checkUnreadMessages = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { count } = await supabase
+          .from('notifications')
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .eq('category', 'new_message')
+          .eq('is_read', false);
+
+        if (count && count > 0) {
+          setUnreadMessageCount(count);
+          setShowMessagePopup(true);
+        }
+        sessionStorage.setItem('quadra_message_popup_shown', 'true');
+      } catch (err) {
+        console.error('Unread message check failed (non-fatal):', err);
+      }
+    };
+    checkUnreadMessages();
+  }, [mfaCheckStatus]);
 
   const handleProfileSync = (updatedFields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => {
     setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
@@ -259,6 +302,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         </div>
         
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <NotificationBell isDarkMode={isDarkMode} />
           <button onClick={() => setIsDarkMode(!isDarkMode)} aria-label="Toggle theme" className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '🌙' : '☀️'}</button>
           <button
             onClick={() => setActiveTab('settings-profile')}
@@ -280,6 +324,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         {profile?.permissionTier !== 'General Member' && (
           <>
             {activeTab === 'users' && profile?.permissionTier === 'Admin' && <UsersView isDarkMode={isDarkMode} />}
+            {activeTab === 'audit-log' && profile?.permissionTier === 'Admin' && <AuditLogView isDarkMode={isDarkMode} />}
             {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-calculator' && <InterestCalculatorView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
@@ -291,6 +336,52 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           </>
         )}
       </main>
+
+      {/* "You have messages" login popup — DMs received while away. */}
+      {showMessagePopup && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" onClick={() => setShowMessagePopup(false)}>
+          <div
+            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setShowMessagePopup(false)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+
+            <div className="w-20 h-20 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center mb-6 relative">
+              <svg className="w-9 h-9 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+              </svg>
+              <span className="absolute inset-0 rounded-2xl border border-cyan-400/30 animate-ping opacity-40" />
+            </div>
+
+            <h2 className="text-2xl font-extrabold tracking-tight mb-2">You have new messages</h2>
+            <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-8">
+              {unreadMessageCount === 1
+                ? 'You received 1 new message while you were away.'
+                : `You received ${unreadMessageCount} new messages while you were away.`}
+            </p>
+
+            <div className="w-full flex gap-3">
+              <button
+                onClick={() => setShowMessagePopup(false)}
+                className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                Later
+              </button>
+              <button
+                onClick={() => { setShowMessagePopup(false); setActiveTab('messages'); }}
+                className="flex-1 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-sky-500/20 active:scale-95"
+              >
+                View Messages
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

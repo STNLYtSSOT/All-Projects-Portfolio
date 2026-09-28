@@ -66,6 +66,8 @@ export function getBrowserLabel(): string {
 export interface DeviceCheckResult {
   isNewDevice: boolean;
   isNewIp: boolean;
+  browserLabel: string;
+  ip: string | null;
 }
 
 /**
@@ -118,5 +120,5 @@ export async function checkAndRecordDevice(userId: string): Promise<DeviceCheckR
   // isNewDevice || isNewIp is true, via the transactional email Edge
   // Function built in that section. Left as detection-only for now.
 
-  return { isNewDevice, isNewIp };
+  return { isNewDevice, isNewIp, browserLabel, ip };
 }

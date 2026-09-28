@@ -27,21 +27,17 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeactivating, setIsDeactivating] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   const [knownDevices, setKnownDevices] = useState<KnownDevice[]>([]);
   const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
   const [isLoadingDevices, setIsLoadingDevices] = useState(true);
   const [isSigningOutOthers, setIsSigningOutOthers] = useState(false);
   const [forgettingId, setForgettingId] = useState<string | null>(null);
-  const [currentTime, setCurrentTime] = useState(() => Date.now());
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setCurrentTime(Date.now());
-    }, 60000);
-
-    return () => window.clearInterval(timer);
-  }, []);
+  // Captured exactly once when the panel opens using a lazy initial state.
+  // This avoids the "impure function during render" issue when calculating relative times.
+  const [nowMs] = useState(() => Date.now());
 
   const containerBg = getContainerBg(isDarkMode);
   const inputClass = `w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
@@ -116,7 +112,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
     }
   };
 
-  const formatRelativeTime = (isoDate: string, nowMs: number): string => {
+  const formatRelativeTime = (isoDate: string): string => {
     const diffMs = nowMs - new Date(isoDate).getTime();
     const diffMins = Math.floor(diffMs / 60000);
     if (diffMins < 1) return 'just now';
@@ -146,6 +142,11 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
 
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) throw updateError;
+
+      // Fire-and-forget: a failed confirmation email shouldn't block or
+      // fail the password change itself, which has already succeeded.
+      supabase.functions.invoke('send-account-email', { body: { type: 'password_changed' } })
+        .catch(err => console.error('Password-change email failed (non-fatal):', err));
 
       triggerToast('Password updated successfully!');
       setOldPassword('');
@@ -178,6 +179,64 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       console.error('Account deactivation failed:', (err as Error).message);
       triggerToast('Failed to deactivate account: ' + (err as Error).message, 4000);
       setIsDeactivating(false);
+    }
+  };
+
+  type ExportTableQuery = PromiseLike<{ data?: unknown | null; error?: unknown } | null>;
+
+  // Exports everything this account can see about itself — profile,
+  // dues history, messages, notifications, known devices, and (for
+  // staff tiers) whatever ledger/portfolio/document entries they
+  // logged. Each table is fetched independently and skipped silently
+  // on error, since RLS will legitimately deny some of these for a
+  // General Member — that's not a failure, just means less to export.
+  const handleExportData = async () => {
+    try {
+      setIsExporting(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Active user session not detected.');
+
+      const exportData: Record<string, unknown> = {
+        exportedAt: new Date().toISOString(),
+        accountId: user.id,
+        accountEmail: user.email,
+      };
+
+      const tables: { key: string; query: ExportTableQuery }[] = [
+        { key: 'profile', query: supabase.from('profiles').select('*').eq('id', user.id).single() },
+        { key: 'duesPayments', query: supabase.from('member_dues_ledgers').select('*').eq('user_id', user.id) },
+        { key: 'messagesSent', query: supabase.from('messages').select('*').eq('sender_id', user.id) },
+        { key: 'messagesReceived', query: supabase.from('messages').select('*').eq('receiver_id', user.id) },
+        { key: 'notifications', query: supabase.from('notifications').select('*').eq('user_id', user.id) },
+        { key: 'knownDevices', query: supabase.from('known_devices').select('id, browser_label, last_ip_address, first_seen, last_seen').eq('user_id', user.id) },
+        { key: 'portfolioPositionsLogged', query: supabase.from('investment_portfolios').select('*').eq('logged_by', user.id) },
+        { key: 'documentsUploaded', query: supabase.from('corporate_documents').select('*').eq('uploaded_by', user.id) },
+        { key: 'ledgerEntriesLogged', query: supabase.from('company_ledgers').select('*').eq('logged_by', user.id) },
+      ];
+
+      const results = await Promise.allSettled(tables.map(t => t.query));
+      results.forEach((result, i) => {
+        if (result.status === 'fulfilled' && result.value?.data) {
+          exportData[tables[i].key] = result.value.data;
+        }
+      });
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `quadra-assets-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      triggerToast('Your data export has started downloading.');
+    } catch (err: unknown) {
+      console.error('Data export failed:', (err as Error).message);
+      triggerToast('Failed to export your data. Please try again.');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -264,7 +323,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
                       {isThisDevice && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400">This device</span>}
                     </div>
                     <p className="text-[10px] text-slate-500 mt-0.5">
-                      {device.last_ip_address || 'Unknown IP'} · Last active {formatRelativeTime(device.last_seen, currentTime)}
+                      {device.last_ip_address || 'Unknown IP'} · Last active {formatRelativeTime(device.last_seen)}
                     </p>
                   </div>
                   {!isThisDevice && (
@@ -285,6 +344,24 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       </div>
 
       <TwoFactorModal isDarkMode={isDarkMode} triggerToast={triggerToast} />
+
+      <div className={`p-4 rounded-2xl border flex items-center justify-between ${containerBg}`}>
+        <div className="flex items-center gap-3">
+          <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <div>
+            <h5 className="text-xs font-bold text-slate-200">Download My Data</h5>
+            <p className="text-[10px] text-slate-400 mt-0.5">Export your profile, dues history, messages, and other records as a JSON file.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleExportData}
+          disabled={isExporting}
+          className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+        >
+          {isExporting ? 'Exporting...' : 'Export'}
+        </button>
+      </div>
 
       <div className="space-y-3 pt-2">
         <h4 className="text-xs font-bold text-[#E11D48]">Danger zone</h4>
@@ -353,11 +430,19 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
               This is completely irreversible. Your profile, dues history, and messages will be permanently erased.
             </p>
 
-            <div className="w-full border-t border-slate-800 mb-6" />
-
-            <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-8">
+            <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-4">
               Once deleted, there is no way to recover this account or its data. If you're unsure, consider using "Deactivate Account" instead, which can be reversed.
             </p>
+
+            <button
+              type="button"
+              onClick={handleExportData}
+              disabled={isExporting}
+              className={`w-full flex items-center justify-center gap-2 py-2.5 mb-8 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${isDarkMode ? 'border-indigo-500/30 bg-indigo-500/5 text-indigo-300 hover:bg-indigo-500/10' : 'border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100'}`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+              {isExporting ? 'Exporting...' : 'Download My Data First'}
+            </button>
 
             <div className="w-full flex gap-3">
               <button

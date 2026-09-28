@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, EXCHANGE_RATES, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { type CurrencyCode, CURRENCY_LIST, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface CapitalLiabilitiesProps {
@@ -69,8 +69,11 @@ interface LedgerItem {
       setIsSaving(true);
       const { data: { user } } = await supabase.auth.getUser();
       
-      // Calculate normalized value base tracking in GHS
-      const calculatedGhsAmount = parsedAmount * EXCHANGE_RATES[inputCurrency];
+      // Live rate at the moment of entry, persisted alongside the
+      // record — so this row can always be reconciled back to the exact
+      // rate that produced its GHS value, even after rates move.
+      const rateAtEntry = getRate(inputCurrency);
+      const calculatedGhsAmount = parsedAmount * rateAtEntry;
 
       const { error } = await supabase
         .from('company_ledgers')
@@ -81,6 +84,7 @@ interface LedgerItem {
           base_currency: inputCurrency,
           input_amount: parsedAmount,
           amount_in_ghs: calculatedGhsAmount,
+          fx_rate_used: rateAtEntry,
           status,
           logged_by: user?.id || null
         });
