@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import LoadingSpinner from './LoadingSpinner';
+import Toast from './Toast';
+import { useToast } from './useToast';
 import { getContainerBg, getBadgeBg, getCompactInputStyle } from '../lib/theme';
 
 
@@ -18,12 +20,15 @@ interface DocumentItem {
   storage_path: string;
 }
 
-  export default function LogsView({ type, isDarkMode }: LogsViewProps) {
+export default function LogsView({ type, isDarkMode }: LogsViewProps) {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [showUploadForm, setShowUploadForm] = useState(false);
+  // Bumped after a successful upload so the list re-fetches and shows the new file.
+  const [refreshCounter, setRefreshCounter] = useState(0);
+  const { showToast, toastMessage, triggerToast } = useToast();
   
   // Custom form field input captures
   const [docTitle, setDocTitle] = useState('');
@@ -45,7 +50,7 @@ interface DocumentItem {
     notePlaceholder: 'e.g., Audited by Deloitte'
   };
 
-      useEffect(() => {
+  useEffect(() => {
     const fetchDocuments = async () => {
       try {
         setIsLoading(true);
@@ -66,10 +71,10 @@ interface DocumentItem {
     };
 
     fetchDocuments();
-  }, [type]);
+  }, [type, refreshCounter]);
 
   
-    const handleDocumentUpload = async (e: React.FormEvent) => {
+  const handleDocumentUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFile || !docTitle.trim()) return;
 
@@ -125,10 +130,12 @@ interface DocumentItem {
       setDocNote('');
       setSelectedFile(null);
       setShowUploadForm(false);
+      setRefreshCounter(prev => prev + 1);
+      triggerToast('Document uploaded successfully.');
       
     } catch (err: unknown) {
       console.error('Critical multi-device document processing failed:', err instanceof Error ? err.message : 'Unknown error');
-      alert('Upload procedure encountered configuration errors.');
+      triggerToast('Upload procedure encountered configuration errors.', 4000);
     } finally {
       setIsUploading(false);
     }
@@ -150,7 +157,7 @@ interface DocumentItem {
       window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
       console.error('Failed generating signed download URL:', err);
-      alert('Could not generate a download link for this document.');
+      triggerToast('Could not generate a download link for this document.', 4000);
     } finally {
       setDownloadingId(null);
     }
@@ -162,13 +169,16 @@ interface DocumentItem {
 
   if (isLoading) {
     return (
-      <div className={`p-12 rounded-2xl border text-center ${containerBg}`}>
-        <LoadingSpinner isDarkMode={isDarkMode} message="Retrieving vault documents..." />
-      </div>
+      <>
+        <div className={`p-12 rounded-2xl border text-center ${containerBg}`}>
+          <LoadingSpinner isDarkMode={isDarkMode} message="Retrieving vault documents..." />
+        </div>
+        {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
+      </>
     );
   }
 
-    return (
+  return (
     <div className="space-y-6 text-left animate-fade-in">
       
       {/* Dynamic Headers featuring interactive layout forms visibility switch controllers */}
@@ -247,7 +257,7 @@ interface DocumentItem {
         <p className="text-slate-400">All document interaction events, exports, and file downloads are cryptographically logged for audit compliance.</p>
       </div>
 
+      {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );
 }
- 

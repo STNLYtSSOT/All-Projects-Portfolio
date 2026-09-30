@@ -17,9 +17,10 @@ interface AccountSettingsPanelProps {
   isDarkMode: boolean;
   triggerToast: (message: string, durationMs?: number) => void;
   setIsLoading: (loading: boolean) => void;
+  onTwoFactorRemoved?: () => void;
 }
 
-export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLoading }: AccountSettingsPanelProps) {
+export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLoading, onTwoFactorRemoved }: AccountSettingsPanelProps) {
   const [showPass, setShowPass] = useState(false);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -34,6 +35,8 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
   const [isLoadingDevices, setIsLoadingDevices] = useState(true);
   const [isSigningOutOthers, setIsSigningOutOthers] = useState(false);
   const [forgettingId, setForgettingId] = useState<string | null>(null);
+
+  const [confirmAction, setConfirmAction] = useState<'signout-others' | 'deactivate' | null>(null);
 
   // Captured exactly once when the panel opens using a lazy initial state.
   // This avoids the "impure function during render" issue when calculating relative times.
@@ -96,8 +99,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
   // invalidates every other active session for this account at once
   // (not one at a time, which Supabase doesn't support from the client).
   const handleSignOutOtherDevices = async () => {
-    const confirmed = window.confirm('Sign out of every other device where you are currently logged in? This does not affect your session on this device.');
-    if (!confirmed) return;
+    
 
     try {
       setIsSigningOutOthers(true);
@@ -109,6 +111,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       triggerToast('Failed to sign out other devices.');
     } finally {
       setIsSigningOutOthers(false);
+      setConfirmAction(null);
     }
   };
 
@@ -179,6 +182,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       console.error('Account deactivation failed:', (err as Error).message);
       triggerToast('Failed to deactivate account: ' + (err as Error).message, 4000);
       setIsDeactivating(false);
+      setConfirmAction(null);
     }
   };
 
@@ -261,6 +265,37 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
     }
   };
 
+  const confirmConfigs = {
+  'signout-others': {
+    title: 'Sign Out Other Devices',
+    body: 'Every other device where you are currently logged in will be signed out. Your session on this device is not affected.',
+    confirmLabel: 'Sign Out Others',
+    busyLabel: 'Signing out...',
+    isBusy: isSigningOutOthers,
+    onConfirm: handleSignOutOtherDevices,
+    iconBox: 'bg-sky-500/10 border-sky-500/20',
+    iconColor: 'text-sky-400',
+    ping: 'border-sky-400/30',
+    button: 'bg-sky-500 hover:bg-sky-600 shadow-sky-500/20',
+    iconPath: 'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1',
+  },
+  deactivate: {
+    title: 'Deactivate Account',
+    body: 'You will be signed out and your account will be disabled. You can reactivate it yourself the next time you log in.',
+    confirmLabel: 'Deactivate',
+    busyLabel: 'Deactivating...',
+    isBusy: isDeactivating,
+    onConfirm: handleDeactivateAccount,
+    iconBox: 'bg-amber-500/10 border-amber-500/20',
+    iconColor: 'text-amber-400',
+    ping: 'border-amber-400/30',
+    button: 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20',
+    iconPath: 'M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z',
+  },
+} as const;
+
+const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
+
   return (
     <div className="space-y-6 text-left animate-fade-in max-w-4xl">
       <div className="p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 text-xs text-rose-400 flex items-center gap-2">
@@ -299,7 +334,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Devices You've Signed In From</h3>
           <button
             type="button"
-            onClick={handleSignOutOtherDevices}
+            onClick={() => setConfirmAction('signout-others')}
             disabled={isSigningOutOthers}
             className="text-xs font-semibold text-rose-500 hover:underline cursor-pointer disabled:opacity-50"
           >
@@ -343,7 +378,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
         )}
       </div>
 
-      <TwoFactorModal isDarkMode={isDarkMode} triggerToast={triggerToast} />
+      <TwoFactorModal isDarkMode={isDarkMode} triggerToast={triggerToast} onRemoved={onTwoFactorRemoved} />
 
       <div className={`p-4 rounded-2xl border flex items-center justify-between ${containerBg}`}>
         <div className="flex items-center gap-3">
@@ -369,8 +404,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
         <div
           onClick={() => {
             if (isDeactivating) return;
-            const confirmed = window.confirm('Deactivate your account? You will be signed out, but can reactivate it yourself the next time you log in.');
-            if (confirmed) handleDeactivateAccount();
+            setConfirmAction('deactivate');
           }}
           className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-rose-500/5 transition-colors cursor-pointer group disabled:opacity-50 ${containerBg}`}
         >
@@ -399,6 +433,56 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       {/* Custom delete-confirmation modal, styled to match the auth
           modals on the homepage and the reject-member modal in
           UsersView.tsx — replaces the native window.confirm() dialog. */}
+      
+      {activeConfirm && (
+  <div
+    className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+    onClick={() => !activeConfirm.isBusy && setConfirmAction(null)}
+  >
+    <div
+      className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        onClick={() => setConfirmAction(null)}
+        disabled={activeConfirm.isBusy}
+        className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div className={`w-20 h-20 rounded-2xl border flex items-center justify-center mb-6 relative ${activeConfirm.iconBox}`}>
+        <svg className={`w-9 h-9 ${activeConfirm.iconColor}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d={activeConfirm.iconPath} />
+        </svg>
+        <span className={`absolute inset-0 rounded-2xl border animate-ping opacity-40 ${activeConfirm.ping}`} />
+      </div>
+
+      <h2 className="text-2xl font-extrabold tracking-tight mb-2">{activeConfirm.title}</h2>
+      <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-8">{activeConfirm.body}</p>
+
+      <div className="w-full flex gap-3">
+        <button
+          onClick={() => setConfirmAction(null)}
+          disabled={activeConfirm.isBusy}
+          className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={activeConfirm.onConfirm}
+          disabled={activeConfirm.isBusy}
+          className={`flex-1 py-3 rounded-xl disabled:opacity-50 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg active:scale-95 ${activeConfirm.button}`}
+        >
+          {activeConfirm.isBusy ? activeConfirm.busyLabel : activeConfirm.confirmLabel}
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+      
       {showDeleteModal && (
         <div
           className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"

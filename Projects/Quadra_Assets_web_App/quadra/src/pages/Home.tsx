@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import ServicesSection from '../components/ServicesSection';
+import ResetPasswordModal from '../components/ResetPasswordModal';
 //import TestimonialsSection from '../components/TestimonialsSection';
 import TeamSection from '../components/TeamSection';
 import AboutUsSection from '../components/AboutUsSection';
@@ -10,9 +11,12 @@ import { getStoredTheme, setStoredTheme } from '../lib/theme';
 
 type AuthMode = 'signin' | 'signup' | null;
 
+interface HomeProps {
+  isRecovering?: boolean;
+  onRecoveryDone?: () => void;
+}
 
-
-export default function Home() {
+export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
   const [isDarkMode, setIsDarkModeState] = useState(getStoredTheme);
   const setIsDarkMode = (value: boolean) => {
     setIsDarkModeState(value);
@@ -29,6 +33,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showEmailSent, setShowEmailSent] = useState(false);
+  const [showResetSent, setShowResetSent] = useState(false);
 
 
   const handleVisibility = () => {
@@ -40,22 +45,10 @@ export default function Home() {
   };
 
   useEffect(() => {
-    window.addEventListener('scroll', handleVisibility);
-    
-    const hash = window.location.hash;
-    const urlParams = new URLSearchParams(window.location.search);
-    
-    if (hash.includes('type=recovery') || urlParams.get('type') === 'recovery') {
-      // Defers state modification execution to escape synchronous render loops
-      setTimeout(() => {
-        setAuthMode('signup'); 
-        setAuthError('Please enter and confirm your new secure password.');
-      }, 0);
-    }
-
-    return () => {
-      window.removeEventListener('scroll', handleVisibility);
-    };
+  window.addEventListener('scroll', handleVisibility);
+  return () => {
+    window.removeEventListener('scroll', handleVisibility);
+  };
   }, []);
 
   const scrollToTop = () => {
@@ -142,17 +135,40 @@ export default function Home() {
     }
     
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: `${window.location.origin}/`,
     });
 
     if (error) {
-      setAuthError(error.message);
-    } else {
-      alert('Password reset link sent! Check your inbox.');
+        setAuthError(error.message);
+   } else {
+      setShowResetSent(true);
     }
     setLoading(false);
   };
 
+  const handleRecoveryDone = () => {
+  setPassword('');
+  setConfirmPassword('');
+  setAuthError(null);
+  setAuthMode('signin');
+  onRecoveryDone?.();
+  };
+
+  useEffect(() => {
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const errorCode = hashParams.get('error_code');
+  if (!errorCode) return;
+
+  window.history.replaceState(null, '', window.location.pathname);
+  setTimeout(() => {
+    setAuthMode('signin');
+    setAuthError(
+      errorCode === 'otp_expired'
+        ? 'That reset link is invalid or has expired. Enter your email and use "Forgot password?" to get a new one.'
+        : 'That link could not be verified. Please try again.'
+    );
+  }, 0);
+}, []);
 
   return (
       <GridBackground isDarkMode={isDarkMode}>
@@ -599,6 +615,72 @@ export default function Home() {
               </div>
             </div>
           )}
+
+          {/* Password Reset Link Sent Modal */}
+{showResetSent && (
+  <div
+    className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+    onClick={() => setShowResetSent(false)}
+  >
+    <div
+      className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        onClick={() => setShowResetSent(false)}
+        className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+        aria-label="Close"
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div className="w-20 h-20 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-6 relative">
+        <svg className="w-9 h-9 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+        </svg>
+        <span className="absolute inset-0 rounded-2xl border border-emerald-400/30 animate-ping opacity-40" />
+      </div>
+
+      <h2 className="text-2xl font-extrabold tracking-tight mb-2">Reset link sent</h2>
+      <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-1">
+        We've sent a password reset link to
+      </p>
+      <p className="text-emerald-400 font-semibold text-sm mb-6 break-all">{email}</p>
+
+      <div className="w-full border-t border-slate-800 mb-6" />
+
+      <div className="w-full space-y-3 text-left mb-8">
+        {[
+          { step: '01', text: 'Open the email from Quadra Assets' },
+          { step: '02', text: 'Click the reset link inside' },
+          { step: '03', text: 'Choose a new secure password' },
+        ].map(({ step, text }) => (
+          <div key={step} className="flex items-center gap-3">
+            <span className="text-[10px] font-black font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+              {step}
+            </span>
+            <p className="text-xs text-slate-300">{text}</p>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={() => setShowResetSent(false)}
+        className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-sky-500/20 active:scale-95"
+      >
+        Got it
+      </button>
+
+      <p className="text-[11px] text-slate-600 mt-4">
+        Didn't receive it? Check your spam folder.
+      </p>
+    </div>
+  </div>
+)}
+
+{isRecovering && <ResetPasswordModal onDone={handleRecoveryDone} />}
 
           {/* Floating Back To Home View Action Trigger Button */}
           {showScrollTop && (

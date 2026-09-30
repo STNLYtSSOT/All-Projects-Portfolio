@@ -319,7 +319,16 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
         {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
         
-        {activeTab.startsWith('settings') && <SettingsView subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} isDarkMode={isDarkMode} onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)} />}
+        {activeTab.startsWith('settings') && <SettingsView 
+        subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} 
+        isDarkMode={isDarkMode} 
+        onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)}  
+        onTwoFactorRemoved={() => {
+          if (profile?.permissionTier && MFA_REQUIRED_TIERS.includes(profile.permissionTier)) {
+          setMfaCheckStatus('required');
+        }
+      }}
+    />}
 
         {profile?.permissionTier !== 'General Member' && (
           <>

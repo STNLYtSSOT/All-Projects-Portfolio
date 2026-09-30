@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Home from './pages/Home';
 import DashboardLayout from './pages/DashboardLayout';
 import LoadingSpinner from './components/LoadingSpinner';
@@ -7,6 +7,10 @@ import { supabase } from './supabaseClient';
 import { checkAndRecordDevice } from './lib/deviceFingerprint';
 import { loadExchangeRates } from './lib/currency';
 import type { Session } from '@supabase/supabase-js';
+
+const STARTED_AS_RECOVERY =
+  window.location.hash.includes('type=recovery') ||
+  new URLSearchParams(window.location.search).get('type') === 'recovery';
 
 export default function App() {
   // Previously this was `useState(false)` with no connection to Supabase
@@ -18,6 +22,12 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [pendingMfaFactorId, setPendingMfaFactorId] = useState<string | null>(null);
+  const [isRecovering, setIsRecoveringState] = useState(STARTED_AS_RECOVERY);
+  const isRecoveringRef = useRef(STARTED_AS_RECOVERY);
+  const setIsRecovering = (value: boolean) => {
+  isRecoveringRef.current = value;
+  setIsRecoveringState(value);
+  };
 
   // Shared by both the initial session restore AND the ongoing auth
   // listener below. This matters because signInWithPassword() persists
@@ -28,6 +38,7 @@ export default function App() {
   // bypassing the gate. Routing both paths through the same check
   // closes that hole.
   const resolveAuthState = async (session: Session | null, isFreshSignIn: boolean) => {
+    if (isRecoveringRef.current) return;
     if (!session?.user) {
       setIsAuthenticated(false);
       setPendingMfaFactorId(null);
@@ -43,6 +54,7 @@ export default function App() {
         setIsAuthenticated(false);
         return;
       }
+
     }
 
     setPendingMfaFactorId(null);
@@ -83,9 +95,16 @@ export default function App() {
         setPendingMfaFactorId(null);
         return;
       }
-      resolveAuthState(session, event === 'SIGNED_IN');
-    });
-
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecovering(true);
+        setIsAuthenticated(false);
+        setPendingMfaFactorId(null);
+        return;
+      }
+      setTimeout(() => {
+        resolveAuthState(session, event === 'SIGNED_IN');
+        }, 0);
+        });
     return () => subscription.unsubscribe();
     
   }, []);
@@ -99,6 +118,10 @@ export default function App() {
         <LoadingSpinner isDarkMode={true} message="Restoring your session..." />
       </div>
     );
+  }
+
+  if (isRecovering) {
+  return <Home isRecovering onRecoveryDone={() => setIsRecovering(false)} />;
   }
 
   // A verified 2FA factor exists but this session hasn't completed the

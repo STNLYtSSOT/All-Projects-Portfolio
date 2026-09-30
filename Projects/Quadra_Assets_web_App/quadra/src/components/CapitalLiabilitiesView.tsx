@@ -204,7 +204,7 @@ interface LedgerItem {
             <input type="text" placeholder={pageHeaderInfo.categoryLabel} value={category} onChange={(e) => setCategory(e.target.value)} className={formInputStyle} required />
             <input type="number" step="any" placeholder="Input Amount" value={inputAmount} onChange={(e) => setInputAmount(e.target.value)} className={formInputStyle} required />
             <select value={inputCurrency} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setInputCurrency(e.target.value as CurrencyCode)}
- className={formInputStyle}>
+                className={formInputStyle}>
               <option value="GHS">Ghana Cedi (GH₵)</option><option value="USD">US Dollar ($)</option><option value="EUR">Euro (€)</option><option value="GBP">British Pound (£)</option>
             </select>
           </div>
