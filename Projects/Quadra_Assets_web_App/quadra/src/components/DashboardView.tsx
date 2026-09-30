@@ -71,6 +71,9 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
     aggregateRealtimeDatabaseMetrics();
   }, [activeCurrency, triggerToast]);
 
+  const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
+  const rowText = isDarkMode ? 'text-slate-200' : 'text-slate-800';
+
   if (loading) return <div className="text-center p-12 text-slate-400 text-xs tracking-wide">Recalculating real-time workspace metrics...</div>;
 
   const dashboardCards = [
@@ -86,7 +89,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
         {dashboardCards.map((card, i) => (
           <div key={i} className={`p-5 rounded-2xl border text-left ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
             <p className="text-xs text-slate-400 font-semibold">{card.label}</p>
-            <h3 className="text-2xl font-black mt-2 tracking-tight">{formatGlobalValue(card.val)}</h3>
+            <h3 className={`text-2xl font-black mt-2 tracking-tight ${strongText}`}>{formatGlobalValue(card.val)}</h3>
             <p className="text-[10px] text-slate-500 mt-1">{card.text}</p>
           </div>
         ))}
@@ -94,7 +97,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-left">
         <div className={`lg:col-span-7 p-6 rounded-2xl border ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-          <h4 className="text-sm font-bold text-white mb-4">Workspace Recent Activity Logs</h4>
+          <h4 className={`text-sm font-bold mb-4 ${strongText}`}>Workspace Recent Activity Logs</h4>
           <div className="space-y-3">
             {activities.length === 0 ? (
               <p className="text-xs text-slate-500">
@@ -103,7 +106,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, formatGlobal
             ) : activities.map((act) => (
               <div key={act.id} className={`flex items-center justify-between p-3.5 rounded-xl border ${isDarkMode ? 'bg-[#121824] border-slate-800/60' : 'bg-slate-50 border-slate-200'}`}>
                 <div>
-                  <p className="text-xs font-bold text-slate-200">{act.desc}</p>
+                  <p className={`text-xs font-bold ${rowText}`}>{act.desc}</p>
                   <p className="text-[9px] text-slate-500 capitalize">{act.type} • {new Date(act.date).toLocaleDateString()}</p>
                 </div>
                 <div className={`text-xs font-black ${act.type === 'liability' ? 'text-rose-500' : 'text-emerald-500'}`}>

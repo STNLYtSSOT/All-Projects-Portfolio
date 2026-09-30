@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, formatCurrency } from '../lib/currency';
+import { type CurrencyCode, formatCurrency } from '../lib/currency';
+import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg } from '../lib/theme';
 import { getDueDatesSince, buildMonthlyCompliance, toDueMonthKey, formatDueMonthLabel, type MonthCompliance } from '../lib/dues';
 import Toast from './Toast';
@@ -270,11 +271,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
           <h2 className="text-xl font-bold tracking-tight">Member Dues Tracking</h2>
           <p className="text-xs text-slate-400 mt-0.5">Reconcile subscription contributions, monitor outstanding balances, and update payment metrics.</p>
         </div>
-        <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5 self-start xl:self-center">
-          {CURRENCY_LIST.map((curr) => (
-            <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
-          ))}
-        </div>
+        <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
 
       {/* RBAC: Only Admin or Finance Officer can see Config */}

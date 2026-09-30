@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, formatCurrency, getRatesFetchedAt, isUsingFallbackRates } from '../lib/currency';
+import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates } from '../lib/currency';
+import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg, getInnerBg } from '../lib/theme';
 import { getTotalOwedGhs } from '../lib/dues';
 
@@ -25,6 +26,9 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
 
   const containerBg = getContainerBg(isDarkMode);
   const innerBg = getInnerBg(isDarkMode);
+  const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
+  const trackBg = isDarkMode ? 'bg-slate-800' : 'bg-slate-200';
+  const dashedBorder = isDarkMode ? 'border-slate-800' : 'border-slate-300';
 
     useEffect(() => {
     const aggregateGlobalIntelligenceHub = async () => {
@@ -145,7 +149,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       {/* 1. Header Navigation Context with Currency Selectors */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-white">Financial Intelligence Hub</h2>
+          <h2 className={`text-xl font-bold tracking-tight ${strongText}`}>Financial Intelligence Hub</h2>
           <p className="text-xs text-slate-400 mt-0.5">Automated analytics, cash flow runway velocities, and asset concentration risk metrics.</p>
           {/* Rate transparency: never leave the user guessing whether
               the figures they're reading reflect live rates. */}
@@ -160,43 +164,39 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           )}
         </div>
         
-        <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5 self-start xl:self-center">
-          {CURRENCY_LIST.map((curr) => (
-            <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
-          ))}
-        </div>
+        <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
 
       {/* 2. Top Analytical Summary Rows */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border flex flex-col justify-between ${containerBg}`}>
           <div><p className="text-xs font-medium text-slate-400">Financial Health Score</p><p className="text-3xl font-black mt-2 tracking-tight bg-linear-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">{healthScore}/100</p></div>
-          <div className="mt-4 space-y-1.5"><div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div style={{ width: `${healthScore}%` }} className="h-full bg-emerald-500 rounded-full" /></div><p className="text-[10px] text-emerald-400 font-medium">Optimal asset-to-debt ratio matched.</p></div>
+          <div className="mt-4 space-y-1.5"><div className={`w-full h-2 ${trackBg} rounded-full overflow-hidden`}><div style={{ width: `${healthScore}%` }} className="h-full bg-emerald-500 rounded-full" /></div><p className="text-[10px] text-emerald-400 font-medium">Optimal asset-to-debt ratio matched.</p></div>
         </div>
 
         <div className={`p-5 rounded-2xl border flex flex-col justify-between ${containerBg}`}>
           <div><p className="text-xs font-medium text-slate-400">Dues Efficiency Index</p><p className="text-3xl font-black mt-2 tracking-tight text-sky-400">{duesCompliance}%</p></div>
-          <div className="mt-4 space-y-1.5"><div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div style={{ width: `${duesCompliance}%` }} className="h-full bg-sky-500 rounded-full" /></div><p className="text-[10px] text-slate-400">{100 - duesCompliance}% capital remaining in outstanding balances.</p></div>
+          <div className="mt-4 space-y-1.5"><div className={`w-full h-2 ${trackBg} rounded-full overflow-hidden`}><div style={{ width: `${duesCompliance}%` }} className="h-full bg-sky-500 rounded-full" /></div><p className="text-[10px] text-slate-400">{100 - duesCompliance}% capital remaining in outstanding balances.</p></div>
         </div>
 
         <div className={`p-5 rounded-2xl border flex flex-col justify-between ${containerBg}`}>
           <div><p className="text-xs font-medium text-slate-400">Net Cash Runway</p><p className="text-3xl font-black mt-2 tracking-tight text-indigo-400">{runwayMonths} Mo</p></div>
-          <div className="mt-4 space-y-1.5"><div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div className="w-[80%] h-full bg-indigo-500 rounded-full" /></div><p className="text-[10px] text-slate-400">Based on fixed burn rate vs inflow velocities.</p></div>
+          <div className="mt-4 space-y-1.5"><div className={`w-full h-2 ${trackBg} rounded-full overflow-hidden`}><div className="w-[80%] h-full bg-indigo-500 rounded-full" /></div><p className="text-[10px] text-slate-400">Based on fixed burn rate vs inflow velocities.</p></div>
         </div>
       </div>
 
       {/* 3. Operational Grid Row Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
-          <h3 className="text-sm font-bold mb-1 text-white">Cashflow Velocity Inflows</h3><p className="text-[10px] text-slate-400 mb-4">Monthly burn velocity comparison.</p>
+          <h3 className={`text-sm font-bold mb-1 ${strongText}`}>Cashflow Velocity Inflows</h3><p className="text-[10px] text-slate-400 mb-4">Monthly burn velocity comparison.</p>
           <div className="space-y-4">
             <div className="space-y-1">
               <div className="flex justify-between text-xs"><span className="text-slate-400">Total Income Inflows (Dues + Yields)</span><span className="font-bold text-emerald-400">{formatCurrencyValue(totalInflowsGhs)}</span></div>
-              <div className="w-full h-3 bg-slate-800 rounded-lg overflow-hidden"><div className="w-[85%] h-full bg-emerald-500 rounded-lg" /></div>
+              <div className={`w-full h-3 ${trackBg} rounded-lg overflow-hidden`}><div className="w-[85%] h-full bg-emerald-500 rounded-lg" /></div>
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-xs"><span className="text-slate-400">Total Operational Expenses</span><span className="font-bold text-rose-400">{formatCurrencyValue(totalOutflowsGhs)}</span></div>
-              <div className="w-full h-3 bg-slate-800 rounded-lg overflow-hidden"><div className="w-[30%] h-full bg-rose-500 rounded-lg" /></div>
+              <div className={`w-full h-3 ${trackBg} rounded-lg overflow-hidden`}><div className="w-[30%] h-full bg-rose-500 rounded-lg" /></div>
             </div>
           </div>
           <div className={`mt-5 p-3 rounded-xl text-[11px] font-medium text-emerald-400 bg-emerald-500/5 text-center`}>
@@ -206,7 +206,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
 
         <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
           <div className="flex items-center justify-between mb-1">
-            <h3 className="text-sm font-bold text-white">Quarterly Dues Collection</h3>
+            <h3 className={`text-sm font-bold ${strongText}`}>Quarterly Dues Collection</h3>
             {quarterlyDues.length >= 2 && (() => {
               const latest = quarterlyDues[quarterlyDues.length - 1].totalGhs;
               const prior = quarterlyDues[quarterlyDues.length - 2].totalGhs;
@@ -241,14 +241,14 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
 
       {/* 4. Asset Concentration Risk Profile Block */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <div><h3 className="text-sm font-bold text-white">Asset Concentration Risk Profiles</h3><p className="text-[10px] text-slate-400 mt-0.5">Monitor asset exposure balance to safeguard operational liquidity.</p></div>
+        <div><h3 className={`text-sm font-bold ${strongText}`}>Asset Concentration Risk Profiles</h3><p className="text-[10px] text-slate-400 mt-0.5">Monitor asset exposure balance to safeguard operational liquidity.</p></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mt-5">
           {assetAllocation.map((risk) => {
             const { level, statusColor } = getRiskLevel(risk.exposurePercent);
             return (
-              <div key={risk.assetClass} className={`p-4 rounded-xl border border-dashed border-slate-800 ${innerBg}`}>
+              <div key={risk.assetClass} className={`p-4 rounded-xl border border-dashed ${dashedBorder} ${innerBg}`}>
                 <p className="text-[11px] font-medium text-slate-400">{risk.category}</p>
-                <div className="flex items-baseline gap-2 mt-1"><span className="text-xl font-bold text-white">{risk.exposurePercent}%</span><span className={`text-[9px] font-bold uppercase tracking-wider ${statusColor}`}>{level}</span></div>
+                <div className="flex items-baseline gap-2 mt-1"><span className={`text-xl font-bold ${strongText}`}>{risk.exposurePercent}%</span><span className={`text-[9px] font-bold uppercase tracking-wider ${statusColor}`}>{level}</span></div>
               </div>
             );
           })}

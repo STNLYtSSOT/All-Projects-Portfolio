@@ -21,6 +21,9 @@ interface MessageRecord {
 
 export default function MessagesView({ isDarkMode }: { isDarkMode: boolean }) {
   const containerBg = getContainerBg(isDarkMode);
+  const inputTone = isDarkMode
+    ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500'
+    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
   //const chatItemBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
 
   const [users, setUsers] = useState<ProfileRecord[]>([]);
@@ -125,9 +128,8 @@ useEffect(() => {
       
       {/* LEFT PANE: Live Workspace Profiles List */}
       <div className="lg:col-span-4 border-r border-inherit flex flex-col overflow-y-auto divide-y divide-slate-800/40">
-        <div className={`w-full px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden ${
-  isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`}>
-          <input type="text" placeholder="Search conversations..." className={`w-full px-3 py-1.5 rounded-lg text-xs bg-[#161C2A] border border-slate-800 text-white placeholder-slate-500 focus:outline-hidden ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`} />
+        <div className="p-2">
+          <input type="text" placeholder="Search conversations..." className={`w-full px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden ${inputTone}`} />
         </div>
         <div className="flex-1 overflow-y-auto space-y-0.5 p-2">
           {users.map((member) => (
@@ -136,7 +138,7 @@ useEffect(() => {
                 {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
               </div>
               <div className="flex-1 min-w-0">
-                <h4 className="text-xs font-bold truncate text-slate-200">{member.full_name || 'Anonymous Staff'}</h4>
+                <h4 className={`text-xs font-bold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Anonymous Staff'}</h4>
               </div>
             </div>
           ))}
@@ -144,11 +146,11 @@ useEffect(() => {
       </div>
 
       {/* RIGHT PANE: Selected Interactive Dynamic Chat Thread view Panel */}
-      <div className="lg:col-span-8 flex flex-col h-full bg-slate-950/20">
+      <div className={`lg:col-span-8 flex flex-col h-full ${isDarkMode ? 'bg-slate-950/20' : 'bg-slate-100/60'}`}>
         {selectedUserId ? (
           <>
             <div className="p-4 border-b border-inherit flex items-center gap-3">
-              <h3 className="text-xs font-bold text-slate-200">Active Chat: {users.find(u => u.id === selectedUserId)?.full_name}</h3>
+              <h3 className={`text-xs font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>Active Chat: {users.find(u => u.id === selectedUserId)?.full_name}</h3>
             </div>
 
             <div className="flex-1 p-4 overflow-y-auto space-y-4 text-xs">
@@ -159,7 +161,7 @@ useEffect(() => {
                     <div className={`flex-1 px-4 py-2.5 rounded-xl text-xs border focus:outline-hidden ${
   isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`}>
                       <p className="leading-relaxed whitespace-pre-wrap">{msg.content}</p>
-                      <span className={`text-[9px] font-medium mt-1 block ${isOutgoing ? 'text-indigo-200 text-right' : 'text-slate-500 text-left'}`}>
+                      <span className={`text-[9px] font-medium mt-1 block ${isOutgoing ? (isDarkMode ? 'text-indigo-200 text-right' : 'text-indigo-500 text-right') : 'text-slate-500 text-left'}`}>
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
@@ -170,7 +172,7 @@ useEffect(() => {
             </div>
 
             <form onSubmit={dispatchMessage} className="p-4 border-t border-inherit flex gap-2 items-center">
-              <input type="text" value={textReply} onChange={(e) => setTextReply(e.target.value)} placeholder="Type your corporate log action review summary reply..." className={`flex-1 px-4 py-2.5 rounded-xl text-xs bg-[#161C2A] border border-slate-800 text-white focus:outline-hidden ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`} />
+              <input type="text" value={textReply} onChange={(e) => setTextReply(e.target.value)} placeholder="Type your corporate log action review summary reply..." className={`flex-1 px-4 py-2.5 rounded-xl text-xs border focus:outline-hidden ${inputTone}`} />
               <button type="submit" className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7" /></svg></button>
             </form>
           </>

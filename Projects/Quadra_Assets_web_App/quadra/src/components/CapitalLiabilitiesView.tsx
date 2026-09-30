@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface CapitalLiabilitiesProps {
@@ -186,11 +187,7 @@ interface LedgerItem {
         
         <div className="flex items-center gap-2 self-start xl:self-center">
           {/* Currency Toggle Buttons Grid Row */}
-          <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
-            {CURRENCY_LIST.map((curr) => (
-              <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
-            ))}
-          </div>
+          <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
           <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel Log' : '+ Add Transaction Record'}</button>
         </div>
       </div>
@@ -223,10 +220,10 @@ interface LedgerItem {
           <div key={idx} className={`p-5 rounded-2xl border ${containerBg}`}>
             <p className="text-xs font-medium text-slate-400">{stat.name}</p>
             <div className="flex items-baseline justify-between mt-2">
-              <p className="text-2xl font-bold tracking-tight text-white">{stat.value}</p>
+              <p className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{stat.value}</p>
               <span className="text-[10px] font-semibold text-slate-400">{stat.percentage}</span>
             </div>
-            <div className="w-full h-1.5 bg-slate-800 rounded-full mt-4 overflow-hidden">
+            <div className={`w-full h-1.5 rounded-full mt-4 overflow-hidden ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div style={{ width: `${isNaN(stat.progress) ? 0 : stat.progress}%` }} className={`h-full ${stat.color} rounded-full`} />
             </div>
           </div>
@@ -236,7 +233,7 @@ interface LedgerItem {
             {/* Ledger History Breakdown Table Block Container */}
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-white">Ledger Transactions</h3>
+          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Ledger Transactions</h3>
           <button onClick={handleExportCsv} disabled={ledgerEntries.length === 0} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">Export CSV</button>
         </div>
 
@@ -256,7 +253,7 @@ interface LedgerItem {
               {ledgerEntries.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-500/5 transition-colors group">
                   <td className="py-3.5 pl-2 text-slate-400 text-xs">{new Date(row.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}</td>
-                  <td className="py-3.5 font-medium text-slate-200 text-xs">{row.description}</td>
+                  <td className={`py-3.5 font-medium text-xs ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.description}</td>
                   <td className="py-3.5">
                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cardBg}`}>{row.category}</span>
                   </td>

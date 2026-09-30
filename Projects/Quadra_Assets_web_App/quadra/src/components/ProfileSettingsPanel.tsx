@@ -16,7 +16,9 @@ export default function ProfileSettingsPanel({
   isDarkMode, avatarUrl, setAvatarUrl, profileData, setProfileData, triggerToast, onProfileUpdate,
 }: ProfileSettingsPanelProps) {
   const containerBg = getContainerBg(isDarkMode);
-  const iconInputClass = `w-full pl-11 pr-4 py-2.5 bg-[#161C2A] border rounded-xl text-sm text-white focus:outline-hidden focus:border-indigo-500 transition-colors ${isDarkMode ? 'border-slate-800' : 'border-slate-200 bg-slate-50 text-slate-900'}`;
+  const iconInputClass = `w-full pl-11 pr-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
+    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+  }`;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -248,7 +250,7 @@ export default function ProfileSettingsPanel({
         </div>
 
         <div className="flex justify-end items-center gap-3 pt-2">
-          <button type="button" onClick={handleResetForm} className="text-xs font-bold text-slate-400 hover:text-white transition-colors cursor-pointer bg-transparent border-0 px-2 py-2.5">
+          <button type="button" onClick={handleResetForm} className={`text-xs font-bold text-slate-400 ${isDarkMode ? 'hover:text-white' : 'hover:text-slate-900'} transition-colors cursor-pointer bg-transparent border-0 px-2 py-2.5`}>
             Reset Form Fields
           </button>
           <button type="submit" className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md shadow-blue-600/10 cursor-pointer transition-all flex items-center gap-1.5 transform active:scale-95">

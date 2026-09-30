@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, CURRENCY_LIST, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface PortfolioProps {
@@ -95,11 +96,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
           <p className="text-xs text-slate-400 mt-0.5">Track institutional venture allocations and manage risk pools.</p>
         </div>
         <div className="flex items-center gap-2 self-start xl:self-center">
-          <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5">
-            {CURRENCY_LIST.map((curr) => (
-              <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
-            ))}
-          </div>
+          <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
           
           {/* RBAC: Only Admin/Finance Officer can add positions */}
           {permissionTier !== 'General Member' && (

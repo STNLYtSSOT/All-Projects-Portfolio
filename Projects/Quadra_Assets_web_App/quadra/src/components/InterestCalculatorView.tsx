@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { type CurrencyCode, CURRENCY_LIST, formatCurrency } from '../lib/currency';
+import { type CurrencyCode, formatCurrency } from '../lib/currency';
+import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg, getInputStyle } from '../lib/theme';
 
 interface InterestCalculatorProps {
@@ -70,14 +71,10 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
       {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-white">Investment Calculator</h2>
+          <h2 className={`text-xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Investment Calculator</h2>
           <p className="text-[11px] text-slate-400 mt-0.5">Forecast portfolio growth, compound yields, and project future asset valuations.</p>
         </div>
-        <div className="flex bg-[#161C2A] p-1 border border-slate-800 rounded-xl gap-0.5 self-start xl:self-center">
-          {CURRENCY_LIST.map((curr) => (
-            <button key={curr} type="button" onClick={() => setActiveCurrency(curr)} className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-colors cursor-pointer ${activeCurrency === curr ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>{curr}</button>
-          ))}
-        </div>
+        <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
 
       {/* Main Split Layout */}
