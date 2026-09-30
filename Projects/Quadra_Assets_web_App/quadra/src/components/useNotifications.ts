@@ -28,21 +28,30 @@ export function useNotifications() {
   }, []);
 
   useEffect(() => {
+    // `cancelled` guards against the race where cleanup runs while init()
+    // is still awaiting (Strict Mode double-mount, fast unmount, slow
+    // network). A stale init() exits before it ever creates a channel.
+    let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser();
+      if (cancelled) return;
+
       if (!user) {
         setIsLoading(false);
         return;
       }
       setUserId(user.id);
+
       await fetchNotifications(user.id);
+      if (cancelled) return;
       setIsLoading(false);
 
       // Realtime subscription (enabled on the notifications table in
       // the Section L migration) — new notifications appear instantly
       // without needing to poll or refresh.
+      // Listeners are attached BEFORE .subscribe(); never add them after.
       channel = supabase
         .channel(`notifications-${user.id}`)
         .on(
@@ -57,6 +66,7 @@ export function useNotifications() {
     init();
 
     return () => {
+      cancelled = true;
       if (channel) supabase.removeChannel(channel);
     };
   }, [fetchNotifications]);
