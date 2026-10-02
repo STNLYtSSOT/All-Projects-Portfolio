@@ -175,85 +175,101 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
       <div className={`font-sans relative overflow-x-hidden w-full ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
 
       {/* 1. Header Navigation Bar */}
-      <header className="w-full max-w-5xl mx-auto px-4 pt-4 sm:pt-6 relative z-40">
-        <div  className={`flex items-center justify-between rounded-2xl sm:rounded-full px-4 sm:px-6 py-3 border backdrop-blur-md ${isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-white/60 border-slate-200'}`}>
-          
-          {/* Logo */}
-            <div className="flex items-center gap-3 shrink-0">
-          {/* The Custom Q Logo */}
-              <img 
-                src="logo.svg" 
-                alt="Quadra Assets Logo" 
-                className="h-8 w-8 sm:h-9 sm:w-9 object-contain aspect-square shrink-0 mix-blend-screen brightness-125"
-                loading="eager"
-              />
+<header className="w-full max-w-5xl mx-auto px-4 pt-4 sm:pt-6 relative z-40">
+  <div className="relative">
+    {/* Top bar */}
+    <div className={`flex items-center justify-between gap-2 rounded-2xl sm:rounded-full px-3 sm:px-6 py-2.5 sm:py-3 border backdrop-blur-md ${isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-white/60 border-slate-200'}`}>
 
-          {/* Only the Brand Text */}
-            <span className="text-lg sm:text-xl font-bold tracking-tight bg-linear-to-r from-sky-400 to-indigo-500 bg-clip-text text-transparent">
-            Quadra Assets
-              </span>
-            </div>
+      {/* Logo */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <img
+          src="logo.svg"
+          alt="Quadra Assets Logo"
+          className="h-8 w-8 sm:h-9 sm:w-9 object-contain aspect-square shrink-0 mix-blend-screen brightness-125"
+          loading="eager"
+        />
+        <span className="text-base sm:text-xl font-bold tracking-tight whitespace-nowrap bg-linear-to-r from-sky-400 to-indigo-500 bg-clip-text text-transparent">
+          Quadra Assets
+        </span>
+      </div>
 
+      {/* Center Navigation Links (desktop) */}
+      <nav className="hidden lg:flex items-center gap-5 xl:gap-6">
+        {[
+          ['#home', 'Home'],
+          ['#services', 'Services'],
+          ['#team', 'Team'],
+          ['#about', 'About Us'],
+        ].map(([href, label]) => (
+          <a
+            key={href}
+            href={href}
+            className={`text-sm font-medium transition-colors ${isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
 
-                    {/* Mobile Dropdown Menu Links Panel */}
-          {isMobileMenuOpen && (
-            <div className={`mt-3 lg:hidden flex flex-col gap-3 p-4 rounded-2xl border backdrop-blur-md transition-all duration-200 ${isDarkMode ? 'bg-slate-950/90 border-slate-800 text-slate-300' : 'bg-white/90 border-slate-200 text-slate-600'}`}>
-              <a href="#home" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-medium p-2 rounded-lg hover:bg-sky-500/10 hover:text-sky-400 transition-colors">Home</a>
-              <a href="#services" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-medium p-2 rounded-lg hover:bg-sky-500/10 hover:text-sky-400 transition-colors">Services</a>
-              {/* <a href="#testimonials" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-medium p-2 rounded-lg hover:bg-sky-500/10 hover:text-sky-400 transition-colors">Testimonials</a> */}
-              <a href="#team" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-medium p-2 rounded-lg hover:bg-sky-500/10 hover:text-sky-400 transition-colors">Team</a>
-              <a href="#about" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-medium p-2 rounded-lg hover:bg-sky-500/10 hover:text-sky-400 transition-colors">About Us</a>
-            </div>
+      {/* Right actions */}
+      <div className="flex items-center gap-1.5 sm:gap-4 shrink-0">
+        <button
+          onClick={() => setIsDarkMode(!isDarkMode)}
+          className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
+          aria-label="Toggle Theme"
+        >
+          {isDarkMode ? (
+            <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707m2.828 9.9a5 5 0 117.072 0l-7.072 0z" /></svg>
+          ) : (
+            <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
           )}
+        </button>
 
+        <button
+          onClick={() => { setAuthMode('signin'); setShowPassword(false); setIsMobileMenuOpen(false); }}
+          className="whitespace-nowrap text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-xl transition-all duration-200 bg-linear-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white shadow-md shadow-sky-500/10 cursor-pointer active:scale-95"
+        >
+          Sign In
+        </button>
 
-          {/* Center Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-5 xl:gap-6">
-            <a href="#home" className={`text-sm font-medium transition-colors ${isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}>Home</a>
-            <a href="#services" className={`text-sm font-medium transition-colors ${isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}>Services</a>
-            {/* <a href="#testimonials" className={`text-sm font-medium transition-colors ${isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}>Testimonials</a> */}
-            <a href="#team" className={`text-sm font-medium transition-colors ${isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}>Team</a>
-            <a href="#about" className={`text-sm font-medium transition-colors ${isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}>About Us</a>
-          </nav>
+        {/* Mobile menu toggle */}
+        <button
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          className={`p-2 rounded-xl border lg:hidden transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
+          aria-label="Toggle Mobile Menu"
+          aria-expanded={isMobileMenuOpen}
+        >
+          {isMobileMenuOpen ? (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          ) : (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+          )}
+        </button>
+      </div>
+    </div>
 
-                    {/* Right Layout Actions */}
-          <div className="flex items-center gap-2 sm:gap-4">
-            {/* Theme Toggle Button */}
-            <button 
-              onClick={() => setIsDarkMode(!isDarkMode)} 
-              className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
-              aria-label="Toggle Theme"
-            >
-              {isDarkMode ? (
-                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707m2.828 9.9a5 5 0 117.072 0l-7.072 0z" /></svg>
-              ) : (
-                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
-              )}
-            </button>
-
-            {/* Interactive Header Auth CTA Button */}
-            <button 
-              onClick={() => { setAuthMode('signin'); setShowPassword(false); }}
-              className="text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl transition-all duration-200 bg-linear-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white shadow-md shadow-sky-500/10 cursor-pointer transform hover:scale-[1.02] active:scale-95"
-            >
-              Sign In
-            </button>
-
-            {/* Mobile Menu Toggle Button */}
-            <button
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className={`p-2 rounded-xl border lg:hidden transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
-              aria-label="Toggle Mobile Menu"
-            >
-              {isMobileMenuOpen ? (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-              ) : (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
-              )}
-            </button>
-        </div>
-        </div>
-      </header>
+    {/* Mobile dropdown: outside the flex row, floats under the bar */}
+    {isMobileMenuOpen && (
+      <div className={`lg:hidden absolute left-0 right-0 top-full mt-2 flex flex-col gap-1 p-2 rounded-2xl border backdrop-blur-md shadow-xl ${isDarkMode ? 'bg-slate-950/95 border-slate-800 text-slate-300' : 'bg-white/95 border-slate-200 text-slate-600'}`}>
+        {[
+          ['#home', 'Home'],
+          ['#services', 'Services'],
+          ['#team', 'Team'],
+          ['#about', 'About Us'],
+        ].map(([href, label]) => (
+          <a
+            key={href}
+            href={href}
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="text-sm font-medium px-4 py-3 rounded-xl hover:bg-sky-500/10 hover:text-sky-400 transition-colors"
+          >
+            {label}
+          </a>
+        ))}
+    </div>
+    )}
+  </div>
+</header>
 
       {/* 2. Hero Section Content */}
       <main className="max-w-7xl mx-auto px-4 pt-12 sm:pt-20 pb-16 relative z-10">
