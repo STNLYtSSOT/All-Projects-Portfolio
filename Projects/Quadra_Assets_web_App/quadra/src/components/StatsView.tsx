@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates } from '../lib/currency';
+import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates, areRatesStale, RATES_ATTRIBUTION_URL } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg, getInnerBg } from '../lib/theme';
 import { getTotalOwedGhs } from '../lib/dues';
@@ -166,6 +166,16 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
+
+      {/* Attribution required by the free exchange-rate provider, plus an
+          honest note when the rates on screen are older than expected. */}
+      <p className="text-[10px] text-slate-500 -mt-3">
+        Rates by{' '}
+        <a href={RATES_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">Exchange Rate API</a>
+        {areRatesStale() && !isUsingFallbackRates() && (
+          <span className="text-amber-400"> · These rates are older than expected and may be out of date.</span>
+        )}
+      </p>
 
       {/* 2. Top Analytical Summary Rows */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

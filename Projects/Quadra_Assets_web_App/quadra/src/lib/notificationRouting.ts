@@ -1,0 +1,79 @@
+import { supabase } from '../supabaseClient';
+import type { NotificationRow } from '../components/useNotifications';
+
+/** Where a notification should take the member. */
+export interface NavDestination {
+  /** A dashboard tab key, e.g. 'trans-dues' or 'logs-minutes'. */
+  tab: string;
+  /** For messages: the sender, so their conversation opens directly. */
+  messageUserId?: string;
+}
+
+/**
+ * Works out which page a notification is about.
+ *
+ * Most categories map straight to a tab. A few need one small lookup
+ * because the notification only stores the related row's id:
+ *   - new_message      -> who sent it (opens that conversation)
+ *   - document_uploaded -> minutes or records
+ *   - ledger_updated    -> capital or liabilities
+ * If a lookup fails (row deleted, no access), it falls back to the
+ * closest sensible page rather than doing nothing.
+ */
+export async function resolveNotificationDestination(n: NotificationRow): Promise<NavDestination> {
+  try {
+    switch (n.category) {
+      case 'new_message': {
+        if (n.related_id) {
+          const { data } = await supabase
+            .from('messages')
+            .select('sender_id')
+            .eq('id', n.related_id)
+            .maybeSingle();
+          if (data?.sender_id) return { tab: 'messages', messageUserId: data.sender_id };
+        }
+        return { tab: 'messages' };
+      }
+
+      case 'dues_logged':
+      case 'dues_removed':
+        return { tab: 'trans-dues' };
+
+      case 'portfolio_logged':
+        return { tab: 'trans-portfolio' };
+
+      case 'document_uploaded': {
+        if (n.related_id) {
+          const { data } = await supabase
+            .from('corporate_documents')
+            .select('doc_type')
+            .eq('id', n.related_id)
+            .maybeSingle();
+          if (data?.doc_type === 'minutes') return { tab: 'logs-minutes' };
+        }
+        return { tab: 'logs-records' };
+      }
+
+      case 'ledger_updated': {
+        if (n.related_id) {
+          const { data } = await supabase
+            .from('company_ledgers')
+            .select('entry_type')
+            .eq('id', n.related_id)
+            .maybeSingle();
+          if (data?.entry_type === 'liabilities') return { tab: 'assets-liabilities' };
+        }
+        return { tab: 'assets-capital' };
+      }
+
+      case 'member_removed':
+        return { tab: 'users' };
+
+      default:
+        return { tab: 'dashboard' };
+    }
+  } catch (err) {
+    console.error('Notification routing lookup failed:', err);
+    return { tab: n.category === 'new_message' ? 'messages' : 'dashboard' };
+  }
+}

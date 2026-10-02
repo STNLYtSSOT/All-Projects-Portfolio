@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNotifications } from './useNotifications';
+import { useNotifications, type NotificationRow } from './useNotifications';
 import NotificationPanel from './NotificationPanel';
 
 interface NotificationBellProps {
   isDarkMode: boolean;
+  /** Called when a notification is clicked; the dashboard routes to where it came from. */
+  onNavigate: (notification: NotificationRow) => void;
 }
 
-export default function NotificationBell({ isDarkMode }: NotificationBellProps) {
+export default function NotificationBell({ isDarkMode, onNavigate }: NotificationBellProps) {
   const { notifications, unreadCount, isLoading, markAsRead, markAllAsRead } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -22,7 +24,10 @@ export default function NotificationBell({ isDarkMode }: NotificationBellProps) 
   }, []);
 
   return (
-    <div ref={wrapperRef} className="relative">
+    // Not "relative" on phones: the panel then positions against the
+    // sticky header instead of the bell, so it can span the screen width.
+    // From the sm breakpoint up it anchors to the bell as a dropdown.
+    <div ref={wrapperRef} className="sm:relative">
       <button
         onClick={() => setIsOpen(prev => !prev)}
         aria-label="Notifications"
@@ -45,6 +50,7 @@ export default function NotificationBell({ isDarkMode }: NotificationBellProps) 
           isLoading={isLoading}
           onMarkAsRead={markAsRead}
           onMarkAllAsRead={markAllAsRead}
+          onNavigate={onNavigate}
           onClose={() => setIsOpen(false)}
         />
       )}

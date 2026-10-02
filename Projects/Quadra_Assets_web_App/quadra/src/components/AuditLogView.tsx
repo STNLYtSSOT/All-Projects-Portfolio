@@ -1,5 +1,6 @@
 import { useState, useEffect, Fragment } from 'react';
 import { supabase } from '../supabaseClient';
+import { formatCurrency } from '../lib/currency';
 import { getContainerBg } from '../lib/theme';
 
 interface AuditLogViewProps {
@@ -24,7 +25,115 @@ const ACTION_LABELS: Record<string, string> = {
   document_uploaded: 'Document Uploaded',
   ledger_updated: 'Ledger Updated',
   member_rejected: 'Member Rejected',
+  member_2fa_cleared: '2FA Cleared',
+  account_deleted: 'Account Deleted',
 };
+
+// ---------------------------------------------------------------------
+// Turning the stored details into something a person can read.
+// ---------------------------------------------------------------------
+const ghs = (value: unknown) => formatCurrency(Number(value) || 0, 'GHS');
+
+function formatMonth(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const [year, month] = value.split('-').map(Number);
+  if (!year || !month) return null;
+  return new Date(year, month - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+function humanizeKey(key: string): string {
+  const spaced = key.replace(/_/g, ' ').trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function humanizeValue(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+interface EntryDescription {
+  summary: string | null;
+  fields: [string, string][];
+}
+
+function describeEntry(action: string, details: Record<string, unknown>): EntryDescription {
+  const month = formatMonth(details.due_month);
+
+  switch (action) {
+    case 'dues_logged':
+      return {
+        summary: `${ghs(details.amount_paid_ghs)}${month ? ` for ${month}` : ''}`,
+        fields: [
+          ['Amount', ghs(details.amount_paid_ghs)],
+          ...(month ? ([['Month covered', month]] as [string, string][]) : []),
+        ],
+      };
+
+    case 'dues_removed':
+      return {
+        summary: `Removed ${ghs(details.amount_paid_ghs)}${month ? ` for ${month}` : ''}`,
+        fields: [
+          ['Amount removed', ghs(details.amount_paid_ghs)],
+          ...(month ? ([['Month', month]] as [string, string][]) : []),
+        ],
+      };
+
+    case 'document_uploaded': {
+      const type = details.doc_type === 'minutes' ? 'Board Minutes' : details.doc_type === 'records' ? 'Corporate Records' : humanizeValue(details.doc_type);
+      return { summary: `Uploaded to ${type}`, fields: [['Filed under', type]] };
+    }
+
+    case 'member_2fa_cleared': {
+      const removed = Number(details.factors_removed) || 0;
+      const failed = Number(details.factors_failed) || 0;
+      const fields: [string, string][] = [['Authenticators removed', String(removed)]];
+      if (failed > 0) fields.push(['Could not be removed', String(failed)]);
+      if (details.reason) fields.push(['Reason given', humanizeValue(details.reason)]);
+      return {
+        summary: `Removed ${removed} authenticator${removed === 1 ? '' : 's'}${failed > 0 ? `, ${failed} failed` : ''}`,
+        fields,
+      };
+    }
+
+    case 'portfolio_logged':
+      return {
+        summary: `${humanizeValue(details.asset_class)} position, ${ghs(details.invested_amount_ghs)} invested`,
+        fields: [
+          ['Asset class', humanizeValue(details.asset_class)],
+          ['Amount invested', ghs(details.invested_amount_ghs)],
+        ],
+      };
+
+    case 'ledger_updated': {
+      const statusChanged = details.old_status && details.new_status && details.old_status !== details.new_status;
+      return {
+        summary: `${humanizeKey(String(details.entry_type ?? 'ledger'))} entry, ${ghs(details.amount_in_ghs)}${statusChanged ? `: ${details.old_status} → ${details.new_status}` : ''}`,
+        fields: [
+          ['Ledger', humanizeKey(String(details.entry_type ?? '—'))],
+          ['Amount', ghs(details.amount_in_ghs)],
+          ...(statusChanged ? ([['Status', `${details.old_status} → ${details.new_status}`]] as [string, string][]) : []),
+        ],
+      };
+    }
+
+    case 'account_deleted':
+      return { summary: 'Member deleted their own account', fields: [] };
+
+    default:
+      // Unknown action: still readable, never raw JSON. Internal ids are hidden.
+      return {
+        summary: null,
+        fields: Object.entries(details)
+          .filter(([key]) => key !== 'id' && !key.endsWith('_id'))
+          .map(([key, value]) => [humanizeKey(key), humanizeValue(value)] as [string, string]),
+      };
+  }
+}
+
+/** Removes characters that would break the comma-separated filter syntax. */
+const sanitizeSearch = (value: string) => value.replace(/[,()"\\]/g, ' ').trim();
 
 export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
@@ -37,6 +146,7 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
 
   const containerBg = getContainerBg(isDarkMode);
   const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
+  const badgeStyle = `px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap ${isDarkMode ? 'bg-[#161C2A] text-slate-300 border border-slate-800' : 'bg-slate-100 text-slate-700 border border-slate-200'}`;
 
   useEffect(() => {
     const loadAuditLog = async () => {
@@ -55,8 +165,9 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
           .range(from, to);
 
         if (actionFilter) query = query.eq('action', actionFilter);
-        if (searchFilter.trim()) {
-          query = query.or(`actor_name.ilike.%${searchFilter.trim()}%,target_description.ilike.%${searchFilter.trim()}%`);
+        const safeSearch = sanitizeSearch(searchFilter);
+        if (safeSearch) {
+          query = query.or(`actor_name.ilike.%${safeSearch}%,target_description.ilike.%${safeSearch}%`);
         }
 
         const { data, error, count } = await query;
@@ -73,6 +184,29 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   }, [page, actionFilter, searchFilter]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  /** Readable detail panel shared by the table and the mobile cards. */
+  const renderDetails = (row: AuditLogRow) => {
+    if (!row.details) return null;
+    const { summary, fields } = describeEntry(row.action, row.details);
+    return (
+      <div className={`p-3 rounded-lg text-xs space-y-2 ${isDarkMode ? 'bg-[#161C2A] text-slate-300' : 'bg-white text-slate-700 border border-slate-200'}`}>
+        {summary && <p className={`font-semibold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>{summary}</p>}
+        {fields.length > 0 && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            {fields.map(([label, value]) => (
+              <Fragment key={label}>
+                <dt className="text-slate-500">{label}</dt>
+                <dd className="wrap-break-word">{value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+        {!summary && fields.length === 0 && <p className="text-slate-500">No further details recorded.</p>}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6 text-left animate-fade-in">
@@ -81,11 +215,11 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
         <p className="text-xs text-slate-400 mt-0.5">A complete, read-only compliance trail of sensitive actions across the workspace.</p>
       </div>
 
-      <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-          <div className="flex gap-2 w-full sm:w-auto">
-            <input type="text" placeholder="Search actor or target..." value={searchFilter} onChange={(e) => { setSearchFilter(e.target.value); setPage(0); }} className={inputBgStyle} style={{ minWidth: '200px' }} />
-            <select value={actionFilter} onChange={(e) => { setActionFilter(e.target.value); setPage(0); }} className={inputBgStyle}>
+      <div className={`p-4 sm:p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4">
+          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+            <input type="text" placeholder="Search actor or target..." value={searchFilter} onChange={(e) => { setSearchFilter(e.target.value); setPage(0); }} className={`${inputBgStyle} w-full sm:w-60`} />
+            <select value={actionFilter} onChange={(e) => { setActionFilter(e.target.value); setPage(0); }} className={`${inputBgStyle} w-full sm:w-auto`}>
               <option value="">All actions</option>
               {Object.entries(ACTION_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
@@ -99,58 +233,71 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
         ) : rows.length === 0 ? (
           <p className="text-xs text-slate-500 text-center py-8">No audit entries found.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-                  <th className="pb-3 pl-2">When</th>
-                  <th className="pb-3">Actor</th>
-                  <th className="pb-3">Action</th>
-                  <th className="pb-3">Target</th>
-                  <th className="pb-3 pr-2 text-right">Details</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
-                {rows.map((row) => (
-                  <Fragment key={row.id}>
-                    <tr className="hover:bg-slate-500/5 transition-colors">
-                      <td className="py-3 pl-2 text-[11px] text-slate-400">{new Date(row.created_at).toLocaleString(undefined, { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
-                      <td className={`py-3 text-xs font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.actor_name || 'System'}</td>
-                      <td className="py-3">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${isDarkMode ? 'bg-[#161C2A] text-slate-300 border border-slate-800' : 'bg-slate-100 text-slate-700 border border-slate-200'}`}>
-                          {ACTION_LABELS[row.action] || row.action}
-                        </span>
-                      </td>
-                      <td className="py-3 text-xs text-slate-400 truncate max-w-50">{row.target_description || '—'}</td>
-                      <td className="py-3 pr-2 text-right">
-                        {row.details && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedId(expandedId === row.id ? null : row.id)}
-                            className="text-[10px] font-semibold text-indigo-400 hover:underline cursor-pointer"
-                          >
-                            {expandedId === row.id ? 'Hide' : 'View'}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                    {expandedId === row.id && row.details && (
-                      <tr>
-                        <td colSpan={5} className={`px-2 pb-3 ${isDarkMode ? 'bg-[#0B0F19]' : 'bg-slate-50'}`}>
-                          <pre className={`text-[10px] p-3 rounded-lg overflow-x-auto ${isDarkMode ? 'bg-[#161C2A] text-slate-300' : 'bg-white text-slate-700 border border-slate-200'}`}>
-                            {JSON.stringify(row.details, null, 2)}
-                          </pre>
+          <>
+            {/* Desktop / tablet table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                    <th className="pb-3 pl-2">When</th>
+                    <th className="pb-3">Actor</th>
+                    <th className="pb-3">Action</th>
+                    <th className="pb-3">Target</th>
+                    <th className="pb-3 pr-2 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
+                  {rows.map((row) => (
+                    <Fragment key={row.id}>
+                      <tr className="hover:bg-slate-500/5 transition-colors">
+                        <td className="py-3 pl-2 pr-3 text-[11px] text-slate-400 whitespace-nowrap">{formatWhen(row.created_at)}</td>
+                        <td className={`py-3 pr-3 text-xs font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.actor_name || 'System'}</td>
+                        <td className="py-3 pr-3"><span className={badgeStyle}>{ACTION_LABELS[row.action] || humanizeKey(row.action)}</span></td>
+                        <td className="py-3 pr-3 text-xs text-slate-400 max-w-xs wrap-break-word">{row.target_description || '—'}</td>
+                        <td className="py-3 pr-2 text-right">
+                          {row.details && (
+                            <button type="button" onClick={() => setExpandedId(expandedId === row.id ? null : row.id)} className="text-[10px] font-semibold text-indigo-400 hover:underline cursor-pointer">
+                              {expandedId === row.id ? 'Hide' : 'View'}
+                            </button>
+                          )}
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {expandedId === row.id && row.details && (
+                        <tr>
+                          <td colSpan={5} className={`px-2 pb-3 ${isDarkMode ? 'bg-[#0B0F19]' : 'bg-slate-50'}`}>{renderDetails(row)}</td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Phone cards */}
+            <div className="md:hidden space-y-3">
+              {rows.map((row) => (
+                <div key={row.id} className={`rounded-xl border p-4 space-y-2 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={badgeStyle}>{ACTION_LABELS[row.action] || humanizeKey(row.action)}</span>
+                    <span className="text-[10px] text-slate-500 text-right">{formatWhen(row.created_at)}</span>
+                  </div>
+                  <p className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.actor_name || 'System'}</p>
+                  <p className="text-xs text-slate-400 wrap-break-word">{row.target_description || '—'}</p>
+                  {row.details && (
+                    <>
+                      <button type="button" onClick={() => setExpandedId(expandedId === row.id ? null : row.id)} className="text-[11px] font-semibold text-indigo-400 cursor-pointer">
+                        {expandedId === row.id ? 'Hide details' : 'View details'}
+                      </button>
+                      {expandedId === row.id && renderDetails(row)}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
-        <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-800/40 text-xs">
+        <div className={`flex items-center justify-between gap-3 pt-4 mt-4 border-t text-xs ${isDarkMode ? 'border-slate-800/40' : 'border-slate-200'}`}>
           <span className="text-slate-500">
             {totalCount === 0 ? 'No entries' : `Page ${page + 1} of ${totalPages} · ${totalCount} entries`}
           </span>

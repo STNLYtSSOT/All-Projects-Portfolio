@@ -18,11 +18,25 @@ import NotificationBell from '../components/NotificationBell';
 import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
+import type { NotificationRow } from '../components/useNotifications';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, formatCurrency } from '../lib/currency';
+import { type CurrencyCode, formatCurrency, useExchangeRates } from '../lib/currency';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
+import { resolveNotificationDestination, type NavDestination } from '../lib/notificationRouting';
 
 const MFA_REQUIRED_TIERS = ['Admin', 'Financial Analyst'];
+const IDLE_LIMIT_MS = 15 * 60 * 1000;
+
+/**
+ * Mirrors the gating in the render below, so a notification can't route a
+ * member to a page they aren't allowed to open.
+ */
+function canAccessTab(tab: string, tier: string): boolean {
+  if (tab === 'dashboard' || tab === 'trans-dues' || tab === 'trans-portfolio' || tab.startsWith('settings')) return true;
+  if (tier === 'General Member') return false;
+  if (tab === 'users' || tab === 'audit-log') return tier === 'Admin';
+  return true;
+}
 
 export default function DashboardLayout({ onLogout }: { onLogout: () => void }) {
   const [isDarkMode, setIsDarkModeState] = useState(getStoredTheme);
@@ -34,10 +48,18 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   useEffect(() => {
     document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
   }, [isDarkMode]);
+
+  // Subscribes this tree to exchange-rate changes: when rates arrive late
+  // or refresh in the background, everything below re-renders with them.
+  useExchangeRates();
+
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isSessionLoading, setIsSessionLoading] = useState(true);
+  const [openConversationUserId, setOpenConversationUserId] = useState<string | null>(null);
+  const [isReactivating, setIsReactivating] = useState(false);
+  const [statusScreenError, setStatusScreenError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<{ 
     name: string; initials: string; avatarUrl: string | null; username?: string; 
@@ -54,6 +76,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [mfaCheckStatus, setMfaCheckStatus] = useState<'checking' | 'required' | 'satisfied' | 'not-applicable'>('checking');
   const { showToast: showMfaToast, toastMessage: mfaToastMessage, triggerToast: triggerMfaToast } = useToast();
 
+  // General-purpose toast for the dashboard itself (e.g. "no access").
+  const { showToast, toastMessage, triggerToast } = useToast();
+
   // "You have messages" login popup — shows once per login for DMs
   // received while the user was away. Uses sessionStorage (not
   // localStorage) so it re-appears on each new login rather than being
@@ -66,20 +91,35 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     onLogout();
   }, [onLogout]);
 
-  // 15-Minute Inactivity Auto-Logout
+  // 15-minute inactivity auto-logout. Previously this only listened for
+  // mousemove and keypress, which a phone barely produces, so someone
+  // scrolling or reading on mobile was signed out mid-use. Touch, scroll,
+  // click and wheel now count as activity too.
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>;
-    const resetTimer = () => {
+    let lastReset = 0;
+
+    const arm = () => {
       clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => handleSecureLogout(), 15 * 60 * 1000); // 15 minutes
+      timeoutId = setTimeout(() => handleSecureLogout(), IDLE_LIMIT_MS);
     };
-    window.addEventListener('mousemove', resetTimer);
-    window.addEventListener('keypress', resetTimer);
-    resetTimer();
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - lastReset < 1000) return; // scroll/touchmove fire constantly
+      lastReset = now;
+      arm();
+    };
+
+    const events: (keyof WindowEventMap)[] = ['mousemove', 'keydown', 'click', 'touchstart', 'touchmove', 'wheel'];
+    events.forEach(name => window.addEventListener(name, onActivity, { passive: true }));
+    // "scroll" doesn't bubble, so capture it to also catch inner scroll containers.
+    window.addEventListener('scroll', onActivity, { passive: true, capture: true });
+    arm();
+
     return () => {
       clearTimeout(timeoutId);
-      window.removeEventListener('mousemove', resetTimer);
-      window.removeEventListener('keypress', resetTimer);
+      events.forEach(name => window.removeEventListener(name, onActivity));
+      window.removeEventListener('scroll', onActivity, { capture: true });
     };
   }, [handleSecureLogout]);
 
@@ -187,6 +227,77 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
   };
 
+  const permissionTier = profile?.permissionTier || 'General Member';
+
+  // ---- Navigation -------------------------------------------------
+  // Single place that changes the visible page, so the sidebar, the
+  // notification panel and the login popup all behave the same way.
+  const navigateTo = (destination: NavDestination) => {
+    if (!canAccessTab(destination.tab, permissionTier)) {
+      triggerToast("You don't have access to that page.", 3500);
+      return;
+    }
+    setOpenConversationUserId(destination.messageUserId ?? null);
+    setActiveTab(destination.tab);
+    setIsSidebarOpen(false);
+  };
+
+  const handleSidebarNavigate = (tab: string) => {
+    setOpenConversationUserId(null);
+    setActiveTab(tab);
+  };
+
+  const handleNotificationNavigate = async (notification: NotificationRow) => {
+    navigateTo(await resolveNotificationDestination(notification));
+  };
+
+  // "View Messages" in the login popup opens the newest unread
+  // conversation directly, falling back to the Messages page.
+  const handleViewMessagesFromPopup = async () => {
+    setShowMessagePopup(false);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data } = await supabase
+          .from('notifications')
+          .select('id, category, message, related_id, is_read, created_at')
+          .eq('user_id', user.id)
+          .eq('category', 'new_message')
+          .eq('is_read', false)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (data && data.length > 0) {
+          await handleNotificationNavigate(data[0] as NotificationRow);
+          return;
+        }
+      }
+    } catch (err) {
+      console.error('Opening newest unread message failed (non-fatal):', err);
+    }
+    navigateTo({ tab: 'messages' });
+  };
+
+  // Self-service reactivation. The database only allows this for a
+  // member who deactivated themselves ('Deactivated' -> 'Active').
+  const handleReactivate = async () => {
+    try {
+      setIsReactivating(true);
+      setStatusScreenError(null);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('No active session.');
+
+      const { error } = await supabase.from('profiles').update({ operational_status: 'Active' }).eq('id', user.id);
+      if (error) throw error;
+
+      setProfile(prev => prev ? { ...prev, operationalStatus: 'Active' } : null);
+    } catch (err) {
+      console.error('Reactivation failed:', err);
+      setStatusScreenError('Could not reactivate your account. Please try again or contact an administrator.');
+    } finally {
+      setIsReactivating(false);
+    }
+  };
+
   if (isSessionLoading) {
     return (
       <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-[#030712]' : 'bg-slate-50'}`}>
@@ -218,31 +329,37 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     );
   }
 
-  // 'Suspended' previously existed as a selectable status in UsersView's
-  // Manage Access dropdown, but nothing anywhere in the app actually
-  // checked for or enforced it — a suspended member's dashboard would
-  // render completely normally. This closes that gap, and gives a
-  // self-service way back in, matching Account Settings' "Deactivate
-  // Account" row, which explicitly promises "restore it anytime."
-  if (profile?.operationalStatus === 'Suspended') {
+  // 'Deactivated' = the member switched their own account off in
+  // Settings -> Account. They can switch it back on themselves.
+  if (profile?.operationalStatus === 'Deactivated') {
     return (
       <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
         <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Account Deactivated</h2>
           <p className="text-sm text-slate-400 mb-6">Your account is currently deactivated. You can reactivate it below to regain access.</p>
+          {statusScreenError && <p className="text-xs text-rose-400 mb-4">{statusScreenError}</p>}
           <button
-            onClick={async () => {
-              const { data: { user } } = await supabase.auth.getUser();
-              if (user) {
-                await supabase.from('profiles').update({ operational_status: 'Active' }).eq('id', user.id);
-                setProfile(prev => prev ? { ...prev, operationalStatus: 'Active' } : null);
-              }
-            }}
-            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold cursor-pointer transition-colors"
+            onClick={handleReactivate}
+            disabled={isReactivating}
+            className="w-full py-3 bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer transition-colors"
           >
-            Reactivate My Account
+            {isReactivating ? 'Reactivating...' : 'Reactivate My Account'}
           </button>
           <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
+        </div>
+      </div>
+    );
+  }
+
+  // 'Suspended' = set by an administrator. Members cannot undo this
+  // themselves (the database refuses it), so no reactivate button here.
+  if (profile?.operationalStatus === 'Suspended') {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+          <h2 className="text-2xl font-bold mb-2">Account Suspended</h2>
+          <p className="text-sm text-slate-400 mb-6">Your account has been suspended by an administrator. Please contact an administrator if you believe this is a mistake.</p>
+          <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
         </div>
       </div>
     );
@@ -290,7 +407,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-[#030712] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
       
       <div className={`fixed inset-y-0 left-0 z-50 transform lg:transform-none transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} isDarkMode={isDarkMode} onLogout={handleSecureLogout} setMobileSidebarOpen={setIsSidebarOpen} isSidebarOpen={isSidebarOpen} permissionTier={profile?.permissionTier || 'General Member'} />
+        <Sidebar activeTab={activeTab} setActiveTab={handleSidebarNavigate} isDarkMode={isDarkMode} onLogout={handleSecureLogout} setMobileSidebarOpen={setIsSidebarOpen} isSidebarOpen={isSidebarOpen} permissionTier={permissionTier} />
       </div>
 
       {isSidebarOpen && <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />}
@@ -306,10 +423,10 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         </div>
         
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-          <NotificationBell isDarkMode={isDarkMode} />
+          <NotificationBell isDarkMode={isDarkMode} onNavigate={handleNotificationNavigate} />
           <button onClick={() => setIsDarkMode(!isDarkMode)} aria-label="Toggle theme" className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '🌙' : '☀️'}</button>
           <button
-            onClick={() => setActiveTab('settings-profile')}
+            onClick={() => handleSidebarNavigate('settings-profile')}
             aria-label="Go to profile settings"
             className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
           >
@@ -319,9 +436,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => setActiveTab('stats')} />}
-        {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
-        {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={profile?.permissionTier || 'General Member'} />}
+        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
+        {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
+        {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         
         {activeTab.startsWith('settings') && <SettingsView 
         subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} 
@@ -345,7 +462,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'logs-minutes' && <LogsView type="minutes" isDarkMode={isDarkMode} />}
             {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} />}
             {activeTab === 'logs-records' && <LogsView type="records" isDarkMode={isDarkMode} />}
-            {activeTab === 'messages' && <MessagesView isDarkMode={isDarkMode} />}
+            {/* key remounts the view when a notification opens a specific conversation */}
+            {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
           </>
         )}
       </main>
@@ -386,7 +504,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
                 Later
               </button>
               <button
-                onClick={() => { setShowMessagePopup(false); setActiveTab('messages'); }}
+                onClick={handleViewMessagesFromPopup}
                 className="flex-1 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-sky-500/20 active:scale-95"
               >
                 View Messages
@@ -395,6 +513,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           </div>
         </div>
       )}
+
+      {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );
 }

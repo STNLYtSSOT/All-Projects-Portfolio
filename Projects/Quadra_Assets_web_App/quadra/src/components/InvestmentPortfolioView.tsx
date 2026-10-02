@@ -143,6 +143,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
       {/* Table Section */}
       <div className={`p-6 rounded-2xl border overflow-x-auto ${containerBg}`}>
         <h3 className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Asset Holdings Tracking</h3>
+        <div className="hidden md:block">
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -169,6 +170,39 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
             })}
           </tbody>
         </table>
+        </div>
+
+        {/* Phone cards: the table above is hidden below the md breakpoint. */}
+        <div className="md:hidden space-y-3">
+          {portfolioItems.length === 0 && (
+            <p className="text-xs text-slate-500 text-center py-6">No positions logged yet.</p>
+          )}
+          {portfolioItems.map((row) => {
+            const itemYieldGhs = row.current_valuation_ghs - row.invested_amount_ghs;
+            const itemRoi = row.invested_amount_ghs > 0 ? (itemYieldGhs / row.invested_amount_ghs) * 100 : 0;
+            return (
+              <div key={row.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className={`text-xs font-bold wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.vehicle_name}</h4>
+                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${itemBg} ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{row.asset_class}</span>
+                  </div>
+                  <span className={`text-xs font-black shrink-0 ${itemYieldGhs >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{itemYieldGhs >= 0 ? '+' : ''}{itemRoi.toFixed(1)}%</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-[11px]">
+                  <div>
+                    <p className="text-slate-500">Invested</p>
+                    <p className={`font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrency(row.invested_amount_ghs)}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Valuation</p>
+                    <p className={`font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrency(row.current_valuation_ghs)}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import LoadingSpinner from './components/LoadingSpinner';
 import MfaChallengeModal from './components/MfaChallengeModal';
 import { supabase } from './supabaseClient';
 import { checkAndRecordDevice } from './lib/deviceFingerprint';
-import { loadExchangeRates } from './lib/currency';
+import { refreshRates, startRateRefresh } from './lib/currency';
 import type { Session } from '@supabase/supabase-js';
 
 const STARTED_AS_RECOVERY =
@@ -76,11 +76,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    // Load cached FX rates before resolving auth, so the first
-    // rendered figures already reflect live rates rather than briefly
-    // showing fallback values and then shifting.
     supabase.auth.getSession().then(async ({ data: { session } }) => {
-      await loadExchangeRates();
       await resolveAuthState(session, false);
       setIsCheckingSession(false);
     });
@@ -108,6 +104,16 @@ export default function App() {
     return () => subscription.unsubscribe();
     
   }, []);
+
+  // Exchange rates load once the member is signed in (the rates table is
+  // readable by authenticated users only) and are then kept fresh in the
+  // background: hourly and whenever the tab regains focus. This no longer
+  // blocks session restore, so a slow rates request can't hang the app.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void refreshRates();
+    return startRateRefresh();
+  }, [isAuthenticated]);
 
   // Avoid flashing <Home> while the session check above is still in
   // flight — that flash was effectively the same bug from the user's

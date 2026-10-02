@@ -1,0 +1,18 @@
+# Add to supabase/config.toml (create the file with `supabase init` if you
+# don't have one). This keeps "Verify JWT" OFF for the two functions that
+# are called by pg_cron with an x-cron-secret header instead of a user
+# token. Without it, every `supabase functions deploy` can switch the
+# setting back on and the cron calls start failing with
+# 401 UNAUTHORIZED_NO_AUTH_HEADER again.
+#
+# These functions still protect themselves: they reject any call that
+# does not carry the correct x-cron-secret.
+
+[functions.refresh-exchange-rates]
+verify_jwt = false
+
+[functions.send-dues-reminders]
+verify_jwt = false
+
+# delete-my-account is called by signed-in members, so it keeps the
+# default (verify_jwt = true). No entry needed.

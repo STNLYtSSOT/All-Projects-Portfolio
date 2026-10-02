@@ -143,6 +143,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
           {/* Amortization / Growth Schedule Table */}
           <div className={`p-6 rounded-3xl border overflow-x-auto ${containerBg}`}>
             <h3 className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Yearly Growth Schedule</h3>
+            <div className="hidden md:block">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -165,6 +166,33 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
                 ))}
               </tbody>
             </table>
+            </div>
+
+            {/* Phone cards: one compact card per year instead of a 5-column table. */}
+            <div className="md:hidden space-y-3">
+              {metrics.yearlyData.map((row) => (
+                <div key={row.year} className={`rounded-xl border p-4 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className={`text-xs font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Year {row.year}</span>
+                    <span className={`text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyDisplay(row.endBalance)}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[10px]">
+                    <div>
+                      <p className="text-slate-500">Start</p>
+                      <p className="text-slate-400 wrap-break-word">{formatCurrencyDisplay(row.startBalance)}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Contributions</p>
+                      <p className="text-slate-400 wrap-break-word">{formatCurrencyDisplay(row.contributions)}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Interest</p>
+                      <p className="font-bold text-emerald-500 wrap-break-word">+{formatCurrencyDisplay(row.interestEarned)}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
         </div>

@@ -312,11 +312,11 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
           <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Dues Compliance Records</h3>
           <div className="flex gap-2 w-full sm:w-auto">
-            <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px' }} />
+            <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px', minWidth: 0 }} />
 
             {/* RBAC: Only Admin or Financial Analyst can log payments */}
             {(permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
-            <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer">+ Log Payment</button>
+            <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap shrink-0">+ Log Payment</button>
 )}
 
           </div>
@@ -374,6 +374,53 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
             </tbody>
           </table>
         </div>
+        {/* Phone cards: the table above is hidden below the md breakpoint, so
+            member rows (and the months breakdown) used to vanish on phones. */}
+        <div className="md:hidden space-y-3">
+          {filteredMembers.length === 0 && (
+            <p className="py-6 text-center text-xs text-slate-500">
+              {hasLoadError ? 'Could not load member dues data — see the notice above, or try refreshing.' : 'No members found.'}
+            </p>
+          )}
+          {filteredMembers.map((member) => (
+            <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className={`font-semibold text-xs wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.name}</div>
+                  <div className="text-[10px] text-slate-400 break-all">{member.email}</div>
+                </div>
+                <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : member.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{member.status}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-[11px]">
+                <div>
+                  <p className="text-slate-500">Required due</p>
+                  <p className={`font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrencyValue(member.amountDueGhs)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Amount paid</p>
+                  <p className={`font-bold ${member.status === 'Paid' ? 'text-emerald-500' : member.status === 'Partial' ? 'text-amber-500' : 'text-slate-500'}`}>{formatCurrencyValue(member.amountPaidGhs)}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isLoadingDetail}
+                onClick={async () => {
+                  setIsLoadingDetail(true);
+                  try {
+                    const { compliance, entriesByMonth } = await fetchMemberDuesDetail(member.id);
+                    setViewingMember({ id: member.id, name: member.name, compliance, entriesByMonth });
+                  } finally {
+                    setIsLoadingDetail(false);
+                  }
+                }}
+                className={`w-full text-[11px] font-bold px-3 py-2 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${member.missedMonthsCount > 0 ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'}`}
+              >
+                {member.missedMonthsCount > 0 ? `${member.missedMonthsCount} missed · view months` : 'All caught up · view months'}
+              </button>
+            </div>
+          ))}
+        </div>
+
       </div>
 
       {/* Per-member month-by-month breakdown modal */}

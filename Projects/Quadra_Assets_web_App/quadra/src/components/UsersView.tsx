@@ -75,8 +75,9 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           .order('full_name', { ascending: true })
           .range(from, to);
 
-        if (searchFilter.trim()) {
-          query = query.or(`full_name.ilike.%${searchFilter.trim()}%,username.ilike.%${searchFilter.trim()}%`);
+        const safeSearch = searchFilter.replace(/[,()"\\]/g, ' ').trim();
+        if (safeSearch) {
+          query = query.or(`full_name.ilike.%${safeSearch}%,username.ilike.%${safeSearch}%`);
         }
 
         const { data, error, count } = await query;
@@ -191,7 +192,6 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const itemBg = isDarkMode ? 'bg-[#161C2A] text-slate-300 border-slate-800' : 'bg-slate-50 text-slate-700 border-slate-200';
   const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors w-full sm:w-64 ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
 
-  if (isLoading) return <div className="text-center py-12 text-xs text-slate-500">Syncing active institutional user registry...</div>;
 
   return (
     <div className="space-y-6 text-left animate-fade-in">
@@ -218,7 +218,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           />
           </div>
 
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -226,16 +226,22 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               </tr>
             </thead>
             <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
+              {!isLoading && members.length === 0 && (
+                <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">No members found.</td></tr>
+              )}
+              {isLoading && members.length === 0 && (
+                <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">Syncing active institutional user registry...</td></tr>
+              )}
               {members.map((member) => (
                 <tr key={member.id} className="hover:bg-slate-500/5 transition-colors group">
-                  <td className="py-3.5 pl-2 flex items-center gap-3">
+                  <td className="py-3.5 pl-2"><div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
                       {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                     </div>
                     <div>
                       <div className={`font-semibold transition-colors ${isDarkMode ? 'text-slate-200 group-hover:text-white' : 'text-slate-800 group-hover:text-slate-900'}`}>{member.full_name || 'Pending Application'}</div>
                       <div className="text-[10px] text-slate-500 font-medium">@{member.username || 'no_handle'}</div>
-                    </div>
+                    </div></div>
                   </td>
                   <td className="py-3.5"><span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span></td>
                   <td className="py-3.5">
@@ -251,10 +257,46 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             </tbody>
           </table>
         </div>
+        {/* Phone cards: the table above is hidden below the md breakpoint. */}
+        <div className="md:hidden space-y-3">
+          {!isLoading && members.length === 0 && (
+            <p className="py-6 text-center text-xs text-slate-500">No members found.</p>
+          )}
+          {isLoading && members.length === 0 && (
+            <p className="py-6 text-center text-xs text-slate-500">Syncing active institutional user registry...</p>
+          )}
+          {members.map((member) => (
+            <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                  {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
+                </div>
+                <div className="min-w-0">
+                  <div className={`font-semibold text-sm wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Pending Application'}</div>
+                  <div className="text-[11px] text-slate-500 font-medium break-all">@{member.username || 'no_handle'}</div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
+                  {member.operational_status || 'Pending'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); }}
+                className="w-full px-3 py-2 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+              >
+                Manage Access
+              </button>
+            </div>
+          ))}
+        </div>
+
 
         <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-800/40 text-xs">
           <span className="text-slate-500">
-            {totalCount === 0 ? 'No members found' : `Page ${page + 1} of ${totalPages} · ${totalCount} member${totalCount === 1 ? '' : 's'}`}
+            {isLoading ? 'Loading…' : totalCount === 0 ? 'No members found' : `Page ${page + 1} of ${totalPages} · ${totalCount} member${totalCount === 1 ? '' : 's'}`}
           </span>
           <div className="flex gap-2">
             <button
@@ -288,7 +330,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 <label className="block text-xs font-semibold text-slate-400">Account Status</label>
                 <select value={editStatus} onChange={e => setEditStatus(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
                   <option value="Pending">Pending (Awaiting Profile Setup)</option>
-                  <option value="Under Review">Under Review (Waiting Room)</option><option value="Active">Active (Approved)</option><option value="Suspended">Suspended</option>
+                  <option value="Under Review">Under Review (Waiting Room)</option><option value="Active">Active (Approved)</option><option value="Deactivated">Deactivated (member can reactivate)</option><option value="Suspended">Suspended (admin only)</option>
                 </select>
 
                 <label className="block text-xs font-semibold text-slate-400 pt-2">Permission Tier</label>

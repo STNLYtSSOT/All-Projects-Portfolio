@@ -7,17 +7,19 @@ interface NotificationPanelProps {
   isLoading: boolean;
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
+  /** Routes to the page the notification is about. */
+  onNavigate: (notification: NotificationRow) => void;
   onClose: () => void;
 }
 
-const CATEGORY_META: Record<string, { icon: string; color: string }> = {
-  dues_logged: { icon: '💰', color: 'text-emerald-400' },
-  dues_removed: { icon: '↩️', color: 'text-amber-400' },
-  portfolio_logged: { icon: '📈', color: 'text-sky-400' },
-  document_uploaded: { icon: '📄', color: 'text-indigo-400' },
-  ledger_updated: { icon: '📊', color: 'text-purple-400' },
-  member_removed: { icon: '🚫', color: 'text-rose-400' },
-  new_message: { icon: '💬', color: 'text-cyan-400' },
+const CATEGORY_META: Record<string, { icon: string; color: string; action: string }> = {
+  dues_logged: { icon: '💰', color: 'text-emerald-400', action: 'View dues' },
+  dues_removed: { icon: '↩️', color: 'text-amber-400', action: 'View dues' },
+  portfolio_logged: { icon: '📈', color: 'text-sky-400', action: 'View portfolio' },
+  document_uploaded: { icon: '📄', color: 'text-indigo-400', action: 'View document' },
+  ledger_updated: { icon: '📊', color: 'text-purple-400', action: 'View ledger' },
+  member_removed: { icon: '🚫', color: 'text-rose-400', action: 'View members' },
+  new_message: { icon: '💬', color: 'text-cyan-400', action: 'Open conversation' },
 };
 
 function formatRelativeTime(isoDate: string, nowMs: number): string {
@@ -30,15 +32,24 @@ function formatRelativeTime(isoDate: string, nowMs: number): string {
 }
 
 export default function NotificationPanel({
-  isDarkMode, notifications, isLoading, onMarkAsRead, onMarkAllAsRead, onClose,
+  isDarkMode, notifications, isLoading, onMarkAsRead, onMarkAllAsRead, onNavigate, onClose,
 }: NotificationPanelProps) {
   // Captured exactly once when the panel opens using a lazy initial state.
   // This correctly avoids the "impure function during render" issue.
   const [nowMs] = useState(() => Date.now());
 
+  const handleSelect = (n: NotificationRow) => {
+    if (!n.is_read) onMarkAsRead(n.id);
+    onClose();
+    onNavigate(n);
+  };
+
   return (
+    // Phones: spans the screen under the sticky header (the bell wrapper is
+    // not positioned there, so "top-full" and left/right insets resolve
+    // against the header). From sm up: a dropdown anchored to the bell.
     <div
-      className={`absolute right-0 top-full mt-2 w-80 sm:w-96 max-h-[70vh] overflow-hidden rounded-2xl border shadow-2xl z-50 flex flex-col ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}
+      className={`absolute left-3 right-3 top-full mt-2 sm:left-auto sm:right-0 sm:w-96 max-h-[75vh] overflow-hidden rounded-2xl border shadow-2xl z-50 flex flex-col ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-inherit shrink-0">
         <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Notifications</h3>
@@ -48,7 +59,7 @@ export default function NotificationPanel({
               Mark all read
             </button>
           )}
-          <button type="button" onClick={onClose} className="text-slate-500 hover:text-slate-300 cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="Close notifications" className="text-slate-500 hover:text-slate-300 cursor-pointer">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
@@ -60,22 +71,26 @@ export default function NotificationPanel({
         ) : notifications.length === 0 ? (
           <p className="text-xs text-slate-500 text-center py-8">You're all caught up.</p>
         ) : (
-          <div className="divide-y divide-slate-800/40">
+          <div className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
             {notifications.map((n) => {
-              const meta = CATEGORY_META[n.category] || { icon: '🔔', color: 'text-slate-400' };
+              const meta = CATEGORY_META[n.category] || { icon: '🔔', color: 'text-slate-400', action: 'View' };
               return (
-                <div
+                <button
+                  type="button"
                   key={n.id}
-                  onClick={() => !n.is_read && onMarkAsRead(n.id)}
-                  className={`flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors ${!n.is_read ? (isDarkMode ? 'bg-indigo-500/5 hover:bg-indigo-500/10' : 'bg-indigo-50 hover:bg-indigo-100') : 'hover:bg-slate-500/5'}`}
+                  onClick={() => handleSelect(n)}
+                  className={`w-full text-left flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors ${!n.is_read ? (isDarkMode ? 'bg-indigo-500/5 hover:bg-indigo-500/10' : 'bg-indigo-50 hover:bg-indigo-100') : 'hover:bg-slate-500/5'}`}
                 >
                   <span className={`text-base shrink-0 ${meta.color}`}>{meta.icon}</span>
                   <div className="min-w-0 flex-1">
-                    <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-slate-200' : 'text-slate-800'} ${!n.is_read ? 'font-semibold' : ''}`}>{n.message}</p>
-                    <p className="text-[10px] text-slate-500 mt-1">{formatRelativeTime(n.created_at, nowMs)}</p>
+                    <p className={`text-xs leading-relaxed wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'} ${!n.is_read ? 'font-semibold' : ''}`}>{n.message}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="text-[10px] text-slate-500">{formatRelativeTime(n.created_at, nowMs)}</span>
+                      <span className="text-[10px] font-semibold text-indigo-400">{meta.action} →</span>
+                    </div>
                   </div>
                   {!n.is_read && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0 mt-1" />}
-                </div>
+                </button>
               );
             })}
           </div>

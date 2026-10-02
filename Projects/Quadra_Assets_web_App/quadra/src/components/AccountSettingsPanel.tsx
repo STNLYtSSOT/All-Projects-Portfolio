@@ -29,6 +29,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const [knownDevices, setKnownDevices] = useState<KnownDevice[]>([]);
   const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
     }
   };
 
-  // Sets operational_status to 'Suspended' and signs the user out.
+  // Sets operational_status to 'Deactivated' and signs the user out.
   // DashboardLayout.tsx now has a dedicated 'Suspended' screen (a real
   // pre-existing gap: 'Suspended' was already a valid status value in
   // UsersView.tsx's dropdown, but nothing in the app actually enforced
@@ -174,7 +175,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Active user session not detected.');
 
-      const { error } = await supabase.from('profiles').update({ operational_status: 'Suspended' }).eq('id', user.id);
+      const { error } = await supabase.from('profiles').update({ operational_status: 'Deactivated' }).eq('id', user.id);
       if (error) throw error;
 
       await supabase.auth.signOut();
@@ -245,14 +246,34 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
   };
 
   const confirmPermanentDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
+
     try {
       setIsDeleting(true);
       setIsLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Active user session not detected.');
 
-      const { error: dbError } = await supabase.from('profiles').delete().eq('id', user.id);
-      if (dbError) throw dbError;
+      // Removing the login itself needs the service role, so it happens on
+      // the server. The browser used to delete only the profile row, which
+      // the database refused silently, leaving the account fully intact.
+      const { data, error } = await supabase.functions.invoke('delete-my-account', {
+        body: { confirm: 'DELETE' },
+      });
+
+      if (error) {
+        // functions.invoke hides the real reason of non-2xx replies; pull it back out.
+        const response = (error as { context?: Response }).context;
+        let reason = (error as Error).message;
+        if (response && typeof response.json === 'function') {
+          try {
+            const body = await response.json();
+            if (body?.error) reason = String(body.error);
+          } catch {
+            // keep the generic message
+          }
+        }
+        throw new Error(reason);
+      }
+      if (data?.error) throw new Error(data.error);
 
       await supabase.auth.signOut();
       window.location.reload();
@@ -262,6 +283,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
       setIsLoading(false);
       setIsDeleting(false);
       setShowDeleteModal(false);
+      setDeleteConfirmText('');
     }
   };
 
@@ -418,7 +440,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
         </div>
 
-        <div onClick={() => setShowDeleteModal(true)} className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-rose-500/10 transition-colors cursor-pointer group ${containerBg}`}>
+        <div onClick={() => { setDeleteConfirmText(''); setShowDeleteModal(true); }} className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-rose-500/10 transition-colors cursor-pointer group ${containerBg}`}>
           <div className="flex items-center gap-3">
             <svg className="w-5 h-5 text-[#E11D48]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
             <div>
@@ -517,6 +539,20 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
             <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-4">
               Once deleted, there is no way to recover this account or its data. If you're unsure, consider using "Deactivate Account" instead, which can be reversed.
             </p>
+            <div className="w-full text-left mb-4">
+              <label className="text-xs font-medium text-slate-300 block mb-1.5">
+                Type <span className="font-bold text-rose-400">DELETE</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                disabled={isDeleting}
+                autoComplete="off"
+                placeholder="DELETE"
+                className="w-full px-4 py-2.5 border rounded-xl text-sm bg-[#161C2A] border-slate-800 text-white placeholder-slate-600 focus:outline-hidden focus:border-rose-500/80"
+              />
+            </div>
 
             <button
               type="button"
@@ -538,7 +574,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
               </button>
               <button
                 onClick={confirmPermanentDeleteAccount}
-                disabled={isDeleting}
+                disabled={isDeleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
                 className="flex-1 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-rose-500/20 active:scale-95"
               >
                 {isDeleting ? 'Deleting...' : 'Delete Forever'}
