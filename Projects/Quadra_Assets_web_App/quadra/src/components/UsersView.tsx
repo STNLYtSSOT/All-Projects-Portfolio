@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { getContainerBg } from '../lib/theme';
 import Toast from './Toast';
 import { useToast } from './useToast';
+import FlaggedEmailsPanel from './FlaggedEmailsPanel';
 
 interface UsersViewProps { isDarkMode: boolean; }
 interface DBProfileMember { id: string; full_name: string | null; username: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; }
@@ -40,6 +41,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [isRejecting, setIsRejecting] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [activeSection, setActiveSection] = useState<'members' | 'flagged'>('members');
 
   // Clear-2FA flow
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -123,7 +125,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         body: { userId: editingUser.id, reason: rejectReason.trim() || undefined },
       });
 
-      if (error) throw error;
+      if (error) throw new Error(await readInvokeError(error));
       if (data?.error) throw new Error(data.error);
 
       if (data?.emailSent === false) {
@@ -202,7 +204,26 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           <p className="text-xs text-slate-400 mt-0.5">Manage access control levels, and approve waiting room applications.</p>
         </div>
       </div>
+      <div className={`inline-flex p-1 rounded-xl border ${isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
+  {([['members', 'Members'], ['flagged', 'Flagged Emails']] as const).map(([key, label]) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => setActiveSection(key)}
+      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+        activeSection === key
+          ? 'bg-indigo-600 text-white shadow-xs'
+          : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+      }`}
+    >
+      {label}
+    </button>
+  ))}
+</div>
 
+{activeSection === 'flagged' && <FlaggedEmailsPanel isDarkMode={isDarkMode} />}
+
+    {activeSection === 'members' && (
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
           <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Workspace Access Logs</h3>
@@ -318,6 +339,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           </div>
         </div>
       </div>
+    )}
 
       {editingUser && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
@@ -412,7 +434,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             <div className="w-full border-t border-slate-800 mb-6" />
 
             <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-6">
-              Their account will be deleted entirely and their email flagged so they cannot sign up again until an admin manually clears the flag. This cannot be undone.
+              Their account will be deleted entirely and their email flagged so they cannot sign up again until an admin clears the flag under Users → Flagged Emails. This cannot be undone.
             </p>
 
             <div className="w-full space-y-1.5 text-left mb-8">

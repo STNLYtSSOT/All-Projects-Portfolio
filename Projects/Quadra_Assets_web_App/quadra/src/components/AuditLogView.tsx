@@ -27,6 +27,8 @@ const ACTION_LABELS: Record<string, string> = {
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
   account_deleted: 'Account Deleted',
+  email_flagged: 'Email Flagged',
+  email_unflagged: 'Email Unflagged',
 };
 
 // ---------------------------------------------------------------------
@@ -120,6 +122,22 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
 
     case 'account_deleted':
       return { summary: 'Member deleted their own account', fields: [] };
+
+    case 'email_flagged':
+      return {
+        summary: `Flagged ${humanizeValue(details.email)}`,
+        fields: [
+          ['Email', humanizeValue(details.email)],
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+
+    case 'email_unflagged': {
+      const fields: [string, string][] = [['Email', humanizeValue(details.email)]];
+      if (details.original_reason) fields.push(['Originally flagged for', humanizeValue(details.original_reason)]);
+      if (details.note) fields.push(['Note', humanizeValue(details.note)]);
+      return { summary: `Cleared flag on ${humanizeValue(details.email)}`, fields };
+    }
 
     default:
       // Unknown action: still readable, never raw JSON. Internal ids are hidden.
