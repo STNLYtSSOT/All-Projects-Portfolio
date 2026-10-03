@@ -3,7 +3,6 @@ import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg } from '../lib/theme';
-import { getTotalOwedGhs } from '../lib/dues';
 
 interface BalanceSheetViewProps {
   isDarkMode: boolean;
@@ -34,13 +33,14 @@ interface FinancialStatementLine {
 
   const compileInstitutionalFinancialLedgers = async () => {
     try {
-      // 1. Fetch live member contributions data logs
-      const { data: userProfiles } = await supabase.from('profiles').select('id');
-      const { data: duesRecords } = await supabase.from('member_dues_ledgers').select('amount_paid_ghs');
-      
-      const totalCollectedDuesGhs = (duesRecords || []).reduce((s, r) => s + Number(r.amount_paid_ghs), 0);
-      const totalExpectedDuesGhs = getTotalOwedGhs(200) * (userProfiles || []).length;
-      const duesOutstandingGhs = Math.max(0, totalExpectedDuesGhs - totalCollectedDuesGhs);
+      // 1. Dues figures come from the database (the same calculation the Dues
+      // page uses): cash collected, what members still owe from their own start
+      // month, and any payments received in advance.
+      const { data: duesTotalsData } = await supabase.rpc('get_dues_totals');
+      const duesTotals = Array.isArray(duesTotalsData) ? duesTotalsData[0] : duesTotalsData;
+      const totalCollectedDuesGhs = Number(duesTotals?.collected_ghs ?? 0);
+      const duesOutstandingGhs = Number(duesTotals?.outstanding_ghs ?? 0);
+      const duesAdvanceGhs = Number(duesTotals?.credit_ghs ?? 0);
 
       setCurrentAssets([
         { name: 'Cash Liquidity Reserve (Dues Pools)', amount: totalCollectedDuesGhs },
@@ -75,7 +75,8 @@ interface FinancialStatementLine {
       setLiabilities([
         { name: 'Long-term Bank Loans / Notes', amount: bankLoansGhs },
         { name: 'Accounts Payable (AWS, Leases)', amount: accountsPayableGhs },
-        { name: 'Accrued Operational Expenses', amount: accruedExpensesGhs }
+        { name: 'Accrued Operational Expenses', amount: accruedExpensesGhs },
+        { name: 'Member Dues Received in Advance', amount: duesAdvanceGhs }
       ]);
 
       const paidInCapitalGhs = activeLedgers.filter(l => l.entry_type === 'capital' && l.category.toLowerCase().includes('capital')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);

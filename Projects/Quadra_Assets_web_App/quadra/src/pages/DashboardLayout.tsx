@@ -58,6 +58,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isSessionLoading, setIsSessionLoading] = useState(true);
   const [openConversationUserId, setOpenConversationUserId] = useState<string | null>(null);
+  const [openArchive, setOpenArchive] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
   const [statusScreenError, setStatusScreenError] = useState<string | null>(null);
 
@@ -238,12 +239,14 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       return;
     }
     setOpenConversationUserId(destination.messageUserId ?? null);
+    setOpenArchive(!!destination.openArchive);
     setActiveTab(destination.tab);
     setIsSidebarOpen(false);
   };
 
   const handleSidebarNavigate = (tab: string) => {
     setOpenConversationUserId(null);
+    setOpenArchive(false);
     setActiveTab(tab);
   };
 
@@ -459,9 +462,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-calculator' && <InterestCalculatorView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'stats' && <StatsView isDarkMode={isDarkMode} />}
-            {activeTab === 'logs-minutes' && <LogsView type="minutes" isDarkMode={isDarkMode} />}
+            {activeTab === 'logs-minutes' && <LogsView key={`minutes-${openArchive}`} type="minutes" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
             {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} />}
-            {activeTab === 'logs-records' && <LogsView type="records" isDarkMode={isDarkMode} />}
+            {activeTab === 'logs-records' && <LogsView key={`records-${openArchive}`} type="records" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
             {/* key remounts the view when a notification opens a specific conversation */}
             {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
           </>

@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { getContainerBg } from '../lib/theme';
+import { PLATFORM_LAUNCH_MONTH_KEY, addMonthsToKey, currentMonthKey, formatMonthKey, monthKeysBetween } from '../lib/dues';
 import Toast from './Toast';
 import { useToast } from './useToast';
 import FlaggedEmailsPanel from './FlaggedEmailsPanel';
 
 interface UsersViewProps { isDarkMode: boolean; }
-interface DBProfileMember { id: string; full_name: string | null; username: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; }
+interface DBProfileMember { id: string; full_name: string | null; username: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; dues_start_month: string | null; }
 
 const PAGE_SIZE = 20;
 
@@ -37,6 +38,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [editingUser, setEditingUser] = useState<DBProfileMember | null>(null);
   const [editStatus, setEditStatus] = useState('');
   const [editTier, setEditTier] = useState('');
+  const [editDuesStart, setEditDuesStart] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
@@ -73,7 +75,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         // server-side rather than filtering an already-downloaded list.
         let query = supabase
           .from('profiles')
-          .select('id, full_name, username, permission_tier, operational_status, avatar_initials, avatar_url', { count: 'exact' })
+          .select('id, full_name, username, permission_tier, operational_status, avatar_initials, avatar_url, dues_start_month', { count: 'exact' })
           .order('full_name', { ascending: true })
           .range(from, to);
 
@@ -99,11 +101,11 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
     if (!editingUser) return;
     try {
       setIsUpdating(true);
-      const { error } = await supabase.from('profiles').update({ operational_status: editStatus, permission_tier: editTier }).eq('id', editingUser.id);
+      const { error } = await supabase.from('profiles').update({ operational_status: editStatus, permission_tier: editTier, dues_start_month: editDuesStart || null }).eq('id', editingUser.id);
       if (error) throw error;
       setEditingUser(null);
       setRefresh(p => p + 1);
-    } catch (err) { console.error(err); } finally { setIsUpdating(false); }
+    } catch (err) { console.error(err); triggerToast('Could not save these changes.', 4000); } finally { setIsUpdating(false); }
   };
 
   // Full removal: deletes the auth user (cascading profile/messages/dues),
@@ -193,7 +195,10 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const containerBg = getContainerBg(isDarkMode);
   const itemBg = isDarkMode ? 'bg-[#161C2A] text-slate-300 border-slate-800' : 'bg-slate-50 text-slate-700 border-slate-200';
   const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors w-full sm:w-64 ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
-
+  const duesStartOptions = (() => {
+    const keys = monthKeysBetween(PLATFORM_LAUNCH_MONTH_KEY, addMonthsToKey(currentMonthKey(), 12));
+    return editDuesStart && !keys.includes(editDuesStart) ? [...keys, editDuesStart].sort() : keys;
+  })();
 
   return (
     <div className="space-y-6 text-left animate-fade-in">
@@ -205,141 +210,147 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         </div>
       </div>
       <div className={`inline-flex p-1 rounded-xl border ${isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
-  {([['members', 'Members'], ['flagged', 'Flagged Emails']] as const).map(([key, label]) => (
-    <button
-      key={key}
-      type="button"
-      onClick={() => setActiveSection(key)}
-      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-        activeSection === key
-          ? 'bg-indigo-600 text-white shadow-xs'
-          : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-      }`}
-    >
-      {label}
-    </button>
-  ))}
-</div>
+        {([['members', 'Members'], ['flagged', 'Flagged Emails']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActiveSection(key)}
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              activeSection === key
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-{activeSection === 'flagged' && <FlaggedEmailsPanel isDarkMode={isDarkMode} />}
+      {activeSection === 'flagged' && <FlaggedEmailsPanel isDarkMode={isDarkMode} />}
 
-    {activeSection === 'members' && (
-      <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Workspace Access Logs</h3>
-          <input 
-            type="text" 
-            placeholder="Filter members by name..." 
-            value={searchFilter} 
-            onChange={(e) => {
-              setSearchFilter(e.target.value);
-              setPage(0); // Synchronously resets the page alongside the search filter
-            }} 
-            className={inputBgStyle} 
-          />
+      {activeSection === 'members' && (
+        <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+            <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Workspace Access Logs</h3>
+            <input 
+              type="text" 
+              placeholder="Filter members by name..." 
+              value={searchFilter} 
+              onChange={(e) => {
+                setSearchFilter(e.target.value);
+                setPage(0); // Synchronously resets the page alongside the search filter
+              }} 
+              className={inputBgStyle} 
+            />
           </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-                <th className="pb-3 pl-2">Member Profile</th><th className="pb-3">Permission Tier</th><th className="pb-3">Operational Status</th><th className="pb-3 pr-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
-              {!isLoading && members.length === 0 && (
-                <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">No members found.</td></tr>
-              )}
-              {isLoading && members.length === 0 && (
-                <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">Syncing active institutional user registry...</td></tr>
-              )}
-              {members.map((member) => (
-                <tr key={member.id} className="hover:bg-slate-500/5 transition-colors group">
-                  <td className="py-3.5 pl-2"><div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
-                      {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
-                    </div>
-                    <div>
-                      <div className={`font-semibold transition-colors ${isDarkMode ? 'text-slate-200 group-hover:text-white' : 'text-slate-800 group-hover:text-slate-900'}`}>{member.full_name || 'Pending Application'}</div>
-                      <div className="text-[10px] text-slate-500 font-medium">@{member.username || 'no_handle'}</div>
-                    </div></div>
-                  </td>
-                  <td className="py-3.5"><span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span></td>
-                  <td className="py-3.5">
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : member.operational_status === 'Pending' ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
-                      {member.operational_status || 'Pending'}
-                    </span>
-                  </td>
-                  <td className="py-3.5 pr-2 text-right">
-                    <button onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); }} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer">Manage Access</button>
-                  </td>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <th className="pb-3 pl-2">Member Profile</th><th className="pb-3">Permission Tier</th><th className="pb-3">Operational Status</th><th className="pb-3 pr-2 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {/* Phone cards: the table above is hidden below the md breakpoint. */}
-        <div className="md:hidden space-y-3">
-          {!isLoading && members.length === 0 && (
-            <p className="py-6 text-center text-xs text-slate-500">No members found.</p>
-          )}
-          {isLoading && members.length === 0 && (
-            <p className="py-6 text-center text-xs text-slate-500">Syncing active institutional user registry...</p>
-          )}
-          {members.map((member) => (
-            <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
-                  {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
+              </thead>
+              <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
+                {!isLoading && members.length === 0 && (
+                  <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">No members found.</td></tr>
+                )}
+                {isLoading && members.length === 0 && (
+                  <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">Syncing active institutional user registry...</td></tr>
+                )}
+                {members.map((member) => (
+                  <tr key={member.id} className="hover:bg-slate-500/5 transition-colors group">
+                    <td className="py-3.5 pl-2"><div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                        {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
+                      </div>
+                      <div>
+                        <div className={`font-semibold transition-colors ${isDarkMode ? 'text-slate-200 group-hover:text-white' : 'text-slate-800 group-hover:text-slate-900'}`}>{member.full_name || 'Pending Application'}</div>
+                        <div className="text-[10px] text-slate-500 font-medium">@{member.username || 'no_handle'}</div>
+                      </div></div>
+                    </td>
+                    <td className="py-3.5"><span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span></td>
+                    <td className="py-3.5">
+                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
+                        {member.operational_status || 'Pending'}
+                      </span>
+                      {member.operational_status === 'Active' && !member.dues_start_month && (
+                        <div className="mt-1 text-[10px] font-medium text-amber-500">Dues start not set</div>
+                      )}
+                    </td>
+                    <td className="py-3.5 pr-2 text-right">
+                      <button onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer">Manage Access</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {/* Phone cards: the table above is hidden below the md breakpoint. */}
+          <div className="md:hidden space-y-3">
+            {!isLoading && members.length === 0 && (
+              <p className="py-6 text-center text-xs text-slate-500">No members found.</p>
+            )}
+            {isLoading && members.length === 0 && (
+              <p className="py-6 text-center text-xs text-slate-500">Syncing active institutional user registry...</p>
+            )}
+            {members.map((member) => (
+              <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                    {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
+                  </div>
+                  <div className="min-w-0">
+                    <div className={`font-semibold text-sm wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Pending Application'}</div>
+                    <div className="text-[11px] text-slate-500 font-medium break-all">@{member.username || 'no_handle'}</div>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <div className={`font-semibold text-sm wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Pending Application'}</div>
-                  <div className="text-[11px] text-slate-500 font-medium break-all">@{member.username || 'no_handle'}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
+                    {member.operational_status || 'Pending'}
+                  </span>
+                  {member.operational_status === 'Active' && !member.dues_start_month && (
+                    <span className="text-[10px] font-medium text-amber-500">Dues start not set</span>
+                  )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }}
+                  className="w-full px-3 py-2 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Manage Access
+                </button>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
-                  {member.operational_status || 'Pending'}
-                </span>
-              </div>
+            ))}
+          </div>
+
+
+          <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-800/40 text-xs">
+            <span className="text-slate-500">
+              {isLoading ? 'Loading…' : totalCount === 0 ? 'No members found' : `Page ${page + 1} of ${totalPages} · ${totalCount} member${totalCount === 1 ? '' : 's'}`}
+            </span>
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); }}
-                className="w-full px-3 py-2 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                disabled={page === 0 || isLoading}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
               >
-                Manage Access
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                disabled={page >= totalPages - 1 || isLoading}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+              >
+                Next
               </button>
             </div>
-          ))}
-        </div>
-
-
-        <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-800/40 text-xs">
-          <span className="text-slate-500">
-            {isLoading ? 'Loading…' : totalCount === 0 ? 'No members found' : `Page ${page + 1} of ${totalPages} · ${totalCount} member${totalCount === 1 ? '' : 's'}`}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPage(p => Math.max(0, p - 1))}
-              disabled={page === 0 || isLoading}
-              className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-              disabled={page >= totalPages - 1 || isLoading}
-              className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-            >
-              Next
-            </button>
           </div>
         </div>
-      </div>
-    )}
+      )}
 
       {editingUser && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
@@ -350,7 +361,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               
               <div className="space-y-3">
                 <label className="block text-xs font-semibold text-slate-400">Account Status</label>
-                <select value={editStatus} onChange={e => setEditStatus(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
+                <select value={editStatus} onChange={e => { setEditStatus(e.target.value); if (e.target.value === 'Active' && !editDuesStart) setEditDuesStart(currentMonthKey()); }} className={`${inputBgStyle} w-full py-2`} required>
                   <option value="Pending">Pending (Awaiting Profile Setup)</option>
                   <option value="Under Review">Under Review (Waiting Room)</option><option value="Active">Active (Approved)</option><option value="Deactivated">Deactivated (member can reactivate)</option><option value="Suspended">Suspended (admin only)</option>
                 </select>
@@ -362,6 +373,18 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                   <option value="Financial Analyst">Financial Analyst (Full Staff)</option>
                   <option value="Admin">Admin</option>
                 </select>
+
+                <label className="block text-xs font-semibold text-slate-400 pt-2">Dues start month</label>
+                <select value={editDuesStart} onChange={e => setEditDuesStart(e.target.value)} className={`${inputBgStyle} w-full py-2`}>
+                  <option value="">Not set (nothing owed yet)</option>
+                  {duesStartOptions.map(key => (
+                    <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-500">The first month this member owes dues. Earlier months are never counted against them.</p>
+                {editingUser.dues_start_month && editDuesStart !== editingUser.dues_start_month && (
+                  <p className="text-[10px] text-amber-500">Changing this recalculates what this member owes.</p>
+                )}
               </div>
 
               {/* Two-factor recovery — for members who have lost their authenticator */}

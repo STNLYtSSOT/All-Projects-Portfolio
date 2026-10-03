@@ -7,6 +7,8 @@ export interface NavDestination {
   tab: string;
   /** For messages: the sender, so their conversation opens directly. */
   messageUserId?: string;
+  /** For documents: open the archive view instead of the live list. */
+  openArchive?: boolean;
 }
 
 /**
@@ -50,6 +52,26 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
             .eq('id', n.related_id)
             .maybeSingle();
           if (data?.doc_type === 'minutes') return { tab: 'logs-minutes' };
+        }
+        return { tab: 'logs-records' };
+      }
+
+      case 'document_deleted': {
+        if (n.related_id) {
+          const { data } = await supabase
+            .from('corporate_documents')
+            .select('doc_type, deleted_at')
+            .eq('id', n.related_id)
+            .maybeSingle();
+          // Only an Admin or the uploader can still see an archived row; for
+          // anyone else (or after a permanent delete) this falls through to
+          // the Records list.
+          if (data) {
+            return {
+              tab: data.doc_type === 'minutes' ? 'logs-minutes' : 'logs-records',
+              openArchive: !!data.deleted_at,
+            };
+          }
         }
         return { tab: 'logs-records' };
       }

@@ -3,7 +3,14 @@ import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg } from '../lib/theme';
-import { getDueDatesSince, buildMonthlyCompliance, toDueMonthKey, formatDueMonthLabel, type MonthCompliance } from '../lib/dues';
+import {
+  PLATFORM_LAUNCH_MONTH_KEY,
+  addMonthsToKey,
+  currentMonthKey,
+  formatMonthKey,
+  latestDueMonthKey,
+  monthKeysBetween,
+} from '../lib/dues';
 import Toast from './Toast';
 import { useToast } from './useToast';
 
@@ -14,6 +21,8 @@ interface MemberDuesViewProps {
   permissionTier: string; // RBAC integration
 }
 
+type DuesStatus = 'Paid' | 'Partial' | 'Unpaid' | 'Not started';
+
 interface AggregatedMemberRow {
   id: string;
   name: string;
@@ -21,105 +30,142 @@ interface AggregatedMemberRow {
   role: string;
   amountDueGhs: number;
   amountPaidGhs: number;
-  status: 'Paid' | 'Partial' | 'Unpaid';
+  status: DuesStatus;
   lastPaymentDate: string;
   missedMonthsCount: number;
+  duesStartMonth: string | null;
+  creditGhs: number;
+  outstandingGhs: number;
+}
+
+interface SummaryRpcRow {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  amount_due_ghs: number;
+  amount_paid_ghs: number;
+  status: DuesStatus;
+  last_payment_date: string | null;
+  missed_months_count: number;
+  dues_start_month: string | null;
+  credit_ghs: number;
+  outstanding_ghs: number;
+}
+
+interface BreakdownMonth {
+  month: string;
+  required: number;
+  allocated: number;
+  status: 'Paid' | 'Partial' | 'Missing';
+}
+
+interface BreakdownPayment {
+  id: string;
+  amount: number;
+  payment_month: string | null;
+  created_at: string;
+  logged_by_name: string | null;
+  covers: { month: string; amount: number }[];
+  credit: number;
+}
+
+interface Breakdown {
+  start_month: string | null;
+  total_paid: number;
+  total_required: number;
+  applied: number;
+  outstanding: number;
+  credit: number;
+  months: BreakdownMonth[];
+  payments: BreakdownPayment[];
+}
+
+interface RatePoint {
+  id: string;
+  effective_from: string;
+  amount_ghs: number;
+}
+
+interface PaymentPreview {
+  months: { month: string; required: number; already: number; covered: number }[];
+  covered_total: number;
+  credit: number;
 }
 
 export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: MemberDuesViewProps) {
   const [membersList, setMembersList] = useState<AggregatedMemberRow[]>([]);
-  const [baseRequiredGhs, setBaseRequiredGhs] = useState<number>(200);
-  const [isEditingConfig, setIsEditingConfig] = useState(false);
-  const [newConfigAmount, setNewConfigAmount] = useState('');
-  const [configUpdatedAt, setConfigUpdatedAt] = useState<string | null>(null);
+  const [rates, setRates] = useState<RatePoint[]>([]);
   const [searchFilter, setSearchFilter] = useState('');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
   const { showToast, toastMessage, triggerToast } = useToast();
 
-  // Per-member detail (used by both the "view months" modal and the pay
-  // modal's due-month dropdown) is fetched on demand, filtered to one
-  // user_id at a time — a small, targeted query instead of pulling
-  // every member's ledger rows up front.
-  const [viewingMember, setViewingMember] = useState<{ id: string; name: string; compliance: MonthCompliance[]; entriesByMonth: Record<string, LedgerEntryDetail[]> } | null>(null);
-  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
+  const isAdmin = permissionTier === 'Admin';
+  const canLogPayments = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
+  const isStaff = permissionTier !== 'General Member';
+
+  // Month-by-month view of one member (opened from the Months button).
+  const [viewingMember, setViewingMember] = useState<{ id: string; name: string } | null>(null);
+  const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
+
+  // Log-payment modal
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [payMonth, setPayMonth] = useState(currentMonthKey());
+  const [payAmountGhs, setPayAmountGhs] = useState('');
+  const [preview, setPreview] = useState<PaymentPreview | null>(null);
+  const [isSubmittingPay, setIsSubmittingPay] = useState(false);
+
+  // Monthly-amount (rate) panel
+  const [isEditingRate, setIsEditingRate] = useState(false);
+  const [rateAmount, setRateAmount] = useState('');
+  const [rateFrom, setRateFrom] = useState(addMonthsToKey(currentMonthKey(), 1));
+  const [isSavingRate, setIsSavingRate] = useState(false);
+  const [rateError, setRateError] = useState<string | null>(null);
 
   const containerBg = getContainerBg(isDarkMode);
   const inputBgStyle = `px-3 py-1.5 text-xs rounded-xl border focus:outline-hidden ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`;
+  const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
+  const bodyText = isDarkMode ? 'text-slate-300' : 'text-slate-700';
+  const rowBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
 
-  const [showPayModal, setShowPayModal] = useState(false);
-  const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedMemberCompliance, setSelectedMemberCompliance] = useState<MonthCompliance[] | null>(null);
-  const [selectedDueMonth, setSelectedDueMonth] = useState('');
-  const [payAmountGhs, setPayAmountGhs] = useState('');
-  const [isSubmittingPay, setIsSubmittingPay] = useState(false);
+  const todayKey = currentMonthKey();
+  const dueKey = latestDueMonthKey();
+  const launchKey = rates.length > 0 ? rates[0].effective_from : PLATFORM_LAUNCH_MONTH_KEY;
 
-  interface LedgerEntryDetail {
-    id: string;
-    amount_paid_ghs: number;
-    created_at: string;
-    due_month: string | null;
-  }
+  // The amount in force this calendar month (the latest change that has started).
+  const rateInForce = [...rates].filter(r => r.effective_from <= todayKey).pop();
+  const currentRateGhs = rateInForce ? Number(rateInForce.amount_ghs) : 200;
 
-  // Targeted per-user fetch: only this one member's ledger rows, not
-  // the whole table. Used by both the detail modal and the pay modal.
-  // Now also returns individual entries grouped by month (not just the
-  // aggregated sum), needed to let an Admin/Financial Analyst remove a
-  // specific mis-entered payment rather than only seeing a lump total.
-  const fetchMemberDuesDetail = async (userId: string): Promise<{ compliance: MonthCompliance[]; entriesByMonth: Record<string, LedgerEntryDetail[]> }> => {
-    const { data: userPayments } = await supabase
-      .from('member_dues_ledgers')
-      .select('id, amount_paid_ghs, due_month, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: true });
-
-    const paidByMonthKey: Record<string, number> = {};
-    const entriesByMonth: Record<string, LedgerEntryDetail[]> = {};
-
-    (userPayments || []).forEach(p => {
-      const key = p.due_month || 'unassigned';
-      if (p.due_month) {
-        paidByMonthKey[p.due_month] = (paidByMonthKey[p.due_month] || 0) + Number(p.amount_paid_ghs);
-      }
-      if (!entriesByMonth[key]) entriesByMonth[key] = [];
-      entriesByMonth[key].push({ id: p.id, amount_paid_ghs: Number(p.amount_paid_ghs), created_at: p.created_at, due_month: p.due_month });
-    });
-
-    return { compliance: buildMonthlyCompliance(paidByMonthKey, baseRequiredGhs), entriesByMonth };
-  };
+  const formatCurrencyValue = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
+  const formatGhs = (ghsAmount: number) => formatCurrency(ghsAmount, 'GHS');
 
   useEffect(() => {
-    const downloadFinancialDirectoryData = async () => {
+    const loadDues = async () => {
       try {
         setIsLoading(true);
         setHasLoadError(false);
-        const { data: configData } = await supabase.from('dues_configurations').select('*').limit(1);
-        let activeBaseGhs = 200;
-        if (configData && configData.length > 0) {
-          activeBaseGhs = Number(configData[0].base_required_amount_ghs);
-          setBaseRequiredGhs(activeBaseGhs);
-          setNewConfigAmount(configData[0].base_required_amount_ghs.toString());
-          setConfigUpdatedAt(configData[0].updated_at);
+
+        if (isStaff) {
+          const { data: rateRows } = await supabase
+            .from('dues_rate_history')
+            .select('id, effective_from, amount_ghs')
+            .order('effective_from', { ascending: true });
+          if (rateRows) setRates(rateRows as RatePoint[]);
         }
 
-        // Server-side aggregation (see Section F migration) — previously
-        // this downloaded EVERY profile and EVERY row of
-        // member_dues_ledgers into the browser just to compute each
-        // member's own totals client-side, meaning any logged-in user's
-        // browser (including General Members) received the entire
-        // organization's raw payment history. The RPC now does that
-        // computation server-side and returns only the summary.
+        // Server-side calculation: what each member owes, has paid, any
+        // credit, and how many months are still open. Only Active members
+        // owe dues, and only from their own dues start month.
         const { data: summary, error: summaryError } = await supabase.rpc('get_member_dues_summary');
         if (summaryError) throw summaryError;
 
         if (summary) {
-          const processed: AggregatedMemberRow[] = summary.map((row: {
-            id: string; name: string; email: string; role: string;
-            amount_due_ghs: number; amount_paid_ghs: number; status: 'Paid' | 'Partial' | 'Unpaid';
-            last_payment_date: string | null; missed_months_count: number;
-          }) => ({
+          const processed: AggregatedMemberRow[] = (summary as SummaryRpcRow[]).map((row) => ({
             id: row.id,
             name: row.name,
             email: row.email,
@@ -131,71 +177,71 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               ? new Date(row.last_payment_date).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })
               : '—',
             missedMonthsCount: row.missed_months_count,
+            duesStartMonth: row.dues_start_month,
+            creditGhs: Number(row.credit_ghs),
+            outstandingGhs: Number(row.outstanding_ghs),
           }));
           setMembersList(processed);
         }
       } catch (err) {
         console.error('Failed aggregating compliance dashboards data:', err);
         setHasLoadError(true);
-        triggerToast('Could not load dues data. If this persists, confirm the 003_section_f_robustness.sql migration has been run.', 5000);
+        triggerToast('Could not load dues data. If this persists, confirm the dues database migrations (04 and 05) have been run.', 5000);
       } finally {
         setIsLoading(false);
       }
     };
-    downloadFinancialDirectoryData();
-  }, [refreshTrigger, triggerToast]);
+    loadDues();
+  }, [refreshTrigger, triggerToast, isStaff]);
 
-  const handleUpdateDuesConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsedValue = parseFloat(newConfigAmount);
-    if (isNaN(parsedValue) || parsedValue <= 0) return;
+  // Live "what will this payment cover?" preview. It asks the database, which
+  // uses the exact same maths as the real thing, so it can't disagree.
+  useEffect(() => {
+    const amount = parseFloat(payAmountGhs);
+    if (!showPayModal || !selectedUserId || isNaN(amount) || amount <= 0) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('preview_dues_payment', { p_user: selectedUserId, p_amount: amount });
+      if (!cancelled) setPreview(error ? null : (data as PaymentPreview | null));
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [showPayModal, selectedUserId, payAmountGhs]);
+
+  const parsedPayAmount = parseFloat(payAmountGhs);
+  const visiblePreview = selectedUserId && !isNaN(parsedPayAmount) && parsedPayAmount > 0 ? preview : null;
+
+  const loadBreakdown = async (memberId: string): Promise<Breakdown | null> => {
+    const { data, error } = await supabase.rpc('get_member_dues_breakdown', { p_user: memberId });
+    if (error) {
+      console.error('Failed loading dues breakdown:', error);
+      triggerToast('Could not load this member\'s months.', 4000);
+      return null;
+    }
+    return data as Breakdown | null;
+  };
+
+  const openBreakdown = async (member: AggregatedMemberRow) => {
+    setViewingMember({ id: member.id, name: member.name });
+    setBreakdown(null);
+    setIsLoadingDetail(true);
     try {
-      const { data: activeConfig } = await supabase.from('dues_configurations').select('id, updated_at').limit(1);
-      if (activeConfig && activeConfig.length > 0) {
-        // Compare-and-swap: only apply the update if updated_at still
-        // matches what we loaded. If another admin changed it in the
-        // meantime, .eq() on the stale timestamp matches zero rows —
-        // Postgres accepts the update but no row changes, so we detect
-        // that here and warn instead of silently overwriting them.
-        if (activeConfig[0].updated_at !== configUpdatedAt) {
-          alert('This value was changed by someone else since you loaded the page. Please refresh and try again.');
-          setIsEditingConfig(false);
-          setRefreshTrigger(prev => prev + 1);
-          return;
-        }
-
-        const { data: updated, error } = await supabase
-          .from('dues_configurations')
-          .update({ base_required_amount_ghs: parsedValue, updated_at: new Date().toISOString() })
-          .eq('id', activeConfig[0].id)
-          .eq('updated_at', configUpdatedAt as string)
-          .select();
-
-        if (error) throw error;
-        if (!updated || updated.length === 0) {
-          alert('This value was changed by someone else at the same moment. Please refresh and try again.');
-          setRefreshTrigger(prev => prev + 1);
-          return;
-        }
-
-        setBaseRequiredGhs(parsedValue);
-        setIsEditingConfig(false);
-        setRefreshTrigger(prev => prev + 1);
-      }
-    } catch (err) {
-      console.error('Failed modifying base workspace dues boundaries:', err);
+      setBreakdown(await loadBreakdown(member.id));
+    } finally {
+      setIsLoadingDetail(false);
     }
   };
 
-  // Populate the due-month dropdown with the selected member's actual
-  // outstanding (non-Paid) months, defaulting to the earliest one —
-  // falls back to the full elapsed-months list if no member is picked
-  // yet, or if somehow every month is already covered.
-  const dueMonthOptions = selectedMemberCompliance
-    ? selectedMemberCompliance.filter(mc => mc.status !== 'Paid')
-    : getDueDatesSince().map(d => ({ monthKey: toDueMonthKey(d), label: formatDueMonthLabel(d), status: 'Missing' as const, paidGhs: 0, requiredGhs: baseRequiredGhs }));
-
-  
+  const closePayModal = () => {
+    setShowPayModal(false);
+    setSelectedUserId('');
+    setPayAmountGhs('');
+    setPreview(null);
+    setPayMonth(currentMonthKey());
+  };
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,62 +253,145 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
       const { error } = await supabase.from('member_dues_ledgers').insert({
         user_id: selectedUserId,
         amount_paid_ghs: parsedAmount,
-        due_month: selectedDueMonth || null,
+        // The month the payment was made. It labels the entry; it does not
+        // decide which months the money covers (that is always oldest-first).
+        due_month: payMonth || null,
         created_at: new Date().toISOString(),
         logged_by: user?.id || null,
       });
       if (error) throw error;
-      setPayAmountGhs('');
-      setSelectedDueMonth('');
-      setShowPayModal(false);
+      closePayModal();
+      triggerToast('Payment logged.');
       setRefreshTrigger(prev => prev + 1);
     } catch (err) {
       console.error('Failed processing membership ledger entry:', err);
-      alert('Error inserting transaction token.');
+      triggerToast('Could not log this payment. Please try again.', 4000);
     } finally {
       setIsSubmittingPay(false);
     }
   };
 
-  // The actual fix this section was built for: previously there was no
-  // way to remove a mis-entered dues payment at all — no DELETE policy
-  // existed on member_dues_ledgers, and even with one, the UI only ever
-  // showed aggregated monthly totals with nothing individually
-  // clickable to delete. Gated to Admin/Financial Analyst in the UI,
-  // matching the is_dues_admin() RLS policy that actually enforces it.
-  const handleDeleteDuesEntry = async (entryId: string) => {
-    const confirmed = window.confirm('Remove this dues payment entry? This cannot be undone.');
+  const handleDeleteDuesEntry = async (payment: BreakdownPayment) => {
+    const reopened = payment.covers.map(c => formatMonthKey(c.month)).join(', ');
+    const confirmed = window.confirm(
+      `Remove this ${formatGhs(payment.amount)} payment?\n\n` +
+      (reopened ? `These months will be reopened: ${reopened}.\n\n` : '') +
+      'This cannot be undone.'
+    );
     if (!confirmed) return;
 
     try {
-      setDeletingEntryId(entryId);
-      const { error } = await supabase.from('member_dues_ledgers').delete().eq('id', entryId);
+      setDeletingEntryId(payment.id);
+      const { error } = await supabase.from('member_dues_ledgers').delete().eq('id', payment.id);
       if (error) throw error;
 
-      triggerToast('Dues entry removed.');
-
-      // Refresh both the open detail modal and the main summary table.
-      if (viewingMember) {
-        const { compliance, entriesByMonth } = await fetchMemberDuesDetail(viewingMember.id);
-        setViewingMember({ ...viewingMember, compliance, entriesByMonth });
-      }
+      triggerToast('Payment removed.');
+      if (viewingMember) setBreakdown(await loadBreakdown(viewingMember.id));
       setRefreshTrigger(prev => prev + 1);
     } catch (err) {
       console.error('Failed to delete dues entry:', err);
-      triggerToast('Failed to remove dues entry.');
+      triggerToast('Failed to remove this payment.');
     } finally {
       setDeletingEntryId(null);
     }
   };
 
-  const formatCurrencyValue = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
+  // ---- Monthly amount (rate) changes -----------------------------------
+  const openRateForm = () => {
+    setRateAmount(String(currentRateGhs));
+    setRateFrom(addMonthsToKey(todayKey, 1));
+    setRateError(null);
+    setIsEditingRate(true);
+  };
 
+  const handleSaveRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseFloat(rateAmount);
+    if (isNaN(amount) || amount <= 0) {
+      setRateError('Enter an amount greater than zero.');
+      return;
+    }
+    try {
+      setIsSavingRate(true);
+      setRateError(null);
+      const { error } = await supabase.rpc('set_dues_rate', { p_amount: amount, p_effective_from: rateFrom });
+      if (error) throw error;
+      setIsEditingRate(false);
+      triggerToast(`Monthly dues set to ${formatGhs(amount)} from ${formatMonthKey(rateFrom, 'long')}.`);
+      setRefreshTrigger(prev => prev + 1);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : (err as { message?: string })?.message;
+      setRateError(message || 'Could not save this change.');
+    } finally {
+      setIsSavingRate(false);
+    }
+  };
+
+  const handleRemoveRate = async (rate: RatePoint) => {
+    const confirmed = window.confirm(`Remove the scheduled change to ${formatGhs(Number(rate.amount_ghs))} from ${formatMonthKey(rate.effective_from, 'long')}?`);
+    if (!confirmed) return;
+    const { error } = await supabase.rpc('remove_dues_rate', { p_id: rate.id });
+    if (error) {
+      triggerToast(error.message || 'Could not remove this change.', 4000);
+      return;
+    }
+    triggerToast('Scheduled change removed.');
+    setRefreshTrigger(prev => prev + 1);
+  };
+
+  // ---- Totals ----------------------------------------------------------
+  // Outstanding is the sum of each member's own shortfall, so one member's
+  // advance credit can never hide another member's arrears.
   const totalExpectedPoolGhs = membersList.reduce((acc, m) => acc + m.amountDueGhs, 0);
   const totalCollectedPoolGhs = membersList.reduce((acc, m) => acc + m.amountPaidGhs, 0);
-  const totalOutstandingPoolGhs = totalExpectedPoolGhs - totalCollectedPoolGhs;
-  const filteredMembers = membersList.filter(m => m.name.toLowerCase().includes(searchFilter.toLowerCase()) || m.email.toLowerCase().includes(searchFilter.toLowerCase()));
+  const totalOutstandingPoolGhs = membersList.reduce((acc, m) => acc + m.outstandingGhs, 0);
+  const totalCreditGhs = membersList.reduce((acc, m) => acc + m.creditGhs, 0);
+  const filteredMembers = membersList.filter(m =>
+    m.name.toLowerCase().includes(searchFilter.toLowerCase()) || m.email.toLowerCase().includes(searchFilter.toLowerCase())
+  );
 
-  if (isLoading) return <div className="text-center py-12 text-xs text-slate-500">Recalculating institutional member compliance grids...</div>;
+  const statusBadgeClass = (status: DuesStatus) =>
+    status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500'
+    : status === 'Partial' ? 'bg-amber-500/10 text-amber-500'
+    : status === 'Not started' ? 'bg-slate-500/10 text-slate-400'
+    : 'bg-rose-500/10 text-rose-500';
+
+  const statusLabel = (m: AggregatedMemberRow) =>
+    m.status === 'Not started'
+      ? (m.duesStartMonth ? `Starts ${formatMonthKey(m.duesStartMonth)}` : 'Not started')
+      : m.status;
+
+  const paidTextClass = (m: AggregatedMemberRow) =>
+    m.status === 'Paid' ? 'text-emerald-500' : m.status === 'Partial' ? 'text-amber-500' : 'text-slate-500';
+
+  const monthsButtonLabel = (m: AggregatedMemberRow) =>
+    m.status === 'Not started' ? 'No dues yet' : m.missedMonthsCount > 0 ? `${m.missedMonthsCount} missed` : 'All caught up';
+
+  const monthsButtonClass = (m: AggregatedMemberRow) =>
+    m.status === 'Not started'
+      ? 'bg-slate-500/10 text-slate-400 hover:bg-slate-500/20'
+      : m.missedMonthsCount > 0
+        ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'
+        : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20';
+
+  /** "Jan 2026, Feb 2026, May 2026 (GH₵100)" for what a payment covers. */
+  const describeCovers = (payment: BreakdownPayment, months: BreakdownMonth[]) => {
+    const requiredByMonth = new Map(months.map(m => [m.month, m.required]));
+    const parts = payment.covers.map(c => {
+      const required = requiredByMonth.get(c.month) ?? c.amount;
+      return c.amount >= required ? formatMonthKey(c.month) : `${formatMonthKey(c.month)} (${formatGhs(c.amount)})`;
+    });
+    if (payment.credit > 0) parts.push(`${formatGhs(payment.credit)} advance credit`);
+    return parts.length > 0 ? parts.join(', ') : 'No months yet';
+  };
+
+  if (isLoading && membersList.length === 0) {
+    return <div className="text-center py-12 text-xs text-slate-500">Recalculating institutional member compliance grids...</div>;
+  }
+
+  const rateChangeIsAlreadyDue = rateFrom <= dueKey;
+  const rateMonthOptions = monthKeysBetween(launchKey, addMonthsToKey(todayKey, 12));
+  const payMonthOptions = monthKeysBetween(launchKey, todayKey);
 
   return (
     <div className="space-y-6 text-left animate-fade-in">
@@ -274,21 +403,66 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
 
-      {/* RBAC: Only Admin or Finance Officer can see Config */}
-      {permissionTier !== 'General Member' && (
-        <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${containerBg}`}>
-          <div>
-            <span className="text-slate-400 block text-[9px] uppercase font-bold tracking-wider">Base Monthly Standard Assessment Requirement</span>
-            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>Current Base Dues Standard: <span className="text-indigo-400 font-bold">{formatCurrencyValue(baseRequiredGhs)} / month</span></span>
+      {/* Monthly amount. Staff can see it; only an Admin can change it, and a
+          change applies only from the month chosen, never to past months. */}
+      {isStaff && (
+        <div className={`p-4 rounded-xl border space-y-3 ${containerBg}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span className="text-slate-400 block text-[9px] uppercase font-bold tracking-wider">Monthly Dues Amount</span>
+              <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>Currently: <span className="text-indigo-400 font-bold">{formatCurrencyValue(currentRateGhs)} / month</span></span>
+            </div>
+            {isAdmin && !isEditingRate && (
+              <button onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer self-start sm:self-center">⚙ Change Monthly Amount</button>
+            )}
           </div>
-          {isEditingConfig ? (
-            <form onSubmit={handleUpdateDuesConfig} className="flex gap-2 items-center">
-              <input type="number" value={newConfigAmount} onChange={(e) => setNewConfigAmount(e.target.value)} className={inputBgStyle} style={{ width: '80px' }} required />
-              <button type="submit" className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer">Save</button>
-              <button type="button" onClick={() => setIsEditingConfig(false)} className="px-3 py-1.5 bg-slate-800 text-slate-400 text-[10px] font-bold rounded-lg cursor-pointer">Cancel</button>
+
+          {isAdmin && isEditingRate && (
+            <form onSubmit={handleSaveRate} className="space-y-3 pt-1">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">New amount (GHS)</label>
+                  <input type="number" step="any" value={rateAmount} onChange={(e) => setRateAmount(e.target.value)} className={`${inputBgStyle} w-full sm:w-32`} required />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Applies from</label>
+                  <select value={rateFrom} onChange={(e) => setRateFrom(e.target.value)} className={`${inputBgStyle} w-full sm:w-44`}>
+                    {rateMonthOptions.map(key => <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>)}
+                  </select>
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-500">Months before the one you choose keep their current amount.</p>
+              {rateChangeIsAlreadyDue && (
+                <p className="text-[11px] text-amber-400">
+                  {formatMonthKey(rateFrom, 'long')} has already fallen due. Saving will change what is owed for months already due, and may change who shows as paid.
+                </p>
+              )}
+              {rateError && <p className="text-[11px] text-rose-400">{rateError}</p>}
+              <div className="flex gap-2">
+                <button type="submit" disabled={isSavingRate} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold rounded-lg cursor-pointer">{isSavingRate ? 'Saving...' : 'Save'}</button>
+                <button type="button" onClick={() => setIsEditingRate(false)} className={`px-3 py-1.5 text-[10px] font-bold rounded-lg cursor-pointer ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+              </div>
             </form>
-          ) : (
-            <button onClick={() => setIsEditingConfig(true)} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer">⚙ Adjust Base Dues</button>
+          )}
+
+          {rates.length > 1 && (
+            <div className={`pt-3 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <span className="text-slate-400 block text-[9px] uppercase font-bold tracking-wider mb-1.5">Amount history</span>
+              <div className="flex flex-wrap gap-2">
+                {rates.map((rate) => {
+                  const isFuture = rate.effective_from > todayKey;
+                  return (
+                    <span key={rate.id} className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-[10px] font-medium ${rowBg} ${bodyText}`}>
+                      {formatMonthKey(rate.effective_from)} · {formatCurrencyValue(Number(rate.amount_ghs))}
+                      {isFuture && <span className="text-amber-500 font-semibold">scheduled</span>}
+                      {isAdmin && isFuture && (
+                        <button type="button" onClick={() => handleRemoveRate(rate)} className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer">Remove</button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -296,29 +470,29 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Total Collected</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
+          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
+          {totalCreditGhs > 0 && <p className="text-[10px] text-emerald-500 mt-1">Includes {formatCurrencyValue(totalCreditGhs)} paid in advance</p>}
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Outstanding Balances</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
+          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Total Expected Pool</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyValue(totalExpectedPoolGhs)}</p>
+          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalExpectedPoolGhs)}</p>
         </div>
       </div>
 
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Dues Compliance Records</h3>
+          <h3 className={`text-sm font-bold ${strongText}`}>Dues Compliance Records</h3>
           <div className="flex gap-2 w-full sm:w-auto">
             <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px', minWidth: 0 }} />
 
             {/* RBAC: Only Admin or Financial Analyst can log payments */}
-            {(permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
-            <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap shrink-0">+ Log Payment</button>
-)}
-
+            {canLogPayments && (
+              <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap shrink-0">+ Log Payment</button>
+            )}
           </div>
         </div>
 
@@ -341,41 +515,40 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   </td>
                 </tr>
               )}
-              {filteredMembers.map((member) => {
-                return (
-                  <tr key={member.id} className="hover:bg-slate-500/5 transition-colors">
-                    <td className="py-3.5 pl-2">
-                      <div className={`font-semibold text-xs ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.name}</div>
-                      <div className="text-[10px] text-slate-400">{member.email}</div>
-                    </td>
-                    <td className={`py-3.5 font-medium text-xs ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrencyValue(member.amountDueGhs)}</td>
-                    <td className={`py-3.5 font-bold text-xs ${member.status === 'Paid' ? 'text-emerald-500' : member.status === 'Partial' ? 'text-amber-500' : 'text-slate-500'}`}>{formatCurrencyValue(member.amountPaidGhs)}</td>
-                    <td className="py-3.5">
-                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.status === 'Paid' && 'bg-emerald-500/10 text-emerald-500'} ${member.status === 'Partial' && 'bg-amber-500/10 text-amber-500'} ${member.status === 'Unpaid' && 'bg-rose-500/10 text-rose-500'}`}>{member.status}</span>
-                    </td>
-                    <td className="py-3.5 pr-2 text-right">
-                      <button
-                        type="button"
-                        disabled={isLoadingDetail}
-                        onClick={async () => {
-                          setIsLoadingDetail(true);
-                          const { compliance, entriesByMonth } = await fetchMemberDuesDetail(member.id);
-                          setViewingMember({ id: member.id, name: member.name, compliance, entriesByMonth });
-                          setIsLoadingDetail(false);
-                        }}
-                        className={`text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${member.missedMonthsCount > 0 ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'}`}
-                      >
-                        {member.missedMonthsCount > 0 ? `${member.missedMonthsCount} missed` : 'All caught up'}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {filteredMembers.map((member) => (
+                <tr key={member.id} className="hover:bg-slate-500/5 transition-colors">
+                  <td className="py-3.5 pl-2">
+                    <div className={`font-semibold text-xs ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.name}</div>
+                    <div className="text-[10px] text-slate-400">{member.email}</div>
+                    {member.duesStartMonth && member.duesStartMonth > launchKey && member.status !== 'Not started' && (
+                      <div className="text-[10px] text-slate-500">Owes from {formatMonthKey(member.duesStartMonth)}</div>
+                    )}
+                  </td>
+                  <td className={`py-3.5 font-medium text-xs ${bodyText}`}>{formatCurrencyValue(member.amountDueGhs)}</td>
+                  <td className={`py-3.5 font-bold text-xs ${paidTextClass(member)}`}>
+                    {formatCurrencyValue(member.amountPaidGhs)}
+                    {member.creditGhs > 0 && <div className="text-[10px] font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</div>}
+                  </td>
+                  <td className="py-3.5">
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
+                  </td>
+                  <td className="py-3.5 pr-2 text-right">
+                    <button
+                      type="button"
+                      disabled={isLoadingDetail}
+                      onClick={() => openBreakdown(member)}
+                      className={`text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${monthsButtonClass(member)}`}
+                    >
+                      {monthsButtonLabel(member)}
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
-        {/* Phone cards: the table above is hidden below the md breakpoint, so
-            member rows (and the months breakdown) used to vanish on phones. */}
+
+        {/* Phone cards: the table above is hidden below the md breakpoint. */}
         <div className="md:hidden space-y-3">
           {filteredMembers.length === 0 && (
             <p className="py-6 text-center text-xs text-slate-500">
@@ -388,172 +561,189 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                 <div className="min-w-0">
                   <div className={`font-semibold text-xs wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.name}</div>
                   <div className="text-[10px] text-slate-400 break-all">{member.email}</div>
+                  {member.duesStartMonth && member.duesStartMonth > launchKey && member.status !== 'Not started' && (
+                    <div className="text-[10px] text-slate-500">Owes from {formatMonthKey(member.duesStartMonth)}</div>
+                  )}
                 </div>
-                <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : member.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{member.status}</span>
+                <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-[11px]">
                 <div>
                   <p className="text-slate-500">Required due</p>
-                  <p className={`font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrencyValue(member.amountDueGhs)}</p>
+                  <p className={`font-medium ${bodyText}`}>{formatCurrencyValue(member.amountDueGhs)}</p>
                 </div>
                 <div>
                   <p className="text-slate-500">Amount paid</p>
-                  <p className={`font-bold ${member.status === 'Paid' ? 'text-emerald-500' : member.status === 'Partial' ? 'text-amber-500' : 'text-slate-500'}`}>{formatCurrencyValue(member.amountPaidGhs)}</p>
+                  <p className={`font-bold ${paidTextClass(member)}`}>{formatCurrencyValue(member.amountPaidGhs)}</p>
+                  {member.creditGhs > 0 && <p className="text-[10px] font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</p>}
                 </div>
               </div>
               <button
                 type="button"
                 disabled={isLoadingDetail}
-                onClick={async () => {
-                  setIsLoadingDetail(true);
-                  try {
-                    const { compliance, entriesByMonth } = await fetchMemberDuesDetail(member.id);
-                    setViewingMember({ id: member.id, name: member.name, compliance, entriesByMonth });
-                  } finally {
-                    setIsLoadingDetail(false);
-                  }
-                }}
-                className={`w-full text-[11px] font-bold px-3 py-2 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${member.missedMonthsCount > 0 ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'}`}
+                onClick={() => openBreakdown(member)}
+                className={`w-full text-[11px] font-bold px-3 py-2 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${monthsButtonClass(member)}`}
               >
-                {member.missedMonthsCount > 0 ? `${member.missedMonthsCount} missed · view months` : 'All caught up · view months'}
+                {monthsButtonLabel(member)} · view months
               </button>
             </div>
           ))}
         </div>
-
       </div>
 
-      {/* Per-member month-by-month breakdown modal */}
+      {/* Month-by-month view for one member */}
       {viewingMember && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setViewingMember(null)}>
-          <div className={`w-full max-w-md max-h-[80vh] overflow-y-auto p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
+          <div className={`w-full max-w-md max-h-[85vh] overflow-y-auto p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
             <div>
               <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Monthly Compliance</h3>
-              <p className={`text-sm font-bold mt-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{viewingMember.name}</p>
-            </div>
-            <div className="space-y-2.5">
-              {viewingMember.compliance.map((mc) => {
-                const entries = viewingMember.entriesByMonth[mc.monthKey] || [];
-                return (
-                  <div key={mc.monthKey} className={`rounded-lg overflow-hidden ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
-                    <div className="flex items-center justify-between px-3 py-2 text-xs">
-                      <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>{mc.label}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-slate-500">{formatCurrencyValue(mc.paidGhs)} / {formatCurrencyValue(mc.requiredGhs)}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${mc.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mc.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mc.status}</span>
-                      </div>
-                    </div>
-                    {/* Individual payment entries within this month — this is
-                        what makes the payments actually removable, rather
-                        than only showing the aggregated monthly total. */}
-                    {entries.length > 0 && (permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
-                      <div className="px-3 pb-2 space-y-1 border-t border-black/10">
-                        {entries.map((entry) => (
-                          <div key={entry.id} className="flex items-center justify-between pt-1.5 text-[10px]">
-                            <span className="text-slate-500">
-                              {formatCurrencyValue(entry.amount_paid_ghs)} · {new Date(entry.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit' })}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDuesEntry(entry.id)}
-                              disabled={deletingEntryId === entry.id}
-                              className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50"
-                            >
-                              {deletingEntryId === entry.id ? 'Removing...' : 'Remove'}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              {viewingMember.compliance.length === 0 && (
-                <p className="text-xs text-slate-500 text-center py-4">No due months have elapsed yet.</p>
+              <p className={`text-sm font-bold mt-1 ${strongText}`}>{viewingMember.name}</p>
+              {breakdown && (
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {breakdown.start_month ? `Owes from ${formatMonthKey(breakdown.start_month, 'long')}` : 'Dues start month not set yet'}
+                </p>
               )}
+            </div>
 
-              {/* Legacy payments logged before due_month tracking existed
-                  (Section E) — still shown and removable, just not tied
-                  to a specific month. */}
-              {viewingMember.entriesByMonth['unassigned']?.length > 0 && (
-                <div className={`rounded-lg overflow-hidden ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
-                  <div className="px-3 py-2 text-xs text-slate-400 font-semibold border-b border-black/10">Uncategorized Legacy Payments</div>
-                  {(permissionTier === 'Admin' || permissionTier === 'Financial Analyst') && (
-                    <div className="px-3 py-2 space-y-1">
-                      {viewingMember.entriesByMonth['unassigned'].map((entry) => (
-                        <div key={entry.id} className="flex items-center justify-between text-[10px]">
-                          <span className="text-slate-500">
-                            {formatCurrencyValue(entry.amount_paid_ghs)} · {new Date(entry.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}
-                          </span>
+            {isLoadingDetail && <p className="text-xs text-slate-500 text-center py-6">Loading...</p>}
+
+            {breakdown && !isLoadingDetail && (
+              <>
+                <div className={`grid grid-cols-3 gap-2 text-center rounded-lg p-3 ${rowBg}`}>
+                  <div>
+                    <p className="text-[9px] uppercase tracking-wider text-slate-500">Paid</p>
+                    <p className={`text-xs font-bold ${strongText}`}>{formatCurrencyValue(breakdown.total_paid)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[9px] uppercase tracking-wider text-slate-500">Still owed</p>
+                    <p className={`text-xs font-bold ${breakdown.outstanding > 0 ? 'text-rose-400' : 'text-emerald-500'}`}>{formatCurrencyValue(breakdown.outstanding)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[9px] uppercase tracking-wider text-slate-500">Credit</p>
+                    <p className={`text-xs font-bold ${breakdown.credit > 0 ? 'text-emerald-500' : strongText}`}>{formatCurrencyValue(breakdown.credit)}</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {breakdown.months.length === 0 && (
+                    <p className="text-xs text-slate-500 text-center py-4">
+                      {breakdown.start_month ? 'No months have fallen due yet.' : 'Nothing is owed until a dues start month is set (Users → Manage Access).'}
+                    </p>
+                  )}
+                  {breakdown.months.map((mo) => {
+                    const coveredBy = breakdown.payments
+                      .map((p) => ({ p, c: p.covers.find(c => c.month === mo.month) }))
+                      .filter((x): x is { p: BreakdownPayment; c: { month: string; amount: number } } => !!x.c);
+                    return (
+                      <div key={mo.month} className={`rounded-lg px-3 py-2 ${rowBg}`}>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className={bodyText}>{formatMonthKey(mo.month)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-slate-500">{formatCurrencyValue(mo.allocated)} / {formatCurrencyValue(mo.required)}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${mo.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mo.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mo.status}</span>
+                          </div>
+                        </div>
+                        {coveredBy.length > 0 && (
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            Covered by {coveredBy.map(({ p, c }) => `${p.payment_month ? formatMonthKey(p.payment_month) : 'earlier'} payment (${formatGhs(c.amount)})`).join(' + ')}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <h4 className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Payments</h4>
+                  {breakdown.payments.length === 0 && <p className="text-xs text-slate-500">No payments logged yet.</p>}
+                  {breakdown.payments.map((payment) => (
+                    <div key={payment.id} className={`rounded-lg px-3 py-2 text-[11px] space-y-1 ${rowBg}`}>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className={`font-bold ${strongText}`}>
+                          {formatGhs(payment.amount)}
+                          <span className="font-medium text-slate-500"> · paid in {payment.payment_month ? formatMonthKey(payment.payment_month) : 'an earlier month'}</span>
+                        </span>
+                        {canLogPayments && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteDuesEntry(entry.id)}
-                            disabled={deletingEntryId === entry.id}
-                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50"
+                            onClick={() => handleDeleteDuesEntry(payment)}
+                            disabled={deletingEntryId === payment.id}
+                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50 shrink-0"
                           >
-                            {deletingEntryId === entry.id ? 'Removing...' : 'Remove'}
+                            {deletingEntryId === payment.id ? 'Removing...' : 'Remove'}
                           </button>
-                        </div>
-                      ))}
+                        )}
+                      </div>
+                      <p className="text-slate-500">
+                        Covers: {describeCovers(payment, breakdown.months)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Logged {new Date(payment.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}
+                        {payment.logged_by_name ? ` by ${payment.logged_by_name}` : ''}
+                      </p>
                     </div>
-                  )}
+                  ))}
                 </div>
-              )}
-            </div>
+              </>
+            )}
+
             <button type="button" onClick={() => setViewingMember(null)} className={`w-full py-2 rounded-xl text-xs font-semibold cursor-pointer ${isDarkMode ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>Close</button>
           </div>
         </div>
       )}
 
       {showPayModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setShowPayModal(false)}>
-          <form onSubmit={handleRecordPayment} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
-            <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Log Dues Contribution</h3>
-            <div className="space-y-3">
-              <select 
-                value={selectedUserId} 
-                onChange={async (e) => {
-                  const newUserId = e.target.value;
-                  setSelectedUserId(newUserId);
-
-                  if (!newUserId) {
-                    setSelectedMemberCompliance(null);
-                    setSelectedDueMonth('');
-                    return;
-                  }
-
-                  // 1. Fetch data directly tied to the user's action
-                  const { compliance } = await fetchMemberDuesDetail(newUserId);
-                  setSelectedMemberCompliance(compliance);
-
-                  // 2. Compute dependent state synchronously after the fetch
-                  const newDueMonthOptions = compliance.filter(mc => mc.status !== 'Paid');
-                  if (newDueMonthOptions.length > 0) {
-                    setSelectedDueMonth(newDueMonthOptions[0].monthKey);
-                  } else {
-                    setSelectedDueMonth('');
-                  }
-                }} 
-                className={`${inputBgStyle} w-full py-2`} 
-                required
-              >
-                <option value="">Select Target Member...</option>
-                {membersList.map(m => <option key={m.id} value={m.id}>{m.name} (@{m.email})</option>)}
-              </select>
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Which month is this covering?</label>
-                <select value={selectedDueMonth} onChange={e => setSelectedDueMonth(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
-                  {dueMonthOptions.map(opt => <option key={opt.monthKey} value={opt.monthKey}>{opt.label}{opt.status === 'Partial' ? ' (partially paid)' : ''}</option>)}
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
+          <div className="flex min-h-full items-center justify-center p-4" onClick={closePayModal}>
+            <form onSubmit={handleRecordPayment} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
+              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Log Dues Contribution</h3>
+              <div className="space-y-3">
+                <select
+                  value={selectedUserId}
+                  onChange={(e) => { setSelectedUserId(e.target.value); setPreview(null); }}
+                  className={`${inputBgStyle} w-full py-2`}
+                  required
+                >
+                  <option value="">Select Target Member...</option>
+                  {membersList.map(m => <option key={m.id} value={m.id}>{m.name} (@{m.email})</option>)}
                 </select>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Payment month (when it was paid)</label>
+                  <select value={payMonth} onChange={e => setPayMonth(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
+                    {payMonthOptions.map(key => <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>)}
+                  </select>
+                  <p className="text-[10px] text-slate-500">This labels the entry. The money always settles the oldest unpaid months first.</p>
+                </div>
+
+                <input type="number" step="any" placeholder="Amount Paid in GHS" value={payAmountGhs} onChange={e => setPayAmountGhs(e.target.value)} className={`${inputBgStyle} w-full py-2`} required />
+
+                {visiblePreview && (
+                  <div className={`rounded-lg p-3 text-[11px] space-y-1 ${rowBg}`}>
+                    {visiblePreview.months.length > 0 ? (
+                      <p className={bodyText}>
+                        <span className="font-semibold">This will cover: </span>
+                        {visiblePreview.months.map(m => (
+                          m.already + m.covered >= m.required
+                            ? formatMonthKey(m.month)
+                            : `${formatMonthKey(m.month)} (${formatGhs(m.covered)} of ${formatGhs(m.required)})`
+                        )).join(', ')}
+                      </p>
+                    ) : (
+                      <p className="text-slate-500">Nothing is due yet for this member.</p>
+                    )}
+                    {visiblePreview.credit > 0 && (
+                      <p className="text-emerald-500 font-semibold">{formatGhs(visiblePreview.credit)} will be kept as advance credit.</p>
+                    )}
+                  </div>
+                )}
               </div>
-              <input type="number" step="any" placeholder="Amount Paid in GHS" value={payAmountGhs} onChange={e => setPayAmountGhs(e.target.value)} className={`${inputBgStyle} w-full py-2`} required />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowPayModal(false)} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-              <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Confirm Transaction'}</button>
-            </div>
-          </form>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={closePayModal} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Confirm Transaction'}</button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}

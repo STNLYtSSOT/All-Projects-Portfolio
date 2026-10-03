@@ -14,6 +14,7 @@ const SYSTEM_ALERT_CATEGORIES: { key: keyof NotificationPreferences; label: stri
   { key: 'mute_dues_removed', label: 'Dues Removed', description: 'When a dues payment entry is corrected/removed.' },
   { key: 'mute_portfolio_logged', label: 'Portfolio Positions', description: 'When a new investment position is logged.' },
   { key: 'mute_document_uploaded', label: 'Document Uploads', description: 'When minutes or corporate records are uploaded.' },
+  { key: 'mute_document_deleted', label: 'Document Removals', description: 'When a document is archived, restored or permanently deleted.' },
   { key: 'mute_ledger_updated', label: 'Ledger Updates', description: 'When a capital or liabilities transaction record is updated.' },
   { key: 'mute_member_removed', label: 'Member Removed', description: 'When an applicant is rejected or a member is removed.' },
 ];

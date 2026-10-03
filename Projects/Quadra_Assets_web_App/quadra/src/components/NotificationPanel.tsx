@@ -17,6 +17,7 @@ const CATEGORY_META: Record<string, { icon: string; color: string; action: strin
   dues_removed: { icon: '↩️', color: 'text-amber-400', action: 'View dues' },
   portfolio_logged: { icon: '📈', color: 'text-sky-400', action: 'View portfolio' },
   document_uploaded: { icon: '📄', color: 'text-indigo-400', action: 'View document' },
+  document_deleted: { icon: '🗑️', color: 'text-rose-400', action: 'View archive' },
   ledger_updated: { icon: '📊', color: 'text-purple-400', action: 'View ledger' },
   member_removed: { icon: '🚫', color: 'text-rose-400', action: 'View members' },
   new_message: { icon: '💬', color: 'text-cyan-400', action: 'Open conversation' },

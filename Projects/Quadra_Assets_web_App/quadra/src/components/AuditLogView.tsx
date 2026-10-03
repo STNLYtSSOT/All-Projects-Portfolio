@@ -27,6 +27,15 @@ const ACTION_LABELS: Record<string, string> = {
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
   account_deleted: 'Account Deleted',
+  dues_rate_changed: 'Dues Amount Changed',
+  dues_rate_removed: 'Dues Change Removed',
+  dues_start_changed: 'Dues Start Changed',
+  document_updated: 'Document Edited',
+  document_file_replaced: 'File Replaced',
+  document_archived: 'Document Archived',
+  document_restored: 'Document Restored',
+  document_deleted_permanently: 'Document Deleted',
+  document_downloaded: 'Document Downloaded',
   email_flagged: 'Email Flagged',
   email_unflagged: 'Email Unflagged',
 };
@@ -55,6 +64,17 @@ function humanizeValue(value: unknown): string {
   return String(value);
 }
 
+function docTypeLabel(value: unknown): string {
+  if (value === 'minutes') return 'Board Minutes';
+  if (value === 'records') return 'Corporate Records';
+  return humanizeValue(value);
+}
+
+/** Stored file names start with a timestamp; show just the readable part. */
+function readableFileName(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/^\d{10,}_/, '') : humanizeValue(value);
+}
+
 interface EntryDescription {
   summary: string | null;
   fields: [string, string][];
@@ -66,21 +86,53 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
   switch (action) {
     case 'dues_logged':
       return {
-        summary: `${ghs(details.amount_paid_ghs)}${month ? ` for ${month}` : ''}`,
+        summary: `${ghs(details.amount_paid_ghs)}${month ? ` paid in ${month}` : ''}`,
         fields: [
           ['Amount', ghs(details.amount_paid_ghs)],
-          ...(month ? ([['Month covered', month]] as [string, string][]) : []),
+          ...(month ? ([['Payment month', month]] as [string, string][]) : []),
         ],
       };
 
     case 'dues_removed':
       return {
-        summary: `Removed ${ghs(details.amount_paid_ghs)}${month ? ` for ${month}` : ''}`,
+        summary: `Removed ${ghs(details.amount_paid_ghs)}${month ? ` (paid in ${month})` : ''}`,
         fields: [
           ['Amount removed', ghs(details.amount_paid_ghs)],
-          ...(month ? ([['Month', month]] as [string, string][]) : []),
+          ...(month ? ([['Payment month', month]] as [string, string][]) : []),
         ],
       };
+
+    case 'dues_rate_changed': {
+      const from = formatMonth(details.effective_from);
+      const previous = details.previous_amount != null ? ghs(details.previous_amount) : null;
+      return {
+        summary: `Monthly dues set to ${ghs(details.amount)}${from ? ` from ${from}` : ''}`,
+        fields: [
+          ['New amount', ghs(details.amount)],
+          ...(previous ? ([['Previous amount', previous]] as [string, string][]) : []),
+          ...(from ? ([['Applies from', from]] as [string, string][]) : []),
+        ],
+      };
+    }
+
+    case 'dues_rate_removed': {
+      const from = formatMonth(details.effective_from);
+      return {
+        summary: `Scheduled change to ${ghs(details.amount)}${from ? ` from ${from}` : ''} removed`,
+        fields: [],
+      };
+    }
+
+    case 'dues_start_changed': {
+      const from = formatMonth(details.from);
+      const to = formatMonth(details.to);
+      return {
+        summary: to
+          ? (from ? `Dues start moved from ${from} to ${to}` : `Dues start set to ${to}`)
+          : 'Dues start cleared (nothing owed until a new start month is set)',
+        fields: [['Previously', from ?? 'Not set'], ['Now', to ?? 'Not set']],
+      };
+    }
 
     case 'document_uploaded': {
       const type = details.doc_type === 'minutes' ? 'Board Minutes' : details.doc_type === 'records' ? 'Corporate Records' : humanizeValue(details.doc_type);
@@ -119,6 +171,59 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
         ],
       };
     }
+
+    case 'document_updated': {
+      const changes = (details.changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>;
+      const labels: Record<string, string> = { title: 'Title', note: 'Note', category: 'Category' };
+      const show = (key: string, value: unknown) => (key === 'category' ? docTypeLabel(value) : humanizeValue(value));
+      const entries = Object.entries(changes);
+      return {
+        summary: entries.length > 0 ? `Edited ${entries.map(([key]) => (labels[key] ?? humanizeKey(key)).toLowerCase()).join(', ')}` : 'Edited',
+        fields: entries.map(([key, change]) => [
+          labels[key] ?? humanizeKey(key),
+          `${show(key, change?.from)} → ${show(key, change?.to)}`,
+        ] as [string, string]),
+      };
+    }
+
+    case 'document_file_replaced':
+      return {
+        summary: 'File replaced (the previous file is kept on record)',
+        fields: [
+          ['Previous file', readableFileName(details.previous_file)],
+          ['New file', readableFileName(details.new_file)],
+          ...(details.previous_size ? ([['Previous size', humanizeValue(details.previous_size)]] as [string, string][]) : []),
+          ...(details.new_size ? ([['New size', humanizeValue(details.new_size)]] as [string, string][]) : []),
+        ],
+      };
+
+    case 'document_archived':
+      return {
+        summary: details.reason ? `Moved to the archive: ${humanizeValue(details.reason)}` : 'Moved to the archive',
+        fields: [
+          ['Category', docTypeLabel(details.doc_type)],
+          ...(details.reason ? ([['Reason', humanizeValue(details.reason)]] as [string, string][]) : []),
+        ],
+      };
+
+    case 'document_restored':
+      return { summary: 'Restored from the archive', fields: [['Category', docTypeLabel(details.doc_type)]] };
+
+    case 'document_deleted_permanently': {
+      const files = Array.isArray(details.storage_paths) ? details.storage_paths.length : 0;
+      return {
+        summary: 'Permanently deleted',
+        fields: [
+          ['Category', docTypeLabel(details.doc_type)],
+          ...(details.archived_by ? ([['Archived by', humanizeValue(details.archived_by)]] as [string, string][]) : []),
+          ...(details.archive_reason ? ([['Archive reason', humanizeValue(details.archive_reason)]] as [string, string][]) : []),
+          ...(files > 0 ? ([['Files removed', String(files)]] as [string, string][]) : []),
+        ],
+      };
+    }
+
+    case 'document_downloaded':
+      return { summary: 'Downloaded', fields: [['Category', docTypeLabel(details.doc_type)]] };
 
     case 'account_deleted':
       return { summary: 'Member deleted their own account', fields: [] };

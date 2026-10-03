@@ -15,6 +15,7 @@ export interface NotificationPreferences {
   mute_dues_removed: boolean;
   mute_portfolio_logged: boolean;
   mute_document_uploaded: boolean;
+  mute_document_deleted: boolean;
   mute_ledger_updated: boolean;
   mute_member_removed: boolean;
 }
@@ -38,6 +39,7 @@ const DEFAULT_NOTIF_CONFIG: NotificationPreferences = {
   mute_dues_removed: false,
   mute_portfolio_logged: false,
   mute_document_uploaded: false,
+  mute_document_deleted: false,
   mute_ledger_updated: false,
   mute_member_removed: false,
 };
@@ -85,7 +87,9 @@ export function useSettingsProfile(
           setAvatarUrl(data.avatar_url);
 
           if (data.notification_settings) {
-            setNotifConfig(data.notification_settings as NotificationPreferences);
+            // Merged with the defaults so a toggle added later (for example
+            // Document Removals) starts switched on for existing members.
+            setNotifConfig({ ...DEFAULT_NOTIF_CONFIG, ...(data.notification_settings as Partial<NotificationPreferences>) });
           }
 
           setProfileData({

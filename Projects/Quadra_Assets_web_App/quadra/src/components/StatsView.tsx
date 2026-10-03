@@ -3,7 +3,6 @@ import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates, areRatesStale, RATES_ATTRIBUTION_URL } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg, getInnerBg } from '../lib/theme';
-import { getTotalOwedGhs } from '../lib/dues';
 
 export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
@@ -15,8 +14,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const [totalCapitalGhs, setTotalCapitalGhs] = useState(0);
   const [totalDebtGhs, setTotalDebtGhs] = useState(0);
   const [, setPortfolioWorthGhs] = useState(0);
-  const [duesCompliance, setDuesCompliance] = useState(72); // Populates dynamically via dues collected ratio
-  const [, setActiveUserCount] = useState(5);
+  const [duesCompliance, setDuesCompliance] = useState(100); // Share of dues owed so far that has been paid
 
   interface AssetAllocationSlice { category: string; assetClass: string; exposurePercent: number; valuationGhs: number }
   const [assetAllocation, setAssetAllocation] = useState<AssetAllocationSlice[]>([]);
@@ -45,18 +43,18 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         setTotalDebtGhs(debtSum);
         setTotalOutflowsGhs(debtSum); // Tracks running expenditures base
 
-        // B. Pull active user counts and calculate dues efficiency indexes
-        const { count: profileCount } = await supabase.from('profiles').select('*', { count: 'exact', head: true });
+        // B. Dues figures come from the database: the same calculation the Dues
+        // page uses, so they follow each member's own start month and the real
+        // monthly amount instead of a fixed 200 and a count of every profile.
+        const { data: duesTotalsData } = await supabase.rpc('get_dues_totals');
+        const duesTotals = Array.isArray(duesTotalsData) ? duesTotalsData[0] : duesTotalsData;
+        const collectedDuesGhs = Number(duesTotals?.collected_ghs ?? 0);
+        const expectedDuesGhs = Number(duesTotals?.expected_ghs ?? 0);
+        const appliedDuesGhs = Number(duesTotals?.applied_ghs ?? 0);
+        setDuesCompliance(expectedDuesGhs > 0 ? Math.min(100, Math.round((appliedDuesGhs / expectedDuesGhs) * 100)) : 100);
+
+        // Raw ledger rows are still read for the quarterly collection chart below.
         const { data: duesPaid } = await supabase.from('member_dues_ledgers').select('amount_paid_ghs, due_month');
-        
-        const userCount = profileCount || 5;
-        setActiveUserCount(userCount);
-        const collectedDuesGhs = (duesPaid || []).reduce((s, d) => s + Number(d.amount_paid_ghs), 0);
-        const expectedDuesGhs = getTotalOwedGhs(200) * userCount; // real elapsed months since Jan 2026 launch, not a frozen guess
-        
-        if (expectedDuesGhs > 0) {
-          setDuesCompliance(Math.round((collectedDuesGhs / expectedDuesGhs) * 100));
-        }
 
         // C. Extract investments values
         const { data: portfolio } = await supabase.from('investment_portfolios').select('asset_class, current_valuation_ghs');
@@ -230,7 +228,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
             })()}
           </div>
           <p className="text-[10px] text-slate-400 mb-4">
-            Real dues collected per quarter.{quarterlyDues.length === 0 && ' No dues have been logged with a due month yet.'}
+            Dues collected per quarter, by the month each payment was made.{quarterlyDues.length === 0 && ' No payments have been logged with a payment month yet.'}
           </p>
           <div className="flex items-end gap-3 h-28 pt-2">
             {quarterlyDues.map((q) => {
@@ -248,7 +246,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           </div>
         </div>
       </div>
-
+      
       {/* 4. Asset Concentration Risk Profile Block */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <div><h3 className={`text-sm font-bold ${strongText}`}>Asset Concentration Risk Profiles</h3><p className="text-[10px] text-slate-400 mt-0.5">Monitor asset exposure balance to safeguard operational liquidity.</p></div>
