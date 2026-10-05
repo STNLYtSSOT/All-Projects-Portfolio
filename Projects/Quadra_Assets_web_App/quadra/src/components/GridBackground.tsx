@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react';
 interface GridBackgroundProps {
   isDarkMode: boolean;
   children: React.ReactNode;
+  /** Stop animating, e.g. while a full-screen modal covers the page. */
+  paused?: boolean;
 }
 
 interface Particle {
@@ -15,175 +17,216 @@ interface Particle {
   pulseOffset: number;
 }
 
-export default function GridBackground({ isDarkMode, children }: GridBackgroundProps) {
+const CONNECTION_DIST = 170;
+const GRID_CELL = 80;
+// One particle per this many pixels of screen. The old version spread 60
+// particles over the WHOLE page, so only a handful were ever visible; this
+// keeps a similar look on screen without simulating the ones nobody can see.
+const AREA_PER_PARTICLE = 45000;
+const MIN_PARTICLES = 14;
+const MAX_PARTICLES = 40;
+// Mobile browsers fire "resize" every time the address bar slides in or out
+// (a ~50px height change). Height changes smaller than this are ignored so
+// the canvas is not reallocated while the person scrolls.
+const RESIZE_HEIGHT_TOLERANCE = 150;
+
+const makeParticles = (width: number, height: number): Particle[] => {
+  const count = Math.min(MAX_PARTICLES, Math.max(MIN_PARTICLES, Math.round((width * height) / AREA_PER_PARTICLE)));
+  return Array.from({ length: count }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    vx: (Math.random() - 0.5) * 0.28,
+    vy: (Math.random() - 0.5) * 0.28,
+    size: Math.random() * 1.4 + 0.7,
+    opacity: Math.random() * 0.35 + 0.25,
+    pulseOffset: Math.random() * Math.PI * 2,
+  }));
+};
+
+const drawGrid = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number, scrollY: number, isDarkMode: boolean) => {
+  // The canvas covers the screen, not the page. Shifting the lines by the
+  // scroll position makes the grid move with the content as before.
+  const offsetY = -(scrollY % GRID_CELL);
+  const firstRow = Math.floor(scrollY / GRID_CELL);
+  const cols = Math.ceil(w / GRID_CELL) + 1;
+  const rows = Math.ceil(h / GRID_CELL) + 2;
+
+  ctx.strokeStyle = isDarkMode ? 'rgba(148, 163, 184, 0.04)' : 'rgba(100, 116, 139, 0.07)';
+  ctx.lineWidth = 0.5;
+
+  // All lines in a single path, one stroke call.
+  ctx.beginPath();
+  for (let c = 0; c < cols; c++) {
+    ctx.moveTo(c * GRID_CELL, 0);
+    ctx.lineTo(c * GRID_CELL, h);
+  }
+  for (let r = 0; r < rows; r++) {
+    const y = r * GRID_CELL + offsetY;
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+  }
+  ctx.stroke();
+
+  // Subtle pulsing dots at intersections only
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) {
+      const pulse = Math.sin(t * 0.0007 + c * 0.31 + (r + firstRow) * 0.47) * 0.5 + 0.5;
+      ctx.fillStyle = isDarkMode
+        ? `rgba(56, 189, 248, ${0.12 * pulse})`
+        : `rgba(99, 102, 241, ${0.10 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(c * GRID_CELL, r * GRID_CELL + offsetY, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+};
+
+const drawConnections = (ctx: CanvasRenderingContext2D, particles: Particle[], isDarkMode: boolean) => {
+  // A plain colour per line instead of a gradient object per line: the lines
+  // are only ~10% opaque so the gradient was barely visible, but creating
+  // hundreds of gradients every frame was a steady source of garbage.
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < CONNECTION_DIST) {
+        const strength = 1 - dist / CONNECTION_DIST;
+        const alpha = strength * (isDarkMode ? 0.13 : 0.09) * 1.15;
+        ctx.strokeStyle = isDarkMode ? `rgba(80, 160, 245, ${alpha})` : `rgba(80, 110, 241, ${alpha})`;
+        ctx.lineWidth = strength * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+};
+
+const drawParticles = (ctx: CanvasRenderingContext2D, particles: Particle[], t: number, isDarkMode: boolean) => {
+  for (const p of particles) {
+    const pulse = Math.sin(t * 0.001 + p.pulseOffset) * 0.3 + 0.7;
+    const alpha = p.opacity * pulse;
+
+    // Soft glow from two translucent discs (no gradient objects).
+    ctx.fillStyle = isDarkMode ? `rgba(125, 211, 252, ${alpha * 0.06})` : `rgba(99, 102, 241, ${alpha * 0.05})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isDarkMode ? `rgba(125, 211, 252, ${alpha * 0.12})` : `rgba(99, 102, 241, ${alpha * 0.10})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isDarkMode ? `rgba(186, 230, 253, ${alpha})` : `rgba(99, 102, 241, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
+
+export default function GridBackground({ isDarkMode, children, paused = false }: GridBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const animationRef = useRef<number>(0);
   const particlesRef = useRef<Particle[]>([]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const wrapper = wrapperRef.current;
-    if (!canvas || !wrapper) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const PARTICLE_COUNT = 60;
-    const CONNECTION_DIST = 170;
-    const GRID_CELL = 80;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shouldAnimate = !paused && !reduceMotion;
+    let frameId = 0;
+    let resizeTimer = 0;
 
-    const getFullHeight = () =>
-      Math.max(wrapper.scrollHeight, document.documentElement.scrollHeight, window.innerHeight);
+    // The canvas is the size of the SCREEN (it is position: fixed below), not
+    // the size of the whole page. It used to be as wide as the screen and as
+    // tall as the entire scrollable page, which is millions of pixels that
+    // had to be cleared, redrawn and re-uploaded to the GPU 60 times a
+    // second. Turning a phone sideways makes the screen wider, which made
+    // that bitmap even bigger.
+    const applySize = (): boolean => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (w === canvas.width && Math.abs(h - canvas.height) < RESIZE_HEIGHT_TOLERANCE) return false;
+      canvas.width = w;
+      canvas.height = h;
+      return true;
+    };
 
-    const resize = () => {
+    // Particles are kept in a ref, so toggling dark mode or pausing does not
+    // scatter them to new positions.
+    if (particlesRef.current.length === 0) {
       canvas.width = window.innerWidth;
-      canvas.height = getFullHeight();
-    };
+      canvas.height = window.innerHeight;
+      particlesRef.current = makeParticles(canvas.width, canvas.height);
+    } else if (applySize()) {
+      particlesRef.current = makeParticles(canvas.width, canvas.height);
+    }
 
-    const initParticles = () => {
-      particlesRef.current = Array.from({ length: PARTICLE_COUNT }, () => ({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        vx: (Math.random() - 0.5) * 0.28,
-        vy: (Math.random() - 0.5) * 0.28,
-        size: Math.random() * 1.4 + 0.7,
-        opacity: Math.random() * 0.35 + 0.25,
-        pulseOffset: Math.random() * Math.PI * 2,
-      }));
-    };
-
-    const drawGrid = (t: number) => {
-      const cols = Math.ceil(canvas.width / GRID_CELL) + 1;
-      const rows = Math.ceil(canvas.height / GRID_CELL) + 1;
-
-      ctx.strokeStyle = isDarkMode
-        ? 'rgba(148, 163, 184, 0.04)'
-        : 'rgba(100, 116, 139, 0.07)';
-      ctx.lineWidth = 0.5;
-
-      for (let c = 0; c < cols; c++) {
-        ctx.beginPath();
-        ctx.moveTo(c * GRID_CELL, 0);
-        ctx.lineTo(c * GRID_CELL, canvas.height);
-        ctx.stroke();
-      }
-      for (let r = 0; r < rows; r++) {
-        ctx.beginPath();
-        ctx.moveTo(0, r * GRID_CELL);
-        ctx.lineTo(canvas.width, r * GRID_CELL);
-        ctx.stroke();
-      }
-
-      // Subtle pulsing dots at intersections only
-      for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-          const pulse = Math.sin(t * 0.0007 + c * 0.31 + r * 0.47) * 0.5 + 0.5;
-          ctx.beginPath();
-          ctx.arc(c * GRID_CELL, r * GRID_CELL, 0.9, 0, Math.PI * 2);
-          ctx.fillStyle = isDarkMode
-            ? `rgba(56, 189, 248, ${0.12 * pulse})`
-            : `rgba(99, 102, 241, ${0.10 * pulse})`;
-          ctx.fill();
-        }
-      }
-    };
-
-    const drawConnections = (particles: Particle[]) => {
-      for (let i = 0; i < particles.length; i++) {
-        for (let j = i + 1; j < particles.length; j++) {
-          const dx = particles[i].x - particles[j].x;
-          const dy = particles[i].y - particles[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < CONNECTION_DIST) {
-            const strength = 1 - dist / CONNECTION_DIST;
-            const alpha = strength * (isDarkMode ? 0.13 : 0.09);
-            const grad = ctx.createLinearGradient(
-              particles[i].x, particles[i].y,
-              particles[j].x, particles[j].y
-            );
-            if (isDarkMode) {
-              grad.addColorStop(0, `rgba(56, 189, 248, ${alpha})`);
-              grad.addColorStop(0.5, `rgba(99, 102, 241, ${alpha * 1.3})`);
-              grad.addColorStop(1, `rgba(56, 189, 248, ${alpha})`);
-            } else {
-              grad.addColorStop(0, `rgba(99, 102, 241, ${alpha})`);
-              grad.addColorStop(0.5, `rgba(59, 130, 246, ${alpha * 1.3})`);
-              grad.addColorStop(1, `rgba(99, 102, 241, ${alpha})`);
-            }
-            ctx.beginPath();
-            ctx.moveTo(particles[i].x, particles[i].y);
-            ctx.lineTo(particles[j].x, particles[j].y);
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = strength * 0.7;
-            ctx.stroke();
-          }
-        }
-      }
-    };
-
-    const drawParticles = (particles: Particle[], t: number) => {
-      particles.forEach((p) => {
-        const pulse = Math.sin(t * 0.001 + p.pulseOffset) * 0.3 + 0.7;
-        const alpha = p.opacity * pulse;
-
-        const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 5);
-        glow.addColorStop(0, isDarkMode
-          ? `rgba(125, 211, 252, ${alpha * 0.28})`
-          : `rgba(99, 102, 241, ${alpha * 0.2})`);
-        glow.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 5, 0, Math.PI * 2);
-        ctx.fillStyle = glow;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = isDarkMode
-          ? `rgba(186, 230, 253, ${alpha})`
-          : `rgba(99, 102, 241, ${alpha})`;
-        ctx.fill();
-      });
-    };
-
-    const animate = (t: number) => {
-      const newH = getFullHeight();
-      if (Math.abs(canvas.height - newH) > 10) {
-        canvas.height = newH;
-        initParticles();
-      }
-
+    const draw = (t: number) => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawGrid(t);
+      drawGrid(ctx, canvas.width, canvas.height, t, window.scrollY, isDarkMode);
+      drawConnections(ctx, particlesRef.current, isDarkMode);
+      drawParticles(ctx, particlesRef.current, t, isDarkMode);
+    };
 
-      const particles = particlesRef.current;
-      particles.forEach((p) => {
+    const step = () => {
+      const w = canvas.width;
+      const h = canvas.height;
+      for (const p of particlesRef.current) {
         p.x += p.vx;
         p.y += p.vy;
-        if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
-        if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
-      });
-
-      drawConnections(particles);
-      drawParticles(particles, t);
-
-      animationRef.current = requestAnimationFrame(animate);
+        if (p.x < 0 || p.x > w) p.vx *= -1;
+        if (p.y < 0 || p.y > h) p.vy *= -1;
+      }
     };
 
-    resize();
-    initParticles();
-    animationRef.current = requestAnimationFrame(animate);
+    const loop = (t: number) => {
+      step();
+      draw(t);
+      frameId = requestAnimationFrame(loop);
+    };
 
-    const handleResize = () => { resize(); initParticles(); };
-    window.addEventListener('resize', handleResize);
+    if (shouldAnimate) {
+      frameId = requestAnimationFrame(loop);
+    } else {
+      // Paused, or the person asked their device for reduced motion:
+      // draw one still frame and stop.
+      draw(performance.now());
+    }
+
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (applySize()) {
+          particlesRef.current = makeParticles(canvas.width, canvas.height);
+          if (!shouldAnimate) draw(performance.now());
+        }
+      }, 150);
+    };
+
+    // Do not burn battery on a tab nobody is looking at.
+    const onVisibility = () => {
+      cancelAnimationFrame(frameId);
+      if (!document.hidden && shouldAnimate) frameId = requestAnimationFrame(loop);
+    };
+
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      cancelAnimationFrame(animationRef.current);
-      window.removeEventListener('resize', handleResize);
+      cancelAnimationFrame(frameId);
+      window.clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [isDarkMode]);
+  }, [isDarkMode, paused]);
 
   return (
     <div
-      ref={wrapperRef}
       style={{
         position: 'relative',
         width: '100%',
@@ -210,8 +253,9 @@ export default function GridBackground({ isDarkMode, children }: GridBackgroundP
 
       <canvas
         ref={canvasRef}
+        aria-hidden="true"
         style={{
-          position: 'absolute',
+          position: 'fixed',
           top: 0,
           left: 0,
           width: '100%',
@@ -227,5 +271,3 @@ export default function GridBackground({ isDarkMode, children }: GridBackgroundP
     </div>
   );
 }
-
-

@@ -171,7 +171,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
 }, []);
 
   return (
-      <GridBackground isDarkMode={isDarkMode}>
+      <GridBackground isDarkMode={isDarkMode} paused={Boolean(authMode) || showEmailSent || showResetSent || Boolean(isRecovering)}>
       <div className={`font-sans relative overflow-x-hidden w-full ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
 
       {/* 1. Header Navigation Bar */}
@@ -416,9 +416,10 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
 
           {/* 3. POP-UP INTERACTIVE MODAL OVERLAY */}
           {authMode && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" onClick={() => setAuthMode(null)}>
+            <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-md" onClick={() => setAuthMode(null)}>
+              <div className="flex min-h-full items-center justify-center p-4">
               {/* Modal Card Layout Container */}
-              <div className="w-full max-w-4xl rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] text-white border border-slate-800 flex flex-col md:flex-row relative max-h-[90vh] md:max-h-none" onClick={(e) => e.stopPropagation()}>
+              <div className="w-full max-w-4xl rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] text-white border border-slate-800 flex flex-col md:flex-row relative" onClick={(e) => e.stopPropagation()}>
                 {/* Close Button Top Right */}
                 <button onClick={() => setAuthMode(null)} className="absolute top-4 right-4 z-50 p-2 rounded-full bg-black/40 hover:bg-black/70 text-slate-400 hover:text-white transition-colors cursor-pointer" aria-label="Close Modal">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -560,6 +561,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                 </div>
               </div>
             </div>
+          </div>
           )}
 
           {/* Email Verification Sent Modal */}
