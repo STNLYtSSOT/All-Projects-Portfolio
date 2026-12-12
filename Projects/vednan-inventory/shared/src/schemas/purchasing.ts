@@ -245,11 +245,13 @@ export const CreateInvoiceRequest = z
   })
   .superRefine((v, ctx) => {
     checkInvoice(v, ctx);
-    const total = v.lines.reduce(
-      (s, l) => s + (l.lineTotal ? toPesewas(l.lineTotal) : Math.round(toPesewas(l.unitCost) * l.qty)),
-      0,
-    );
-    const paid = v.payments.reduce((s, p) => s + toPesewas(p.amount), 0);
+    // Refinements can run even when a field already failed, so only total up valid amounts.
+    const cents = (m: unknown) => (typeof m === 'string' && Money.safeParse(m).success ? toPesewas(m) : null);
+    const lineTotals = v.lines.map((l) => (l.lineTotal !== undefined ? cents(l.lineTotal) : cents(l.unitCost) === null ? null : Math.round(cents(l.unitCost)! * l.qty)));
+    const paidParts = v.payments.map((p) => cents(p.amount));
+    if (lineTotals.includes(null) || paidParts.includes(null)) return;
+    const total = (lineTotals as number[]).reduce((s, n) => s + n, 0);
+    const paid = (paidParts as number[]).reduce((s, n) => s + n, 0);
     if (paid > total)
       ctx.addIssue({ code: 'custom', path: ['payments'], message: 'Payments are more than the invoice total' });
   });

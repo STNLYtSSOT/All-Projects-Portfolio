@@ -2,9 +2,9 @@
  * Status always shows as icon + words, never colour alone, so it reads for
  * colour-blind staff and on a black-and-white printout.
  */
-import type { ExpiryStatus, StockStatus } from '@vednan/shared';
-import { AlertTriangle, CalendarClock, CalendarX2, CheckCircle2, CircleSlash, type LucideIcon } from 'lucide-react';
-import { EXPIRY_LABEL, STOCK_STATUS_LABEL } from '../../lib/format.ts';
+import type { ExpiryStatus, InvoiceStatus, PaymentState, PaymentStatus, StockStatus } from '@vednan/shared';
+import { AlertTriangle, Ban, CalendarClock, CalendarX2, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock3, FileClock, PackageCheck, Undo2, type LucideIcon } from 'lucide-react';
+import { EXPIRY_LABEL, PAYMENT_STATE_LABEL, PAYMENT_STATUS_LABEL, STOCK_STATUS_LABEL } from '../../lib/format.ts';
 
 function Badge({ icon: Icon, tone, children }: { icon: LucideIcon; tone: string; children: string }) {
   return (
@@ -26,4 +26,23 @@ export function ExpiryBadge({ status, label }: { status: ExpiryStatus; label?: s
   if (status === 'within_30') return <Badge icon={CalendarClock} tone="badge-warning">{label ?? EXPIRY_LABEL.within_30}</Badge>;
   if (status === 'within_60' || status === 'within_90') return <Badge icon={CalendarClock} tone="badge-info">{label ?? EXPIRY_LABEL[status]}</Badge>;
   return <Badge icon={CheckCircle2} tone="badge-ghost">{label ?? EXPIRY_LABEL.ok}</Badge>;
+}
+
+export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
+  if (status === 'draft') return <Badge icon={FileClock} tone="badge-info">Waiting to receive</Badge>;
+  if (status === 'voided') return <Badge icon={Ban} tone="badge-ghost">Voided</Badge>;
+  return <Badge icon={PackageCheck} tone="badge-success">Received</Badge>;
+}
+
+export function PaymentStateBadge({ state }: { state: PaymentState }) {
+  if (state === 'paid') return <Badge icon={CheckCircle2} tone="badge-success">{PAYMENT_STATE_LABEL.paid}</Badge>;
+  if (state === 'part_paid') return <Badge icon={CircleDot} tone="badge-warning">{PAYMENT_STATE_LABEL.part_paid}</Badge>;
+  return <Badge icon={CircleDashed} tone="badge-error">{PAYMENT_STATE_LABEL.unpaid}</Badge>;
+}
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  if (status === 'pending') return <Badge icon={Clock3} tone="badge-warning">{PAYMENT_STATUS_LABEL.pending}</Badge>;
+  if (status === 'bounced') return <Badge icon={Undo2} tone="badge-error">{PAYMENT_STATUS_LABEL.bounced}</Badge>;
+  if (status === 'voided') return <Badge icon={Ban} tone="badge-ghost">{PAYMENT_STATUS_LABEL.voided}</Badge>;
+  return <Badge icon={CheckCircle2} tone="badge-success">{PAYMENT_STATUS_LABEL.cleared}</Badge>;
 }

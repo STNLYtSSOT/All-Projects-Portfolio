@@ -143,3 +143,20 @@ describe('money and stock rules', () => {
     expect(expiryStatus('2026-12-11', today)).toBe('expired');
   });
 });
+
+describe('createInvoice validation with half-filled input', () => {
+  it('reports field errors instead of throwing on blank amounts', async () => {
+    const { CreateInvoiceRequest } = await import('../src/index.ts');
+    const r = CreateInvoiceRequest.safeParse({
+      register: 'medication',
+      supplierId: null,
+      invoiceDate: '2026-12-12',
+      lines: [{ productId: null, description: '', qty: 1, unitCost: '' }],
+      payments: [{ amount: '', method: 'cash', paidOn: '2026-12-12' }],
+    });
+    expect(r.success).toBe(false);
+    const paths = r.error!.issues.map((i) => i.path.join('.'));
+    expect(paths).toContain('lines.0.unitCost');
+    expect(paths).toContain('supplierId');
+  });
+});
