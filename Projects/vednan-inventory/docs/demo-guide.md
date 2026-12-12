@@ -1,0 +1,55 @@
+# Clickable demo: guide for the client review
+
+The demo is the real app running on sample data inside the browser. Nothing is
+sent to a server, and every change stays in that browser tab until you reset it
+(menu at the bottom left → **Reset demo data**) or close the tab.
+
+## Running it
+
+| Where | How |
+|---|---|
+| On your computer | `npm install`, then `npm run dev:web` from the project folder. Open http://localhost:5173 |
+| As a link for the client | `npm run build:demo -w frontend`, then upload `frontend/dist/` to Cloudflare Pages (free). `_redirects` is included so page links work. |
+
+## Sign-in accounts
+
+| Person | Role | How they sign in |
+|---|---|---|
+| Ama Owusu (`ama`) | Administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
+| Kwame Asante (`kwame`) | Manager | Password `Vednan-Demo-2026`, then any 6-digit code |
+| Efua Boateng (`efua`) | Storekeeper | PIN `246810` |
+| Yaw Darko (`yaw`) | Accounts | PIN `246810` |
+| Akosua Mensah (`akosua`) | Viewer | PIN `246810` |
+
+The sign-in page has buttons that fill these in.
+
+## A 15-minute walk-through
+
+1. **Storekeeper (efua)**
+   - Dashboard: stock value, what needs reordering, what is expiring.
+   - **Receive stock**: enter a medication invoice with two lines, a batch number and expiry for each. Save and receive.
+   - **Issue stock**: send Hydrocortisone to Ward A. The plan shows it skips expired batches and takes the earliest expiry first.
+   - **Counts & adjustments → Stock counts**: start a count, type what is on the shelf, submit.
+2. **Accounts (yaw)**
+   - **Payments & cheques**: the cheques not yet cleared. Mark one cleared.
+   - Open an unpaid invoice from **Registers** and record a MoMo payment.
+3. **Manager (kwame)**
+   - **Counts & adjustments**: approve the waiting write-off and the count. Stock changes only now.
+   - **Reports**: monthly spend, supplier summary; try the Excel button.
+   - **Audit log**: every step above, with who did it and what changed.
+4. **Administrator (ama)**
+   - **Users & settings**: add a staff member and see the one-time PIN; approve a device; change the alert settings.
+
+## What to ask the client
+
+- Are the three registers (medication, general items, services) and their columns right?
+- Are the locations (Main store, OPD pharmacy, wards) and categories right?
+- Who should approve write-offs and counts?
+- Which reports does the accountant need, and in which format?
+- How many days before expiry should the warning start?
+
+## What the demo does not do yet
+
+- Real Excel and PDF files (the demo downloads CSV).
+- Email alerts and the daily summary.
+- Data is not saved anywhere: it is sample data for review only.

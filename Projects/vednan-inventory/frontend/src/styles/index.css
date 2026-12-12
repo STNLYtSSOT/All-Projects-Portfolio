@@ -122,3 +122,45 @@
     outline-offset: 2px;
   }
 }
+
+/* Rows of a list settle in one after another when a list loads or a filter changes. */
+@keyframes vd-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main tbody tr,
+  main ul.divide-y > li {
+    animation: vd-row-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  main tbody tr:nth-child(2),
+  main ul.divide-y > li:nth-child(2) {
+    animation-delay: 20ms;
+  }
+  main tbody tr:nth-child(3),
+  main ul.divide-y > li:nth-child(3) {
+    animation-delay: 40ms;
+  }
+  main tbody tr:nth-child(4),
+  main ul.divide-y > li:nth-child(4) {
+    animation-delay: 60ms;
+  }
+  main tbody tr:nth-child(5),
+  main ul.divide-y > li:nth-child(5) {
+    animation-delay: 80ms;
+  }
+  main tbody tr:nth-child(6),
+  main ul.divide-y > li:nth-child(6) {
+    animation-delay: 100ms;
+  }
+  main tbody tr:nth-child(7),
+  main ul.divide-y > li:nth-child(7) {
+    animation-delay: 120ms;
+  }
+  main tbody tr:nth-child(n + 8),
+  main ul.divide-y > li:nth-child(n + 8) {
+    animation-delay: 140ms;
+  }
+}

@@ -190,7 +190,7 @@ export function createSeedDb(today = isoToday()): MockDb {
     users,
     devices: users
       .filter((u) => u.pin)
-      .map((u) => ({
+      .map((u): MockDb['devices'][number] => ({
         id: id(),
         userId: u.id,
         name: 'Front desk PC',
@@ -410,6 +410,19 @@ export function createSeedDb(today = isoToday()): MockDb {
       decisionNote: null,
       ...stamp(storekeeper.id, at(addDays(today, -1), 15)),
     });
+
+  // A new tablet in the pharmacy, waiting for the admin to allow PIN sign-in on it.
+  db.devices.push({
+    id: id(),
+    userId: users.find((u) => u.username === 'akosua')!.id,
+    name: 'Pharmacy tablet',
+    approvedBy: null,
+    approvedAt: null,
+    revokedAt: null,
+    lastSeenAt: at(addDays(today, -1), 11),
+    note: 'Asked for at the pharmacy counter',
+    createdAt: at(addDays(today, -1), 11),
+  });
 
   // Sign-ins for the activity feed.
   for (const u of [admin, manager, storekeeper, accounts])
