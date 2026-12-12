@@ -74,11 +74,14 @@ export const UserListQuery = ListQuery.extend({
 });
 export type UserListQuery = z.infer<typeof UserListQuery>;
 
+/** A blank email box means no email. */
+const OptionalEmail = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.email().nullable());
+
 export const CreateUserRequest = z
   .object({
     name: RequiredText(100),
     username: Username,
-    email: z.email().nullable().optional(),
+    email: OptionalEmail.optional(),
     role: Role,
   })
   .refine((v) => !PASSWORD_ROLES.includes(v.role) || !!v.email, {
@@ -98,7 +101,7 @@ export type CreateUserResponse = z.infer<typeof CreateUserResponse>;
 export const UpdateUserRequest = z
   .object({
     name: RequiredText(100),
-    email: z.email().nullable(),
+    email: OptionalEmail,
     role: Role,
   })
   .partial();

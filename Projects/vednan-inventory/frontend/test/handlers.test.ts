@@ -319,4 +319,25 @@ describe('flows', () => {
     const after = (await call('listCheques', { query: { status: 'pending' } })).json as ResponseOf<'listCheques'>;
     expect(after.total).toBe(pending.total - 1);
   });
+
+  it('creates staff with a one-time PIN that works, and audits it', async () => {
+    await signIn('ama');
+    const r = await call('createUser', { body: { name: 'Abena Owusu', username: 'abena', email: null, role: 'storekeeper' } });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    const created = r.json as ResponseOf<'createUser'>;
+    expect(created.temporaryPin).toMatch(/^\d{6}$/);
+    expect(created.temporaryPassword ?? null).toBeNull();
+    const log = (await call('listAudit', { query: { action: 'create', q: 'abena' } })).json as ResponseOf<'listAudit'>;
+    expect(log.total).toBeGreaterThan(0);
+    expect(JSON.stringify(log.data)).not.toMatch(/pinHash|passwordHash|"pin"|"password"/);
+    await call('logout', { body: {} });
+    const login = await call('login', { body: { method: 'pin', username: 'abena', pin: created.temporaryPin } });
+    expect(login.status, JSON.stringify(login.json)).toBe(200);
+  });
+
+  it('keeps managers out of staff accounts but lets them approve counts', async () => {
+    await signIn('kwame');
+    expect((await call('listUsers')).status).toBe(403);
+    expect((await call('listCounts')).status).toBe(200);
+  });
 });

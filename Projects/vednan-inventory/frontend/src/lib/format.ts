@@ -4,6 +4,7 @@ import type { ExpiryStatus, MovementType, StockStatus, SupplierKind } from '@ved
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const dateTimeFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short' });
+const monthYearFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
 const intFmt = new Intl.NumberFormat('en-GH');
 
 /** YYYY-MM-DD or ISO date-time to "12 Dec 2026". */
@@ -19,6 +20,11 @@ export function formatDateTime(d: string) {
 /** "2026-03" to "Mar". */
 export function formatMonth(ym: string) {
   return monthFmt.format(new Date(`${ym}-01T00:00:00`));
+}
+
+/** "2026-01" → "January 2026", for tables. */
+export function formatMonthYear(ym: string) {
+  return monthYearFmt.format(new Date(`${ym}-01T00:00:00`));
 }
 
 export function formatInt(n: number) {
