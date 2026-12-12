@@ -26,8 +26,24 @@ import type { MockDb, UserRow } from './store.ts';
 let db: MockDb | null = null;
 export const mockOptions = { latencyMs: 0 };
 
+const SESSION_KEY = 'vednan-mock-session';
+const storage = () => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
+
+/**
+ * The real API keeps the session in a cookie; the demo keeps the signed-in username
+ * in sessionStorage so a page reload does not sign you out. (Demo data itself resets on reload.)
+ */
+export function rememberSession(username: string | null) {
+  if (username) storage()?.setItem(SESSION_KEY, username);
+  else storage()?.removeItem(SESSION_KEY);
+}
+
 export function getDb(): MockDb {
-  db ??= createSeedDb();
+  if (!db) {
+    db = createSeedDb();
+    const username = storage()?.getItem(SESSION_KEY);
+    db.sessionUserId = db.users.find((u) => u.username === username && u.isActive)?.id ?? null;
+  }
   return db;
 }
 

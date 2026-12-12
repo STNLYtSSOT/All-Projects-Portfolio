@@ -35,7 +35,7 @@ import {
   writeLines,
   type Ctx,
 } from './ops.ts';
-import { errorResponse, getDb, inRange, paginate, route } from './route.ts';
+import { errorResponse, getDb, inRange, paginate, rememberSession, route } from './route.ts';
 import type { MockDb, UserRow } from './store.ts';
 import * as V from './views.ts';
 
@@ -229,12 +229,14 @@ export const handlers = {
     u.failedAttempts = 0;
     u.lastLoginAt = ctx.now;
     db.sessionUserId = u.id;
+    rememberSession(u.username);
     audit({ ...ctx, userId: u.id }, 'sign_in', 'session', null, null, null);
     return session(db, u);
   }),
   logout: route('logout', ({ db, ctx }) => {
     audit(ctx, 'sign_out', 'session', null, null, null);
     db.sessionUserId = null;
+    rememberSession(null);
     return { ok: true as const };
   }),
   me: route('me', ({ db, user }) => session(db, user!)),

@@ -1,0 +1,245 @@
+/**
+ * Sign-in: username + 6-digit PIN for desk roles (approved devices), or
+ * password + authenticator code for Admin and Manager.
+ */
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Username, type LoginRequest } from '@vednan/shared';
+import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useState, type FormEvent } from 'react';
+import { useForm } from 'react-hook-form';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { z } from 'zod';
+import { Landscape } from '../components/art/Landscape.tsx';
+import { Logo } from '../components/ui/Logo.tsx';
+import { PinInput } from '../components/ui/PinInput.tsx';
+import { isApiError } from '../lib/api.ts';
+import { app, ease } from '../lib/motion.ts';
+import { useLogin, useSession } from '../lib/session.tsx';
+
+type Method = 'pin' | 'password';
+
+const Form = z.object({
+  username: Username,
+  password: z.string().max(128),
+});
+
+const DEMO_ACCOUNTS = [
+  { username: 'efua', role: 'Storekeeper', method: 'pin' as const },
+  { username: 'yaw', role: 'Accounts', method: 'pin' as const },
+  { username: 'akosua', role: 'Viewer', method: 'pin' as const },
+  { username: 'kwame', role: 'Manager', method: 'password' as const },
+  { username: 'ama', role: 'Admin', method: 'password' as const },
+];
+
+function messageFor(err: unknown, method: Method): string {
+  if (isApiError(err, 'ACCOUNT_LOCKED')) return 'Too many wrong attempts. The account is locked for 15 minutes, and your administrator has been told.';
+  if (isApiError(err, 'ACCOUNT_DISABLED')) return 'This account is disabled. Ask your administrator.';
+  if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator to approve this one.';
+  if (isApiError(err, 'RATE_LIMITED')) return 'Too many attempts from this network. Wait a minute and try again.';
+  if (isApiError(err, 'INVALID_CREDENTIALS')) return method === 'pin' ? 'Wrong username or PIN.' : 'Wrong username or password.';
+  return err instanceof Error ? err.message : 'Sign-in failed. Try again.';
+}
+
+export function SignInPage() {
+  const { data: session } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const login = useLogin();
+  const [method, setMethod] = useState<Method>('pin');
+  const [pin, setPin] = useState('');
+  const [totp, setTotp] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
+
+  const form = useForm<z.input<typeof Form>, unknown, z.output<typeof Form>>({
+    resolver: zodResolver(Form),
+    defaultValues: { username: '', password: '' },
+    mode: 'onTouched',
+  });
+
+  const from = (location.state as { from?: string } | null)?.from ?? '/app';
+  if (session) return <Navigate to={from} replace />;
+
+  const submit = async (body: LoginRequest) => {
+    setError(null);
+    try {
+      await login.mutateAsync(body);
+      navigate(from, { replace: true });
+    } catch (err) {
+      if (isApiError(err, 'MFA_REQUIRED')) {
+        setNeedsCode(true);
+        return;
+      }
+      setError(messageFor(err, method));
+      setShake((n) => n + 1);
+      setPin('');
+      setTotp('');
+    }
+  };
+
+  /** Digits typed into a PIN box arrive here directly, before React state catches up. */
+  const go = (typed: { pin?: string; totp?: string } = {}) =>
+    form.handleSubmit(({ username, password }) => {
+      const p = typed.pin ?? pin;
+      const code = typed.totp ?? totp;
+      if (method === 'pin') {
+        if (p.length !== 6) return setError('Enter your 6-digit PIN.');
+        return submit({ method: 'pin', username, pin: p });
+      }
+      if (!password) return form.setError('password', { message: 'Enter your password' });
+      if (needsCode && code.length !== 6) return setError('Enter the 6-digit code from your authenticator app.');
+      return submit({ method: 'password', username, password, ...(needsCode ? { totp: code } : {}) });
+    })();
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void go();
+  };
+
+  const switchMethod = (m: Method) => {
+    setMethod(m);
+    setError(null);
+    setNeedsCode(false);
+    setPin('');
+    setTotp('');
+  };
+
+  const fillDemo = (a: (typeof DEMO_ACCOUNTS)[number]) => {
+    switchMethod(a.method);
+    form.setValue('username', a.username, { shouldValidate: true });
+    if (a.method === 'password') form.setValue('password', 'Vednan-Demo-2026');
+    else setPin('246810');
+  };
+
+  const busy = login.isPending;
+  const usernameError = form.formState.errors.username?.message;
+
+  return (
+    <div className="bg-base-100 grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
+      {/* Artwork side */}
+      <aside className="relative hidden overflow-hidden lg:block">
+        <Landscape className="absolute inset-0 size-full" />
+        <div className="from-base-100/85 via-base-100/30 absolute inset-0 bg-gradient-to-b to-transparent" />
+        <div className="relative flex h-full flex-col p-10">
+          <Link to="/" className="w-fit">
+            <Logo />
+          </Link>
+          <div className="mt-16 max-w-md">
+            <h1 className="text-5xl leading-[1.02] font-semibold tracking-[-0.03em]">
+              Good to see you.
+              <span className="block font-serif font-normal italic">Let’s check the shelves.</span>
+            </h1>
+          </div>
+          <p className="mt-auto flex items-center gap-2 text-sm text-white/90 drop-shadow">
+            <LockKeyhole className="size-4" /> Encrypted · Two-step sign-in · Every action logged
+          </p>
+        </div>
+      </aside>
+
+      {/* Form side */}
+      <main className="flex flex-col px-5 py-8 sm:px-10">
+        <div className="flex items-center justify-between lg:justify-end">
+          <Link to="/" className="lg:hidden">
+            <Logo />
+          </Link>
+          <Link to="/" className="btn btn-ghost btn-sm gap-1.5">
+            <ArrowLeft className="size-4" /> Back to site
+          </Link>
+        </div>
+
+        <div className="m-auto w-full max-w-sm py-10">
+          <h2 className="text-3xl font-semibold tracking-tight">Sign in</h2>
+          <p className="text-muted mt-1.5">Use the details your administrator gave you.</p>
+
+          <div role="tablist" aria-label="Sign-in method" className="tabs tabs-box bg-base-200 mt-6 grid grid-cols-2">
+            {(['pin', 'password'] as const).map((m) => (
+              <button key={m} role="tab" type="button" aria-selected={method === m} onClick={() => switchMethod(m)} className={`tab gap-2 ${method === m ? 'tab-active' : ''}`}>
+                {m === 'pin' ? <KeyRound className="size-4" strokeWidth={1.5} /> : <ShieldCheck className="size-4" strokeWidth={1.5} />}
+                {m === 'pin' ? 'PIN' : 'Password + 2FA'}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="username">
+                Username
+              </label>
+              <input
+                id="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                className={`input w-full ${usernameError ? 'input-error' : ''}`}
+                {...form.register('username')}
+                disabled={busy || needsCode}
+              />
+              {usernameError && <p className="text-error text-xs">{usernameError}</p>}
+            </fieldset>
+
+            <AnimatePresence mode="wait" initial={false}>
+              {method === 'pin' ? (
+                <motion.fieldset key="pin" className="fieldset" initial={{ opacity: 0, y: app.rise }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -app.rise }} transition={{ duration: app.duration, ease }}>
+                  <span className="fieldset-legend">PIN</span>
+                  <PinInput key={shake} label="6-digit PIN" value={pin} onChange={(v) => { setPin(v); setError(null); }} onComplete={(v) => void go({ pin: v })} keypad invalid={!!error} disabled={busy} />
+                </motion.fieldset>
+              ) : (
+                <motion.div key="pw" className="space-y-5" initial={{ opacity: 0, y: app.rise }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -app.rise }} transition={{ duration: app.duration, ease }}>
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor="password">
+                      Password
+                    </label>
+                    <input id="password" type="password" autoComplete="current-password" className="input w-full" {...form.register('password')} disabled={busy || needsCode} />
+                    {form.formState.errors.password && <p className="text-error text-xs">{form.formState.errors.password.message}</p>}
+                  </fieldset>
+                  <AnimatePresence>
+                    {needsCode && (
+                      <motion.fieldset className="fieldset" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: app.duration, ease }}>
+                        <span className="fieldset-legend">Authenticator code</span>
+                        <PinInput key={shake} label="6-digit authenticator code" value={totp} onChange={(v) => { setTotp(v); setError(null); }} onComplete={(v) => void go({ totp: v })} reveal invalid={!!error} disabled={busy} />
+                        <p className="text-muted text-xs">Open Google or Microsoft Authenticator and enter the code for Vednan.</p>
+                      </motion.fieldset>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {error && (
+                <motion.div role="alert" className="alert alert-error alert-soft text-sm" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                  {error}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+              {busy ? <span className="loading loading-spinner loading-sm" /> : <>{needsCode ? 'Verify and sign in' : 'Sign in'} <ArrowRight className="size-4" /></>}
+            </button>
+            {needsCode && (
+              <button type="button" className="btn btn-ghost btn-sm w-full" onClick={() => switchMethod('password')}>
+                Use a different account
+              </button>
+            )}
+          </form>
+
+          {import.meta.env.VITE_USE_MOCKS === 'true' && (
+            <div className="border-base-300 mt-8 rounded-2xl border border-dashed p-4">
+              <p className="text-muted font-mono text-[10px] tracking-widest uppercase">Demo accounts (sample data)</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {DEMO_ACCOUNTS.map((a) => (
+                  <button key={a.username} type="button" className="btn btn-xs btn-secondary rounded-full" onClick={() => fillDemo(a)}>
+                    {a.role}
+                  </button>
+                ))}
+              </div>
+              <p className="text-muted mt-2 text-xs">Admin and Manager accept any 6-digit code.</p>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
