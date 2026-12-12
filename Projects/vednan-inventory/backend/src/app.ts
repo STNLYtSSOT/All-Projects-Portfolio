@@ -15,10 +15,12 @@ import { sessionPlugin } from './http/session.ts';
 import { AppError } from './lib/errors.ts';
 import { auditHandlers } from './modules/audit.ts';
 import { authHandlers } from './modules/auth.ts';
+import { catalogueHandlers } from './modules/catalogue.ts';
+import { purchasingHandlers } from './modules/purchasing.ts';
 import { referenceHandlers } from './modules/reference.ts';
 import { userHandlers } from './modules/users.ts';
 
-export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers };
+export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers };
 
 export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers }) {
   const { db, config } = opts;
@@ -62,6 +64,10 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
       return reply.status(400).send({ error: { code: 'VALIDATION_FAILED', message: 'The request could not be read' } });
     // Database rules (triggers in 0001_rules.sql) explain themselves; pass their message on.
     const pg = (err as { cause?: { code?: string; message?: string } }).cause ?? (err as { code?: string; message?: string });
+    if (pg?.code === '23514' && pg.message) {
+      const m = /^(INVALID_STATE|INSUFFICIENT_STOCK): (.*)$/s.exec(pg.message);
+      if (m) return reply.status(409).send({ error: { code: m[1], message: m[2]!.charAt(0).toUpperCase() + m[2]!.slice(1) } });
+    }
     if (pg?.code === 'P0001') return reply.status(409).send({ error: { code: 'INVALID_STATE', message: pg.message ?? 'Not allowed' } });
     if (pg?.code === '23505') return reply.status(409).send({ error: { code: 'CONFLICT', message: 'That already exists' } });
     req.log.error({ err }, 'unhandled error');

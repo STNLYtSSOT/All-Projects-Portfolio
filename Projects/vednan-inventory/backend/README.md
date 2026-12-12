@@ -17,7 +17,7 @@ npm run dev:api -w frontend   # web app on the real API (http://localhost:5173)
 password. At first sign-in they choose a password and scan a QR code into an
 authenticator app.
 
-## What is built (day 8)
+## What is built (days 8 and 9)
 
 | Area | Endpoints |
 |---|---|
@@ -26,6 +26,16 @@ authenticator app.
 | Devices | list, approve, withdraw |
 | Settings and lists | clinic settings, banks, categories, locations |
 | Audit log | list with filters |
+| Products | list with live stock, value and first expiry; detail, create, edit; batches with stock per location; movement history |
+| Suppliers | list with invoiced, paid and owed; detail, create, edit; statement of account |
+| Invoices (all three registers) | list with filters and search, detail, create (with payments made at the same time), edit drafts, receive into stock, void |
+| Stock | stock levels by batch and location, movement ledger |
+
+Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
+stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
+zero. Voiding an invoice takes its stock back out, but only if none of it has been issued
+and its payments were voided first. Issuing, transfers, adjustments, payments after the
+fact, cheques, counts, alerts, reports and the dashboard answer 501 until day 10 and later.
 
 ## Security
 

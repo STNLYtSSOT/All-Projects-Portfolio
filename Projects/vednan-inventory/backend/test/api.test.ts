@@ -4,118 +4,15 @@
  * codes, lockout), first-sign-in setup, roles, staff management, devices,
  * settings, the audit log and the request guards.
  */
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { eq } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { API_PREFIX, buildPath, contract, type EndpointName } from '@vednan/shared';
+import { describe, expect, it } from 'vitest';
+import { API_PREFIX } from '@vednan/shared';
 import { buildApp } from '../src/app.ts';
-import { loadConfig, type Config } from '../src/config.ts';
-import type { Db } from '../src/db/client.ts';
 import * as s from '../src/db/schema.ts';
-import { hashSecret } from '../src/lib/crypto.ts';
-import { base32Decode, hotp, totpStep } from '../src/lib/totp.ts';
+import { hotp } from '../src/lib/totp.ts';
+import { Browser, PIN, PASSWORD, addUser, adminWithMfa, app, codeFor, config, db, pinUser, storeId, useApi } from './harness.ts';
 
-const ORIGIN = 'http://localhost:5173';
-const config: Config = loadConfig({
-  NODE_ENV: 'test',
-  DATABASE_URL: 'pglite:memory',
-  APP_KEY: Buffer.alloc(32, 7).toString('base64'),
-  WEB_ORIGIN: ORIGIN,
-  LOGIN_LIMIT_PER_MINUTE: '1000',
-});
-
-let client: PGlite;
-let db: Db;
-let app: FastifyInstance;
-let storeId: string;
-
-const PIN = '481516';
-const PASSWORD = 'correct-horse-battery';
-
-/** A tiny browser: keeps its own cookies (session and device). */
-class Browser {
-  cookies = new Map<string, string>();
-  async call(name: EndpointName, opts: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; origin?: string } = {}) {
-    const e = contract[name];
-    const qs = opts.query ? `?${new URLSearchParams(opts.query)}` : '';
-    const res = await app.inject({
-      method: e.method,
-      url: `${API_PREFIX}${buildPath(e.path, opts.params ?? {})}${qs}`,
-      headers: {
-        cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '),
-        origin: opts.origin ?? ORIGIN,
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0',
-        ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      payload: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    });
-    for (const c of res.cookies) {
-      if (c.value === '' || (c.expires && c.expires.getTime() < Date.now())) this.cookies.delete(c.name);
-      else this.cookies.set(c.name, c.value);
-    }
-    return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };
-  }
-}
-
-async function addUser(username: string, role: (typeof s.roleEnum.enumValues)[number], opts: { mustChange?: boolean } = {}) {
-  const password = role === 'admin' || role === 'manager';
-  const [u] = await db
-    .insert(s.users)
-    .values({
-      name: username[0]!.toUpperCase() + username.slice(1),
-      username,
-      role,
-      email: password ? `${username}@example.com` : null,
-      pinHash: password ? null : await hashSecret(PIN),
-      passwordHash: password ? await hashSecret(PASSWORD) : null,
-      mustChangeSecret: opts.mustChange ?? false,
-    })
-    .returning();
-  return u!;
-}
-
-/** The current 6-digit code for a secret, as an authenticator app would show it. */
-const codeFor = (secret: string, offsetSteps = 0) => hotp(base32Decode(secret), totpStep(Date.now()) + offsetSteps);
-
-/** Sign in an admin: first time sets up 2FA and returns its secret for later codes. */
-async function adminWithMfa(username: string) {
-  await addUser(username, 'admin');
-  const b = new Browser();
-  expect((await b.call('login', { body: { method: 'password', username, password: PASSWORD } })).status).toBe(200);
-  const setup = await b.call('startMfaSetup');
-  const confirm = await b.call('confirmMfaSetup', { body: { code: codeFor(setup.json.secret) } });
-  expect(confirm.status, JSON.stringify(confirm.json)).toBe(200);
-  return { browser: b, secret: setup.json.secret as string, recoveryCodes: confirm.json.recoveryCodes as string[] };
-}
-
-/** Sign in a PIN user on a browser an admin approves. */
-async function pinUser(admin: Browser, username: string, role: 'storekeeper' | 'accounts' | 'viewer') {
-  const u = await addUser(username, role);
-  const b = new Browser();
-  const first = await b.call('login', { body: { method: 'pin', username, pin: PIN } });
-  expect(first.json.error.code).toBe('DEVICE_NOT_APPROVED');
-  const devices = await admin.call('listDevices', { query: { q: u.name } });
-  await admin.call('approveDevice', { params: { id: devices.json.data[0].id } });
-  expect((await b.call('login', { body: { method: 'pin', username, pin: PIN } })).status).toBe(200);
-  return { browser: b, user: u };
-}
-
-beforeAll(async () => {
-  client = new PGlite();
-  db = drizzle(client, { schema: s }) as unknown as Db;
-  await migrate(drizzle(client), { migrationsFolder: new URL('../drizzle', import.meta.url).pathname });
-  const [loc] = await db.insert(s.locations).values({ name: 'Main store', type: 'store' }).returning();
-  storeId = loc!.id;
-  app = await buildApp({ db, config, logger: false });
-}, 60_000);
-
-afterAll(async () => {
-  await app?.close();
-  await client?.close();
-});
+useApi();
 
 describe('authenticator codes', () => {
   it('match the RFC 6238 test vector', () => {
