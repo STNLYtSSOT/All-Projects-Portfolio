@@ -17,7 +17,7 @@ npm run dev:api -w frontend   # web app on the real API (http://localhost:5173)
 password. At first sign-in they choose a password and scan a QR code into an
 authenticator app.
 
-## What is built (days 8 and 9)
+## What is built (days 8 to 10)
 
 | Area | Endpoints |
 |---|---|
@@ -30,12 +30,24 @@ authenticator app.
 | Suppliers | list with invoiced, paid and owed; detail, create, edit; statement of account |
 | Invoices (all three registers) | list with filters and search, detail, create (with payments made at the same time), edit drafts, receive into stock, void |
 | Stock | stock levels by batch and location, movement ledger |
+| Issuing | preview and issue, earliest expiry first (expired batches are never issued), list |
+| Transfers | move batches between locations |
+| Adjustments | request, approve, reject; stock changes only when someone other than the requester approves |
+| Payments and cheques | record, list, clear, bounce, void; cheque list by status |
+| Alerts | low stock (with suggested order and last supplier), expiring and expired batches, daily email |
 
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
 stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
 zero. Voiding an invoice takes its stock back out, but only if none of it has been issued
-and its payments were voided first. Issuing, transfers, adjustments, payments after the
-fact, cheques, counts, alerts, reports and the dashboard answer 501 until day 10 and later.
+and its payments were voided first. Stock counts, reports and the dashboard answer 501 until day 11.
+
+### Daily alert email
+
+Once a day after `DIGEST_HOUR` (default 07:00, Ghana time), the server emails low-stock and
+expiry alerts to the addresses under Users & settings, if "Email low-stock alerts" is on and there
+is something to report. Set `RESEND_API_KEY` and `MAIL_FROM` (a sender on a domain verified with
+[Resend](https://resend.com), free for 100 emails a day). Without a key the email is written to the
+server log instead.
 
 ## Security
 

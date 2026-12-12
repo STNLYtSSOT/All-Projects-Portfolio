@@ -2,13 +2,24 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate } from './db/client.ts';
+import { mailerFor, runDailyDigest } from './modules/alerts.ts';
 
 const config = loadConfig();
 const handle = await connect(config.databaseUrl);
 await migrate(handle, config.databaseUrl);
 const app = await buildApp({ db: handle.db, config });
 
+// The daily alert email: checked every 10 minutes, sent once a day after DIGEST_HOUR.
+const send = mailerFor(config, (msg) => app.log.info(msg));
+const digest = () =>
+  runDailyDigest(handle.db, config, send)
+    .then((r) => r === 'sent' && app.log.info('Daily alert email sent'))
+    .catch((err) => app.log.error({ err }, 'Daily alert email failed'));
+const timer = setInterval(digest, 10 * 60_000);
+timer.unref();
+
 const stop = async () => {
+  clearInterval(timer);
   await app.close();
   await handle.close();
   process.exit(0);
@@ -17,3 +28,4 @@ process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 
 await app.listen({ port: config.port, host: config.host });
+void digest();
