@@ -1,0 +1,46 @@
+# Vednan Medical Centre Inventory System
+
+Inventory, purchases, payments and analytics for Vednan Medical Centre.
+
+Plan: https://claude.ai/artifact/YEDUUf9HATm68oScQ94CBe
+
+## Folders
+
+| Folder | What goes there |
+|---|---|
+| `shared/` | Zod schemas, enums, permissions and the API contract used by both sides |
+| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Day 1: database schema and rules |
+| `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI. Day 1: theme and the MSW mock API |
+| `docs/` | Data model, API contract (generated), client documents |
+| `design/` | Palette, fonts, mockups, icons and images |
+
+## Getting started
+
+Needs Node 22+.
+
+```bash
+npm install
+npm run dev:web      # http://localhost:5173, served by the mock API
+npm run typecheck    # all workspaces
+npm test             # contract, database rules (real Postgres via PGlite), mocks
+```
+
+Demo sign-in (mock data only): `ama` (admin) or `kwame` (manager) with password `Vednan-Demo-2026` and any 6-digit code; `efua` (storekeeper), `yaw` (accounts), `akosua` (viewer) with PIN `246810`.
+
+## How the contract works
+
+`shared/src/contract.ts` lists every endpoint with its method, path, who may call it, and the Zod schemas for its params, query, body and response.
+
+- The **frontend** and the **MSW mocks** are typed from it, and every mock response is checked against it at runtime.
+- The **backend** (day 8 onwards) registers its Fastify routes from the same entries.
+- `npm run docs -w shared` regenerates [docs/api-contract.md](docs/api-contract.md).
+
+See [docs/data-model.md](docs/data-model.md) for the tables and the rules Postgres enforces.
+
+## Database
+
+```bash
+cp backend/.env.example backend/.env   # add the Neon connection string
+npm run db:generate                     # after changing backend/src/db/schema.ts
+npm run db:migrate -w backend
+```
