@@ -1,9 +1,11 @@
 import type { Permission } from '@vednan/shared';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useCan, useSession } from '../../lib/session.tsx';
 import { EmptyState } from '../ui/EmptyState.tsx';
 import { ShieldX } from 'lucide-react';
+
+const AccountSetup = lazy(() => import('../../pages/AccountSetup.tsx').then((m) => ({ default: m.AccountSetup })));
 
 /** Sends signed-out visitors to sign-in (and back afterwards). */
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -16,6 +18,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </div>
     );
   if (!data) return <Navigate to="/sign-in" replace state={{ from: location.pathname + location.search }} />;
+  if (data.setupNeeded?.length)
+    return (
+      <Suspense fallback={null}>
+        <AccountSetup session={data} />
+      </Suspense>
+    );
   return <>{children}</>;
 }
 

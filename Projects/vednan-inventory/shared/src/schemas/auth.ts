@@ -51,8 +51,27 @@ export const Session = z.object({
   idleExpiresAt: IsoDateTime,
   /** True when the browser is an approved device (PIN sign-in allowed). */
   deviceApproved: z.boolean(),
+  /**
+   * Steps the user must finish before anything else works: change the one-time
+   * PIN or password, then (Admin and Manager) set up the authenticator app.
+   */
+  setupNeeded: z.array(z.enum(['change_secret', 'mfa'])).default([]),
 });
 export type Session = z.infer<typeof Session>;
+
+/** Start authenticator setup: the secret to scan (shown once, as a QR code). */
+export const MfaSetupResponse = z.object({
+  secret: z.string(),
+  otpauthUrl: z.string(),
+});
+export type MfaSetupResponse = z.infer<typeof MfaSetupResponse>;
+
+export const MfaConfirmRequest = z.object({ code: TotpCode });
+export type MfaConfirmRequest = z.infer<typeof MfaConfirmRequest>;
+
+/** Ten one-time recovery codes, shown once, for when the phone is lost. */
+export const MfaConfirmResponse = z.object({ recoveryCodes: z.array(z.string()).length(10) });
+export type MfaConfirmResponse = z.infer<typeof MfaConfirmResponse>;
 
 export const ChangePinRequest = z
   .object({ currentPin: Pin, newPin: Pin })

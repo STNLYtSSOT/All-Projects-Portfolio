@@ -86,6 +86,21 @@ export const contract = {
     body: A.ChangePasswordRequest,
     response: Ok,
   }),
+  startMfaSetup: def({
+    method: 'POST',
+    path: '/auth/mfa/setup',
+    access: 'session',
+    summary: 'Admin and Manager: get a new authenticator secret to scan. Not active until confirmed.',
+    response: A.MfaSetupResponse,
+  }),
+  confirmMfaSetup: def({
+    method: 'POST',
+    path: '/auth/mfa/confirm',
+    access: 'session',
+    summary: 'Confirm the authenticator with a code; turns on 2FA and returns 10 recovery codes (shown once).',
+    body: A.MfaConfirmRequest,
+    response: A.MfaConfirmResponse,
+  }),
 
   /* ---------- Users and devices ---------- */
   listUsers: def({

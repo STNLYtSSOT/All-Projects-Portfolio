@@ -15,6 +15,13 @@
       "when": 1797076207793,
       "tag": "0001_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797085645034,
+      "tag": "0002_auth_devices",
+      "breakpoints": true
     }
   ]
 }
