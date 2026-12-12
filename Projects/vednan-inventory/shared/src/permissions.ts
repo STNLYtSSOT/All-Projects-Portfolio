@@ -1,0 +1,84 @@
+/**
+ * The Roles table from the product plan, as code. The server checks these on every
+ * request (deny by default); the UI only uses them to hide what a role cannot use.
+ */
+import type { Role } from './enums.ts';
+
+export const PERMISSIONS = [
+  'dashboard.view',
+  'stock.view',
+  'catalogue.manage', // products, categories, locations
+  'catalogue.propose', // storekeeper can propose new products for approval
+  'suppliers.view',
+  'suppliers.manage',
+  'invoices.view',
+  'invoices.receive', // record medication/general invoices and receive them into stock
+  'stock.move', // issue and transfer
+  'counts.record',
+  'adjustments.request',
+  'adjustments.approve', // approve adjustments and stock counts
+  'payments.view',
+  'payments.record',
+  'cheques.clear',
+  'services.record', // services & allowances register
+  'records.void',
+  'reports.export',
+  'reports.export_stock_only', // storekeeper: stock reports only ("own area")
+  'audit.view',
+  'users.manage',
+  'devices.manage',
+  'settings.manage', // settings, banks, backups, restore
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+const ALL = PERMISSIONS.filter((p) => p !== 'catalogue.propose' && p !== 'reports.export_stock_only');
+
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  admin: ALL,
+  manager: ALL.filter((p) => !['users.manage', 'devices.manage', 'settings.manage'].includes(p)),
+  storekeeper: [
+    'dashboard.view',
+    'stock.view',
+    'catalogue.propose',
+    'suppliers.view',
+    'suppliers.manage',
+    'invoices.view',
+    'invoices.receive',
+    'stock.move',
+    'counts.record',
+    'adjustments.request',
+    'reports.export_stock_only',
+  ],
+  accounts: [
+    'dashboard.view',
+    'stock.view',
+    'suppliers.view',
+    'suppliers.manage',
+    'invoices.view',
+    'payments.view',
+    'payments.record',
+    'cheques.clear',
+    'services.record',
+    'reports.export',
+  ],
+  viewer: [
+    'dashboard.view',
+    'stock.view',
+    'suppliers.view',
+    'invoices.view',
+    'payments.view',
+    'reports.export',
+  ],
+};
+
+export function can(role: Role, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+/** True if the role has at least one of the permissions. */
+export function canAny(role: Role, permissions: readonly Permission[]): boolean {
+  return permissions.some((p) => can(role, p));
+}
+
+/** Reports a storekeeper may export (their "own area"). */
+export const STOCK_REPORTS = ['stock-valuation', 'expiry-losses', 'movement-history'] as const;

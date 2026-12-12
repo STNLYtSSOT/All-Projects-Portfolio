@@ -1,0 +1,143 @@
+/**
+ * Read-only views: alerts, dashboard, reports and the audit log.
+ */
+import { z } from 'zod';
+import { AuditAction, ExpiryStatus, ReportFormat, ReportName, Unit } from '../enums.ts';
+import { Id, IsoDate, IsoDateTime, ListQuery, Money } from '../primitives.ts';
+
+/* ---------- Alerts ---------- */
+
+export const LowStockAlert = z.object({
+  productId: Id,
+  productName: z.string(),
+  categoryName: z.string(),
+  unit: Unit,
+  onHand: z.number().int(),
+  reorderLevel: z.number().int(),
+  reorderQty: z.number().int(),
+  /** reorderQty, or enough to get back above the reorder level, whichever is more. */
+  suggestedOrderQty: z.number().int(),
+  lastSupplierId: Id.nullable(),
+  lastSupplierName: z.string().nullable(),
+});
+export type LowStockAlert = z.infer<typeof LowStockAlert>;
+
+export const ExpiryAlert = z.object({
+  batchId: Id,
+  batchNo: z.string(),
+  productId: Id,
+  productName: z.string(),
+  expiryDate: IsoDate,
+  daysToExpiry: z.number().int(),
+  expiryStatus: ExpiryStatus,
+  onHand: z.number().int(),
+  value: Money,
+});
+export type ExpiryAlert = z.infer<typeof ExpiryAlert>;
+
+export const ExpiringQuery = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(90),
+  includeExpired: z.enum(['true', 'false']).default('true'),
+});
+
+/* ---------- Dashboard ---------- */
+
+export const MonthlySpend = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  medication: Money,
+  general: Money,
+  service: Money,
+  total: Money,
+});
+export type MonthlySpend = z.infer<typeof MonthlySpend>;
+
+export const ActivityItem = z.object({
+  at: IsoDateTime,
+  userName: z.string().nullable(),
+  action: AuditAction,
+  entity: z.string(),
+  entityId: Id.nullable(),
+  summary: z.string(),
+});
+export type ActivityItem = z.infer<typeof ActivityItem>;
+
+export const DashboardSummary = z.object({
+  generatedAt: IsoDateTime,
+  kpis: z.object({
+    stockValue: Money,
+    productCount: z.number().int(),
+    batchCount: z.number().int(),
+    itemsBelowReorder: z.number().int(),
+    itemsOutOfStock: z.number().int(),
+    expiringIn30Days: z.number().int(),
+    expiredWithStock: z.number().int(),
+    pendingCheques: z.object({ count: z.number().int(), amount: Money }),
+    spendThisMonth: Money,
+    spendLastMonth: Money,
+    outstandingToSuppliers: Money,
+  }),
+  /** Last 12 months, oldest first. */
+  spendByMonth: z.array(MonthlySpend),
+  topSuppliers: z.array(z.object({ supplierId: Id, name: z.string(), total: Money })),
+  lowStock: z.array(LowStockAlert),
+  expiring: z.array(ExpiryAlert),
+  recentActivity: z.array(ActivityItem),
+});
+export type DashboardSummary = z.infer<typeof DashboardSummary>;
+
+/* ---------- Reports ---------- */
+
+export const ReportQuery = z.object({
+  from: IsoDate.optional(),
+  to: IsoDate.optional(),
+  format: ReportFormat.default('json'),
+  supplierId: Id.optional(),
+  locationId: Id.optional(),
+});
+export type ReportQuery = z.infer<typeof ReportQuery>;
+
+export const ReportColumn = z.object({
+  key: z.string(),
+  label: z.string(),
+  type: z.enum(['text', 'number', 'money', 'date']),
+});
+
+/**
+ * Every report has the same table shape, so one screen and one exporter handle all.
+ * format=xlsx and format=pdf return a file download instead of this JSON.
+ */
+export const Report = z.object({
+  name: ReportName,
+  title: z.string(),
+  from: IsoDate.nullable(),
+  to: IsoDate.nullable(),
+  generatedAt: IsoDateTime,
+  columns: z.array(ReportColumn),
+  rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()]))),
+  totals: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).nullable(),
+});
+export type Report = z.infer<typeof Report>;
+
+/* ---------- Audit log ---------- */
+
+export const AuditEntry = z.object({
+  id: Id,
+  at: IsoDateTime,
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
+  action: AuditAction,
+  entity: z.string(),
+  entityId: Id.nullable(),
+  before: z.record(z.string(), z.unknown()).nullable(),
+  after: z.record(z.string(), z.unknown()).nullable(),
+  ip: z.string().nullable(),
+  device: z.string().nullable(),
+});
+export type AuditEntry = z.infer<typeof AuditEntry>;
+
+export const AuditQuery = ListQuery.extend({
+  userId: Id.optional(),
+  entity: z.string().max(40).optional(),
+  action: AuditAction.optional(),
+});
+export type AuditQuery = z.infer<typeof AuditQuery>;
