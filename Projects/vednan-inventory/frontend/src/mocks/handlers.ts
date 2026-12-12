@@ -43,6 +43,7 @@ const session = (db: MockDb, u: UserRow) => ({
   user: V.userView(u),
   idleExpiresAt: new Date(Date.now() + db.settings.sessionIdleMinutes * 60_000).toISOString(),
   deviceApproved: db.devices.some((d) => d.userId === u.id && d.approvedAt && !d.revokedAt),
+  setupNeeded: [...(u.mustChangeSecret ? (['change_secret'] as const) : []), ...(PASSWORD_ROLES.includes(u.role) && !u.mfaEnabled ? (['mfa'] as const) : [])],
 });
 
 const bool = (v?: 'true' | 'false') => (v === undefined ? undefined : v === 'true');
@@ -259,6 +260,18 @@ export const handlers = {
     user!.mustChangeSecret = false;
     audit(ctx, 'update', 'user', user!.id, null, { pinChanged: true });
     return { ok: true as const };
+  }),
+  startMfaSetup: route('startMfaSetup', ({ user }) => {
+    if (!PASSWORD_ROLES.includes(user!.role)) throw invalidState('Only Admin and Manager accounts use an authenticator app');
+    // Demo only: a fixed secret; any 6-digit code confirms it.
+    const secret = 'JBSWY3DPEHPK3PXP';
+    return { secret, otpauthUrl: `otpauth://totp/Vednan:${user!.username}?secret=${secret}&issuer=Vednan` };
+  }),
+  confirmMfaSetup: route('confirmMfaSetup', ({ user, ctx }) => {
+    user!.mfaEnabled = true;
+    audit(ctx, 'update', 'user', user!.id, null, { mfaEnabled: true });
+    const code = () => Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X');
+    return { recoveryCodes: Array.from({ length: 10 }, () => `${code()}-${code()}`) };
   }),
   changePassword: route('changePassword', ({ user, body, ctx }) => {
     if (user!.password !== body.currentPassword)

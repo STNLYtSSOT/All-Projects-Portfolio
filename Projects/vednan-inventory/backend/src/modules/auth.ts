@@ -1,0 +1,184 @@
+/**
+ * Sign-in, sign-out, changing your own PIN or password, and authenticator setup.
+ *
+ * Rules (from the plan's security section):
+ * - Admin and Manager: password, then a 6-digit authenticator code (or a one-time recovery code).
+ * - Storekeeper, Accounts, Viewer: 6-digit PIN, only on a browser an admin approved for them.
+ * - 5 wrong tries lock the account for 15 minutes. Every attempt is audited.
+ * - Wrong username, wrong secret and wrong method all get the same answer.
+ */
+import { PASSWORD_ROLES } from '@vednan/shared';
+import { and, eq } from 'drizzle-orm';
+import { schema as s } from '../db/client.ts';
+import type { Ctx, Handlers } from '../http/route.ts';
+import {
+  clearSessionCookie,
+  deviceToken,
+  findApprovedDevice,
+  revokeUserSessions,
+  sessionView,
+  setupNeeded,
+  startSession,
+  type UserRow,
+} from '../http/session.ts';
+import { burnTime, decrypt, encrypt, hashSecret, recoveryCode, sha256, verifySecret } from '../lib/crypto.ts';
+import { AppError, invalidState } from '../lib/errors.ts';
+import { newTotpSecret, otpauthUrl, verifyTotp } from '../lib/totp.ts';
+import { loadSettings } from './settings-store.ts';
+import { audit } from './audit.ts';
+
+export const MAX_ATTEMPTS = 5;
+export const LOCK_MINUTES = 15;
+
+const wrong = () => new AppError('INVALID_CREDENTIALS', 401, 'Wrong username or secret');
+const iso = (d: Date) => d.toISOString();
+
+async function recordFailure(ctx: Ctx, u: UserRow) {
+  const attempts = u.failedAttempts + 1;
+  const locks = attempts >= MAX_ATTEMPTS;
+  await ctx.db
+    .update(s.users)
+    .set(locks ? { failedAttempts: 0, lockedUntil: iso(new Date(ctx.now.getTime() + LOCK_MINUTES * 60_000)) } : { failedAttempts: attempts })
+    .where(eq(s.users.id, u.id));
+  await audit(ctx, 'sign_in_failed', 'session', null, null, { username: u.username }, u.id);
+  if (locks) await audit(ctx, 'lockout', 'user', u.id, null, { minutes: LOCK_MINUTES }, u.id);
+}
+
+async function checkSecondFactor(ctx: Ctx, u: UserRow, totp?: string, recovery?: string): Promise<boolean> {
+  if (!u.totpSecretEnc) return true;
+  if (totp) {
+    const step = verifyTotp(decrypt(ctx.config.appKey, u.totpSecretEnc), totp, ctx.now.getTime(), u.totpLastStep ?? -1);
+    if (step === null) return false;
+    await ctx.db.update(s.users).set({ totpLastStep: step }).where(eq(s.users.id, u.id));
+    return true;
+  }
+  if (recovery) {
+    const code = recovery.toUpperCase();
+    for (const h of u.recoveryCodeHashes) {
+      if (await verifySecret(h, code)) {
+        await ctx.db
+          .update(s.users)
+          .set({ recoveryCodeHashes: u.recoveryCodeHashes.filter((x) => x !== h) })
+          .where(eq(s.users.id, u.id));
+        await audit(ctx, 'update', 'user', u.id, null, { recoveryCodeUsed: true, recoveryCodesLeft: u.recoveryCodeHashes.length - 1 }, u.id);
+        return true;
+      }
+    }
+    return false;
+  }
+  throw new AppError('MFA_REQUIRED', 401, 'Enter the code from your authenticator app');
+}
+
+export const authHandlers: Handlers = {
+  login: async ({ body, ctx }) => {
+    const [u] = await ctx.db.select().from(s.users).where(eq(s.users.username, body.username)).limit(1);
+    const secret = body.method === 'pin' ? body.pin : body.password;
+    if (!u) {
+      await burnTime(secret);
+      throw wrong();
+    }
+    if (!u.isActive) throw new AppError('ACCOUNT_DISABLED', 403, 'This account is disabled. Ask an administrator.');
+    if (u.lockedUntil && new Date(u.lockedUntil) > ctx.now)
+      throw new AppError('ACCOUNT_LOCKED', 423, `Too many wrong tries. Try again in ${LOCK_MINUTES} minutes or ask an administrator to unlock you.`);
+
+    const usesPassword = PASSWORD_ROLES.includes(u.role);
+    const ok = body.method === 'pin' ? !usesPassword && (await verifySecret(u.pinHash, body.pin)) : usesPassword && (await verifySecret(u.passwordHash, body.password));
+    if (!ok) {
+      await recordFailure(ctx, u);
+      throw wrong();
+    }
+
+    const token = deviceToken(ctx.req, ctx.reply, ctx.config);
+    let deviceId: string | null = null;
+    if (body.method === 'password') {
+      if (!(await checkSecondFactor(ctx, u, body.totp, body.recoveryCode))) {
+        await recordFailure(ctx, u);
+        throw new AppError('INVALID_CREDENTIALS', 401, 'That code is not right. Codes change every 30 seconds.', { totp: ['Wrong code'] });
+      }
+    } else {
+      // PIN sign-in: only on a browser an administrator approved for this person.
+      const device = await findApprovedDevice(ctx.db, u.id, token);
+      if (!device) {
+        await ctx.db.insert(s.devices).values({ userId: u.id, name: ctx.device ?? 'Unknown device', deviceHash: sha256(token), lastSeenAt: iso(ctx.now), note: `Asked from ${ctx.ip ?? 'unknown address'}` });
+        await audit(ctx, 'create', 'device', null, null, { name: ctx.device, requestedFor: u.username }, u.id);
+      }
+      if (!device?.approvedAt || device.revokedAt)
+        throw new AppError('DEVICE_NOT_APPROVED', 403, 'This device is not approved for PIN sign-in yet. Ask an administrator to approve it in Users & settings → Devices.');
+      deviceId = device.id;
+      await ctx.db.update(s.devices).set({ lastSeenAt: iso(ctx.now) }).where(eq(s.devices.id, device.id));
+    }
+
+    const [fresh] = await ctx.db.update(s.users).set({ failedAttempts: 0, lockedUntil: null, lastLoginAt: iso(ctx.now) }).where(eq(s.users.id, u.id)).returning();
+    const sessionId = await startSession(ctx, fresh!, deviceId);
+    await audit(ctx, 'sign_in', 'session', sessionId, null, { method: body.method }, u.id);
+    const settings = await loadSettings(ctx.db);
+    return sessionView({
+      user: fresh!,
+      sessionId,
+      deviceId,
+      deviceApproved: body.method === 'pin',
+      idleExpiresAt: new Date(ctx.now.getTime() + settings.sessionIdleMinutes * 60_000),
+      setupNeeded: setupNeeded(fresh!),
+    });
+  },
+
+  logout: async ({ ctx }) => {
+    const a = ctx.auth!;
+    await ctx.db.update(s.sessions).set({ revokedAt: iso(ctx.now) }).where(eq(s.sessions.id, a.sessionId));
+    await audit(ctx, 'sign_out', 'session', a.sessionId, null, null);
+    clearSessionCookie(ctx.reply, ctx.config);
+    return { ok: true as const };
+  },
+
+  me: async ({ ctx }) => sessionView(ctx.auth!),
+
+  changePin: async ({ body, ctx }) => {
+    const u = ctx.auth!.user;
+    if (PASSWORD_ROLES.includes(u.role)) throw invalidState('Your account signs in with a password');
+    if (!(await verifySecret(u.pinHash, body.currentPin))) throw new AppError('INVALID_CREDENTIALS', 400, 'Your current PIN is wrong', { currentPin: ['Wrong PIN'] });
+    await ctx.db.update(s.users).set({ pinHash: await hashSecret(body.newPin), mustChangeSecret: false }).where(eq(s.users.id, u.id));
+    await revokeUserSessions(ctx.db, u.id, ctx.now, ctx.auth!.sessionId);
+    await audit(ctx, 'update', 'user', u.id, null, { pinChanged: true });
+    return { ok: true as const };
+  },
+
+  changePassword: async ({ body, ctx }) => {
+    const u = ctx.auth!.user;
+    if (!PASSWORD_ROLES.includes(u.role)) throw invalidState('Your account signs in with a PIN');
+    if (!(await verifySecret(u.passwordHash, body.currentPassword)))
+      throw new AppError('INVALID_CREDENTIALS', 400, 'Your current password is wrong', { currentPassword: ['Wrong password'] });
+    if (body.newPassword === body.currentPassword) throw new AppError('VALIDATION_FAILED', 400, 'Choose a new password', { newPassword: ['Must differ from the current one'] });
+    if (body.newPassword.toLowerCase().includes(u.username.toLowerCase()))
+      throw new AppError('VALIDATION_FAILED', 400, 'Do not use your username in the password', { newPassword: ['Contains your username'] });
+    await ctx.db.update(s.users).set({ passwordHash: await hashSecret(body.newPassword), mustChangeSecret: false }).where(eq(s.users.id, u.id));
+    await revokeUserSessions(ctx.db, u.id, ctx.now, ctx.auth!.sessionId);
+    await audit(ctx, 'update', 'user', u.id, null, { passwordChanged: true });
+    return { ok: true as const };
+  },
+
+  startMfaSetup: async ({ ctx }) => {
+    const u = ctx.auth!.user;
+    if (!PASSWORD_ROLES.includes(u.role)) throw invalidState('Only Admin and Manager accounts use an authenticator app');
+    // Once 2FA is on, changing it needs an administrator reset, so a stolen session cannot swap the phone.
+    if (u.totpSecretEnc) throw invalidState('Two-step sign-in is already set up. Ask another administrator to reset it if you changed phones.');
+    const secret = newTotpSecret();
+    await ctx.db.update(s.users).set({ totpPendingEnc: encrypt(ctx.config.appKey, secret) }).where(eq(s.users.id, u.id));
+    return { secret, otpauthUrl: otpauthUrl(secret, u.username) };
+  },
+
+  confirmMfaSetup: async ({ body, ctx }) => {
+    const u = ctx.auth!.user;
+    if (!u.totpPendingEnc) throw invalidState('Start the authenticator setup first');
+    const secret = decrypt(ctx.config.appKey, u.totpPendingEnc);
+    const step = verifyTotp(secret, body.code, ctx.now.getTime());
+    if (step === null) throw new AppError('VALIDATION_FAILED', 400, 'That code is not right', { code: ['Wrong code. Check the time on your phone and try the newest code.'] });
+    const codes = Array.from({ length: 10 }, recoveryCode);
+    const hashes = await Promise.all(codes.map((c) => hashSecret(c)));
+    await ctx.db
+      .update(s.users)
+      .set({ totpSecretEnc: u.totpPendingEnc, totpPendingEnc: null, totpLastStep: step, recoveryCodeHashes: hashes })
+      .where(and(eq(s.users.id, u.id)));
+    await audit(ctx, 'update', 'user', u.id, null, { mfaEnabled: true });
+    return { recoveryCodes: codes };
+  },
+};
