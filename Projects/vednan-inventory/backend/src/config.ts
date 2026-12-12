@@ -27,6 +27,12 @@ const Env = z.object({
   SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
   /** Sign-in attempts allowed per minute from one address. */
   LOGIN_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+  /** Optional. Sends the daily alert email through Resend (resend.com, free for 100 a day). */
+  RESEND_API_KEY: z.string().optional(),
+  /** The sender, on a domain verified with Resend. */
+  MAIL_FROM: z.string().default('Vednan Stock <alerts@example.com>'),
+  /** Hour of the day (UTC, which is Ghana time) after which the daily alert email goes out. */
+  DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
 });
 
 export type Config = {
@@ -40,6 +46,9 @@ export type Config = {
   trustProxy: boolean;
   sessionMaxHours: number;
   loginLimitPerMinute: number;
+  resendApiKey: string | null;
+  mailFrom: string;
+  digestHour: number;
 };
 
 export function loadConfig(source: Record<string, string | undefined> = process.env): Config {
@@ -60,5 +69,8 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     trustProxy: e.TRUST_PROXY,
     sessionMaxHours: e.SESSION_MAX_HOURS,
     loginLimitPerMinute: e.LOGIN_LIMIT_PER_MINUTE,
+    resendApiKey: e.RESEND_API_KEY || null,
+    mailFrom: e.MAIL_FROM,
+    digestHour: e.DIGEST_HOUR,
   };
 }

@@ -119,8 +119,8 @@ async function invoiceList(db: Q, query: { page: number; limit: number; q?: stri
 }
 
 /** Payment rows with the names the payments and cheques lists show. */
-export async function paymentViews(db: Q, where: SQL | undefined): Promise<PaymentListItem[]> {
-  const rows = await db
+export async function paymentViews(db: Q, where: SQL | undefined, page?: { limit: number; offset: number; order: SQL[] }): Promise<PaymentListItem[]> {
+  const q = db
     .select({
       p: s.payments,
       bankName: s.banks.name,
@@ -136,7 +136,8 @@ export async function paymentViews(db: Q, where: SQL | undefined): Promise<Payme
     .leftJoin(s.suppliers, eq(s.suppliers.id, s.invoices.supplierId))
     .leftJoin(s.banks, eq(s.banks.id, s.payments.bankId))
     .where(where)
-    .orderBy(asc(s.payments.paidOn), asc(s.payments.createdAt));
+    .orderBy(...(page?.order ?? [asc(s.payments.paidOn), asc(s.payments.createdAt)]));
+  const rows = page ? await q.limit(page.limit).offset(page.offset) : await q;
   return rows.map(({ p, notes, first, ...names }) => ({ ...paymentOut(p), ...names, description: first ?? notes ?? '' }));
 }
 
