@@ -261,7 +261,8 @@ export function createSeedDb(today = isoToday()): MockDb {
   };
 
   // Walk day by day so stock exists before it is issued.
-  for (let d = 0; d <= 365; d++) {
+  // Up to yesterday: today starts empty, so nothing in the demo is "later today" than the clock.
+  for (let d = 0; d < 365; d++) {
     const date = addDays(start, d);
     const age = 365 - d;
     db.today = date; // FEFO and expiry checks run as of the simulated day

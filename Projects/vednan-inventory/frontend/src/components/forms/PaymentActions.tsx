@@ -2,7 +2,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatGHS, type PaymentListItem } from '@vednan/shared';
 import { Ban, CheckCircle2, MoreHorizontal, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import type React from 'react';
+import { useId, useState } from 'react';
 import { api } from '../../lib/api.ts';
 import { todayIso } from '../../lib/format.ts';
 import { useCan } from '../../lib/session.tsx';
@@ -17,6 +18,7 @@ export function PaymentActions({ payment: p }: { payment: PaymentListItem }) {
   const qc = useQueryClient();
   const { can } = useCan();
   const [dialog, setDialog] = useState<'clear' | 'bounce' | 'void' | null>(null);
+  const uid = useId().replace(/:/g, '');
   const [clearedOn, setClearedOn] = useState(todayIso());
   const clear = useMutation({
     mutationFn: () => api('clearCheque', { params: { id: p.id }, body: { clearedOn } }),
@@ -37,27 +39,26 @@ export function PaymentActions({ payment: p }: { payment: PaymentListItem }) {
   const what = `${formatGHS(p.amount)}${p.chequeNo ? `, cheque ${p.chequeNo}` : ''}${p.supplierName ? ` to ${p.supplierName}` : ''}`;
   return (
     <>
-      <div className="dropdown dropdown-end">
-        <button type="button" tabIndex={0} className="btn btn-ghost btn-sm btn-circle" aria-label="Payment actions">
-          <MoreHorizontal className="size-4" />
-        </button>
-        <ul tabIndex={0} className="dropdown-content menu bg-base-100 border-base-300 rounded-box z-20 w-48 border p-1 shadow-lg">
-          {items.map((it) => (
-            <li key={it.key}>
-              <button
-                type="button"
-                className={it.key === 'clear' ? '' : 'text-error'}
-                onClick={() => {
-                  (document.activeElement as HTMLElement | null)?.blur();
-                  setDialog(it.key);
-                }}
-              >
-                <it.icon className="size-4" /> {it.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* Popover menu: sits in the top layer, so table scroll areas cannot clip it. */}
+      <button type="button" className="btn btn-ghost btn-sm btn-circle" aria-label="Payment actions" popoverTarget={`pm-${uid}`} style={{ anchorName: `--pm-${uid}` } as React.CSSProperties}>
+        <MoreHorizontal className="size-4" />
+      </button>
+      <ul popover="auto" id={`pm-${uid}`} className="dropdown dropdown-end menu bg-base-100 border-base-300 rounded-box w-48 border p-1 shadow-lg" style={{ positionAnchor: `--pm-${uid}` } as React.CSSProperties}>
+        {items.map((it) => (
+          <li key={it.key}>
+            <button
+              type="button"
+              className={it.key === 'clear' ? '' : 'text-error'}
+              onClick={() => {
+                document.getElementById(`pm-${uid}`)?.hidePopover();
+                setDialog(it.key);
+              }}
+            >
+              <it.icon className="size-4" /> {it.label}
+            </button>
+          </li>
+        ))}
+      </ul>
 
       <Modal
         open={dialog === 'clear'}

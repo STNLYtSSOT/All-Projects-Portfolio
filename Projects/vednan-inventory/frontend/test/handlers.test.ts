@@ -292,4 +292,31 @@ describe('flows', () => {
     expect(st.closingBalance).toBe(s.balance);
     expect(st.entries.some((e) => /_/.test(e.description))).toBe(false);
   });
+
+  it('plans issues earliest-expiry-first and skips expired stock', async () => {
+    await signIn('efua');
+    const db = getDb();
+    const hyd = db.products.find((p) => p.name === 'Hydrocortisone')!;
+    const loc = db.locations[0]!.id;
+    const r = await call('previewIssue', { body: { locationId: loc, lines: [{ productId: hyd.id, qty: 5 }] } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const line = (r.json as ResponseOf<'previewIssue'>).lines[0]!;
+    expect(line.ok).toBe(true);
+    expect(line.allocations.every((a) => a.expiryStatus !== 'expired')).toBe(true);
+    const dates = line.allocations.map((a) => a.expiryDate);
+    expect(dates).toEqual([...dates].sort());
+    expect(line.warning).toMatch(/expired/);
+    const tooMany = await call('previewIssue', { body: { locationId: loc, lines: [{ productId: hyd.id, qty: 100000 }] } });
+    expect((tooMany.json as ResponseOf<'previewIssue'>).lines[0]!.ok).toBe(false);
+  });
+
+  it('clears a pending cheque and it leaves the pending list', async () => {
+    await signIn('yaw');
+    const pending = (await call('listCheques', { query: { status: 'pending' } })).json as ResponseOf<'listCheques'>;
+    const cheque = pending.data[0]!;
+    const r = await call('clearCheque', { params: { id: cheque.id }, body: { clearedOn: getDb().today } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const after = (await call('listCheques', { query: { status: 'pending' } })).json as ResponseOf<'listCheques'>;
+    expect(after.total).toBe(pending.total - 1);
+  });
 });
