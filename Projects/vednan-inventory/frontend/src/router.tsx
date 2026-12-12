@@ -4,6 +4,7 @@
  */
 import { createBrowserRouter, Navigate } from 'react-router';
 import { NAV } from './components/shell/nav.ts';
+import { NotFoundInApp, RouteError } from './pages/RouteError.tsx';
 
 /** Screens that exist; the rest of the menu shows a placeholder until its day. */
 const BUILT = new Set(['/app', '/app/stock', '/app/suppliers', '/app/registers', '/app/receive', '/app/issue', '/app/payments', '/app/counts', '/app/reports', '/app/audit', '/app/settings']);
@@ -14,7 +15,12 @@ export const router = createBrowserRouter([
   {
     path: '/app',
     lazy: () => import('./pages/AppRoot.tsx').then((m) => ({ Component: m.AppRoot })),
+    errorElement: <RouteError />,
     children: [
+      {
+        // Errors in one screen show inside the app frame, so the menu still works.
+        errorElement: <RouteError />,
+        children: [
       { index: true, lazy: () => import('./pages/Dashboard.tsx').then((m) => ({ Component: m.DashboardPage })) },
       { path: 'stock', lazy: () => import('./pages/Stock.tsx').then((m) => ({ Component: m.StockPage })) },
       { path: 'stock/:id', lazy: () => import('./pages/ProductDetail.tsx').then((m) => ({ Component: m.ProductDetailPage })) },
@@ -34,6 +40,9 @@ export const router = createBrowserRouter([
         path: n.to.replace('/app/', ''),
         lazy: () => import('./pages/Placeholder.tsx').then((m) => ({ Component: () => <m.GuardedPlaceholder item={n} /> })),
       })),
+      { path: '*', element: <NotFoundInApp /> },
+        ],
+      },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

@@ -4,14 +4,16 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { ROLE_LABELS } from '@vednan/shared';
-import { Bell, ChevronsUpDown, LogOut, Menu, Moon, MoreHorizontal, Search, Sun } from 'lucide-react';
+import { Bell, ChevronsUpDown, FlaskConical, LogOut, Menu, Moon, MoreHorizontal, RotateCcw, Search, Sun } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useMemo, useRef, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../../lib/api.ts';
+import { IS_DEMO, resetDemoData } from '../../lib/demo.ts';
 import { app, ease } from '../../lib/motion.ts';
 import { useCan, useLogout, useSession } from '../../lib/session.tsx';
 import { useTheme } from '../../lib/theme.ts';
+import { Modal } from '../ui/form.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { NAV, type NavItem } from './nav.ts';
 
@@ -40,6 +42,7 @@ function Sidebar({ items }: { items: NavItem[] }) {
   const { data } = useSession();
   const logout = useLogout();
   const navigate = useNavigate();
+  const [resetOpen, setResetOpen] = useState(false);
   const groups = [...new Set(items.map((i) => i.group))];
   return (
     <aside className="bg-base-200 border-base-300 flex min-h-full w-72 flex-col border-r lg:w-64">
@@ -82,6 +85,13 @@ function Sidebar({ items }: { items: NavItem[] }) {
               <ChevronsUpDown className="text-muted size-4" />
             </button>
             <ul tabIndex={0} className="menu dropdown-content rounded-box border-base-300 bg-base-100 z-20 mb-2 w-full border p-2 shadow-lg">
+              {IS_DEMO && (
+                <li>
+                  <button type="button" onClick={() => setResetOpen(true)}>
+                    <RotateCcw className="size-4" /> Reset demo data
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"
@@ -96,6 +106,28 @@ function Sidebar({ items }: { items: NavItem[] }) {
               </li>
             </ul>
           </div>
+          {IS_DEMO && (
+            <p className="text-muted mt-2 flex items-center justify-center gap-1.5 font-mono text-[10px] tracking-widest uppercase">
+              <FlaskConical className="size-3" /> Demo · sample data
+            </p>
+          )}
+          <Modal
+            open={resetOpen}
+            onClose={() => setResetOpen(false)}
+            title="Reset the demo?"
+            footer={
+              <>
+                <button type="button" className="btn btn-ghost" onClick={() => setResetOpen(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-neutral" onClick={resetDemoData}>
+                  <RotateCcw className="size-4" /> Reset
+                </button>
+              </>
+            }
+          >
+            <p className="text-sm">Every invoice, payment, issue and count you added in this tab is removed, and the sample data comes back. You stay signed in.</p>
+          </Modal>
         </div>
       )}
     </aside>
