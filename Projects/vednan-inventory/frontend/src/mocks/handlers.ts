@@ -68,7 +68,20 @@ function monthlySpend(db: MockDb, months: number): MonthlySpend[] {
   return out;
 }
 
+/** Totals row: sum every money and number column the report did not total itself. */
 function buildReport(db: MockDb, name: ReportName, from?: string, to?: string, supplierId?: string): Report {
+  const r = buildReportRows(db, name, from, to, supplierId);
+  if (!r.totals) return r;
+  const totals = { ...r.totals };
+  for (const c of r.columns) {
+    if (c.key in totals) continue;
+    if (c.type === 'money') totals[c.key] = addMoney('0', ...r.rows.map((row) => String(row[c.key] ?? '0')));
+    if (c.type === 'number') totals[c.key] = r.rows.reduce((n, row) => n + Number(row[c.key] ?? 0), 0);
+  }
+  return { ...r, totals };
+}
+
+function buildReportRows(db: MockDb, name: ReportName, from?: string, to?: string, supplierId?: string): Report {
   const base = { name, from: from ?? null, to: to ?? null, generatedAt: new Date().toISOString() };
   const invs = db.invoices.filter((i) => i.status !== 'voided' && inRange(i.invoiceDate, from, to) && (!supplierId || i.supplierId === supplierId));
   switch (name) {
@@ -761,7 +774,8 @@ export const handlers = {
         .filter((a) => (!query.userId || a.userId === query.userId) && (!query.entity || a.entity === query.entity) && (!query.action || a.action === query.action) && inRange(a.at, query.from, query.to))
         .map((a) => V.auditView(db, a)),
       query,
-      (a) => `${a.userName ?? ''} ${a.entity} ${a.action}`,
+      // Search who, what, and the readable values of the record (names, numbers), not ids.
+      (a) => [a.userName ?? '', a.entity, a.action, ...[a.before, a.after].flatMap((r) => Object.values(r ?? {}).filter((v) => typeof v === 'string' && !/^[0-9a-f-]{36}$/.test(v)))].join(' '),
       '-at',
     ),
   ),

@@ -56,7 +56,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string | 
 /** Segmented filter (All / Running low / Out of stock). */
 export function Segmented<V extends string>({ value, options, onChange, label }: { value: V | undefined; options: { value: V | undefined; label: string; count?: number }[]; onChange: (v: V | undefined) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="bg-base-200 border-base-300 inline-flex rounded-full border p-0.5">
+    <div role="radiogroup" aria-label={label} className="bg-base-200 border-base-300 inline-flex max-w-full overflow-x-auto rounded-full border p-0.5">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -131,7 +131,7 @@ export function Panel({ title, action, children, className = '', bodyClass = 'p-
   return (
     <section className={`border-base-300 bg-base-100 rounded-2xl border ${className}`}>
       {(title || action) && (
-        <header className="border-base-300 flex items-center justify-between gap-3 border-b px-5 py-3.5">
+        <header className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
           {typeof title === 'string' ? <h3 className="text-[15px] font-semibold">{title}</h3> : title}
           {action}
         </header>
