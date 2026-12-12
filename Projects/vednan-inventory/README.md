@@ -10,7 +10,7 @@ Plan: https://claude.ai/artifact/YEDUUf9HATm68oScQ94CBe
 |---|---|
 | `shared/` | Zod schemas, enums, permissions and the API contract used by both sides |
 | `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Day 1: database schema and rules |
-| `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI, React Router, TanStack Query, Motion. Landing page, sign-in, app shell, dashboard (Recharts), stock and supplier screens, served by the MSW mock API until the backend lands |
+| `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI, React Router, TanStack Query, Motion. Landing page, sign-in, app shell, dashboard (Recharts), stock, supplier, register and receiving screens, served by the MSW mock API until the backend lands |
 | `docs/` | Data model, API contract (generated), client documents |
 | `design/` | Palette, fonts, mockups, icons and images |
 

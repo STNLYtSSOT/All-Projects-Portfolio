@@ -1,0 +1,278 @@
+/** One register entry: lines, payments, and the actions its state allows. */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatGHS, toPesewas } from '@vednan/shared';
+import { ArrowLeft, Ban, CheckCircle2, PackageCheck, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
+import { PaymentActions } from '../components/forms/PaymentActions.tsx';
+import { ReasonDialog } from '../components/forms/ReasonDialog.tsx';
+import { RecordPaymentModal } from '../components/forms/RecordPayment.tsx';
+import { RequirePermission } from '../components/shell/RequireAuth.tsx';
+import { Field, Modal } from '../components/ui/form.tsx';
+import { PageHeader, Panel, TableSkeleton } from '../components/ui/list.tsx';
+import { InvoiceStatusBadge, PaymentStateBadge, PaymentStatusBadge } from '../components/ui/StatusBadge.tsx';
+import { api, isApiError } from '../lib/api.ts';
+import { formatDate, formatDateTime, formatInt, METHOD_LABEL, REGISTER_LABEL } from '../lib/format.ts';
+import { useCan } from '../lib/session.tsx';
+
+function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of ['invoice', 'invoices', 'products', 'product', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
+}
+
+function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: () => void; invoiceId: string }) {
+  const qc = useQueryClient();
+  const locations = useQuery({ queryKey: ['locations'], queryFn: () => api('listLocations'), enabled: open });
+  const [loc, setLoc] = useState('');
+  const chosen = loc || locations.data?.find((l) => l.isActive)?.id || '';
+  const receive = useMutation({
+    mutationFn: () => api('receiveInvoice', { params: { id: invoiceId }, body: { locationId: chosen } }),
+    onSuccess: () => {
+      invalidateAll(qc);
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Receive into stock"
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-neutral" disabled={!chosen || receive.isPending} onClick={() => receive.mutate()}>
+            {receive.isPending && <span className="loading loading-spinner loading-xs" />}
+            Receive
+          </button>
+        </>
+      }
+    >
+      <p className="text-muted text-sm">Each line becomes a batch on the shelf. This cannot be edited afterwards, only voided.</p>
+      {receive.isError && <div className="alert alert-error alert-soft mt-3">{receive.error.message}</div>}
+      <Field label="Into" className="mt-4">
+        <select className="select w-full" value={chosen} onChange={(e) => setLoc(e.target.value)}>
+          {locations.data
+            ?.filter((l) => l.isActive)
+            .map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+        </select>
+      </Field>
+    </Modal>
+  );
+}
+
+function InvoiceScreen({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const { can } = useCan();
+  const location = useLocation();
+  const created = (location.state as { created?: boolean } | null)?.created;
+  const [dialog, setDialog] = useState<'receive' | 'void' | 'pay' | null>(null);
+  const inv = useQuery({ queryKey: ['invoice', id], queryFn: () => api('getInvoice', { params: { id } }) });
+
+  const back = (
+    <Link to={inv.data ? `/app/registers${inv.data.register === 'medication' ? '' : `?register=${inv.data.register}`}` : '/app/registers'} className="text-muted hover:text-base-content mb-2 inline-flex items-center gap-1 text-sm">
+      <ArrowLeft className="size-4" /> Registers
+    </Link>
+  );
+  if (inv.isError)
+    return (
+      <div className="mx-auto max-w-5xl">
+        {back}
+        <div className="alert alert-error alert-soft mt-4">{isApiError(inv.error, 'NOT_FOUND') ? 'This entry does not exist.' : inv.error.message}</div>
+      </div>
+    );
+  const d = inv.data;
+  if (!d)
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        {back}
+        <div className="skeleton h-10 w-80" />
+        <TableSkeleton rows={4} />
+      </div>
+    );
+
+  const owing = toPesewas(d.balance) > 0 && d.status !== 'voided';
+  const canReceive = d.status === 'draft' && can('invoices.receive');
+  const canPay = owing && can('payments.record');
+  const canVoid = d.status !== 'voided' && can('records.void');
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        back={back}
+        title={
+          <span className="flex flex-wrap items-baseline gap-x-3">
+            {d.supplierName ?? REGISTER_LABEL[d.register]}
+            {d.invoiceNo && <span className="text-muted font-mono text-lg font-normal">{d.invoiceNo}</span>}
+          </span>
+        }
+        sub={
+          <span className="flex flex-wrap items-center gap-2">
+            {REGISTER_LABEL[d.register]} · {formatDate(d.invoiceDate)}
+            {d.status !== 'received' && <InvoiceStatusBadge status={d.status} />}
+            {d.status !== 'voided' && <PaymentStateBadge state={d.paymentState} />}
+          </span>
+        }
+        actions={
+          <>
+            {canReceive && (
+              <button type="button" className="btn btn-neutral btn-sm" onClick={() => setDialog('receive')}>
+                <PackageCheck className="size-4" /> Receive into stock
+              </button>
+            )}
+            {canPay && (
+              <button type="button" className={`btn btn-sm ${canReceive ? '' : 'btn-neutral'}`} onClick={() => setDialog('pay')}>
+                <Wallet className="size-4" /> Record payment
+              </button>
+            )}
+            {canVoid && (
+              <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => setDialog('void')}>
+                <Ban className="size-4" /> Void
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {created && (
+        <div role="status" className="alert alert-success alert-soft mb-6">
+          <CheckCircle2 className="size-5" />
+          {d.status === 'received' && d.register === 'medication' ? 'Saved and received. The batches are now in stock.' : d.status === 'draft' ? 'Saved. Receive it when the delivery arrives.' : 'Saved to the register.'}
+        </div>
+      )}
+      {d.status === 'voided' && (
+        <div className="alert alert-soft mb-6">
+          <Ban className="size-5" /> Voided {d.voidedAt ? formatDateTime(d.voidedAt) : ''}: {d.voidReason}
+        </div>
+      )}
+
+      <div className="mb-6 grid grid-cols-3 gap-3">
+        {[
+          { label: 'Total', value: formatGHS(d.total) },
+          { label: 'Paid', value: formatGHS(d.amountPaid) },
+          { label: 'Still to pay', value: formatGHS(d.balance), strong: owing },
+        ].map((s) => (
+          <div key={s.label} className={`rounded-2xl border p-4 ${s.strong ? 'border-warning/50 bg-warning/10' : 'border-base-300 bg-base-200/60'}`}>
+            <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">{s.label}</p>
+            <p className="font-display mt-1 text-xl font-semibold tabular-nums">{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Panel title="Lines" bodyClass="p-0" action={d.receivedAt && <span className="text-muted text-xs">Received {formatDateTime(d.receivedAt)}</span>}>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                {d.register === 'medication' && <th>Batch</th>}
+                <th className="text-right">Qty</th>
+                <th className="text-right">Unit cost</th>
+                <th className="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {d.lines.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    {l.productId ? (
+                      <Link to={`/app/stock/${l.productId}`} className="font-medium hover:underline">
+                        {l.description}
+                      </Link>
+                    ) : (
+                      l.description
+                    )}
+                  </td>
+                  {d.register === 'medication' && (
+                    <td>
+                      <span className="font-mono text-sm">{l.batchNo ?? '—'}</span>
+                      <span className="text-muted block text-xs">{l.expiryDate ? `Expires ${formatDate(l.expiryDate)}` : ''}</span>
+                    </td>
+                  )}
+                  <td className="text-right">{formatInt(l.qty)}</td>
+                  <td className="text-right">{formatGHS(l.unitCost)}</td>
+                  <td className="text-right font-medium">{formatGHS(l.lineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={d.register === 'medication' ? 4 : 3}>Total</td>
+                <td className="text-right tabular-nums">{formatGHS(d.total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        {d.notes && <p className="border-base-300 text-muted border-t px-5 py-3 text-sm">Notes: {d.notes}</p>}
+      </Panel>
+
+      <Panel title="Payments" className="mt-6" bodyClass="p-0">
+        {d.payments.length === 0 ? (
+          <p className="text-muted p-5 text-sm">No payments yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Method</th>
+                  <th>Reference</th>
+                  <th className="text-right">Amount</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {d.payments.map((p) => (
+                  <tr key={p.id} className={p.status === 'voided' || p.status === 'bounced' ? 'text-muted' : undefined}>
+                    <td className="whitespace-nowrap tabular-nums">{formatDate(p.paidOn)}</td>
+                    <td>
+                      {METHOD_LABEL[p.method]}
+                      {p.bankName && <span className="text-muted block text-xs">{p.bankName}</span>}
+                    </td>
+                    <td className="font-mono text-xs">{p.chequeNo ?? p.momoRef ?? p.transferRef ?? '—'}</td>
+                    <td className="text-right tabular-nums">{formatGHS(p.amount)}</td>
+                    <td>
+                      <PaymentStatusBadge status={p.status} />
+                      {p.clearedOn && <span className="text-muted block text-xs">on {formatDate(p.clearedOn)}</span>}
+                    </td>
+                    <td className="text-right">
+                      <PaymentActions payment={p} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <ReceiveDialog open={dialog === 'receive'} onClose={() => setDialog(null)} invoiceId={d.id} />
+      <RecordPaymentModal open={dialog === 'pay'} onClose={() => setDialog(null)} invoice={d} />
+      <ReasonDialog
+        open={dialog === 'void'}
+        onClose={() => setDialog(null)}
+        title="Void this entry?"
+        text={d.status === 'received' && d.register === 'medication' ? 'Its stock is taken back off the shelf. This only works if none of it has been issued yet.' : 'It stays in the register, crossed out, with your reason.'}
+        confirm="Void entry"
+        onConfirm={async (reason) => {
+          await api('voidInvoice', { params: { id: d.id }, body: { reason } });
+          invalidateAll(qc);
+        }}
+      />
+    </div>
+  );
+}
+
+export function InvoiceDetailPage() {
+  const { id = '' } = useParams();
+  return (
+    <RequirePermission needs={['invoices.view']}>
+      <InvoiceScreen key={id} id={id} />
+    </RequirePermission>
+  );
+}

@@ -76,3 +76,17 @@ export function unitLabel(unit: string, n = 2) {
 export function capitalise(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+export const REGISTER_LABEL: Record<'medication' | 'general' | 'service', string> = { medication: 'Medication', general: 'General items', service: 'Services & allowances' };
+
+export const PAYMENT_STATE_LABEL: Record<'unpaid' | 'part_paid' | 'paid', string> = { unpaid: 'Unpaid', part_paid: 'Part paid', paid: 'Paid' };
+
+export const METHOD_LABEL: Record<'cheque' | 'momo' | 'cash' | 'bank_transfer', string> = { cheque: 'Cheque', momo: 'MoMo', cash: 'Cash', bank_transfer: 'Bank transfer' };
+
+export const PAYMENT_STATUS_LABEL: Record<'pending' | 'cleared' | 'bounced' | 'voided', string> = { pending: 'Pending', cleared: 'Cleared', bounced: 'Bounced', voided: 'Voided' };
+
+/** Today in the browser's time zone as YYYY-MM-DD. */
+export function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
