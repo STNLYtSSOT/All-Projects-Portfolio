@@ -261,4 +261,35 @@ describe('flows', () => {
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     expect(r.json.paymentState).toBe('paid');
   });
+
+  it('gives the dashboard business activity, not sign-ins', async () => {
+    await signIn('ama');
+    const r = await call('dashboardSummary');
+    expect(r.status).toBe(200);
+    const d = r.json as ResponseOf<'dashboardSummary'>;
+    expect(d.spendByMonth).toHaveLength(12);
+    expect(d.recentActivity.length).toBeGreaterThan(0);
+    expect(d.recentActivity.every((a) => !a.action.startsWith('sign_'))).toBe(true);
+  });
+
+  it('filters, searches and sorts the stock list like the API', async () => {
+    await signIn('efua');
+    const low = (await call('listProducts', { query: { stockStatus: 'low' } })).json as ResponseOf<'listProducts'>;
+    expect(low.total).toBeGreaterThan(0);
+    expect(low.data.every((p) => p.stockStatus === 'low')).toBe(true);
+    const byValue = (await call('listProducts', { query: { sort: '-stockValue', limit: '100' } })).json as ResponseOf<'listProducts'>;
+    const values = byValue.data.map((p) => Number(p.stockValue));
+    expect(values).toEqual([...values].sort((a, b) => b - a));
+    const found = (await call('listProducts', { query: { q: 'amox' } })).json as ResponseOf<'listProducts'>;
+    expect(found.data.every((p) => /amox/i.test(p.name))).toBe(true);
+  });
+
+  it('builds a supplier statement whose balance matches the supplier total', async () => {
+    await signIn('yaw');
+    const list = (await call('listSuppliers', { query: { withBalance: 'true' } })).json as ResponseOf<'listSuppliers'>;
+    const s = list.data[0]!;
+    const st = (await call('supplierStatement', { params: { id: s.id } })).json as ResponseOf<'supplierStatement'>;
+    expect(st.closingBalance).toBe(s.balance);
+    expect(st.entries.some((e) => /_/.test(e.description))).toBe(false);
+  });
 });
