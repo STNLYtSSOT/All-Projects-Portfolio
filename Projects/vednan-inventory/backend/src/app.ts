@@ -11,7 +11,8 @@ import Fastify, { type FastifyError } from 'fastify';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
 import { registerContract, type Handlers } from './http/route.ts';
-import { sessionPlugin } from './http/session.ts';
+import { SESSION_COOKIE, sessionPlugin } from './http/session.ts';
+import { sha256 } from './lib/crypto.ts';
 import { AppError } from './lib/errors.ts';
 import { auditHandlers } from './modules/audit.ts';
 import { authHandlers } from './modules/auth.ts';
@@ -39,8 +40,15 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
   await app.register(cors, { origin: config.webOrigins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   await app.register(cookie);
   await app.register(rateLimit, {
-    max: 300,
+    // Counted per signed-in session, not per address: the whole clinic usually shares one
+    // internet address, so a per-address limit would let one busy screen block everyone.
+    // Signed-out requests are counted per address. Sign-in has its own, stricter limit.
+    max: config.requestLimitPerMinute,
     timeWindow: '1 minute',
+    keyGenerator: (req) => {
+      const session = req.cookies[SESSION_COOKIE];
+      return session ? `s:${sha256(session)}` : `ip:${req.ip}`;
+    },
     errorResponseBuilder: () => ({ statusCode: 429, error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait a minute and try again.' } }),
   });
 
