@@ -10,3 +10,7 @@ dist/
 *.log
 .DS_Store
 coverage/
+.data/
+# Backups hold every record, including staff password hashes.
+backups/
+*.json.gz

@@ -50,7 +50,8 @@ export class Browser {
       if (c.value === '' || (c.expires && c.expires.getTime() < Date.now())) this.cookies.delete(c.name);
       else this.cookies.set(c.name, c.value);
     }
-    return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };
+    const isJson = String(res.headers['content-type'] ?? '').includes('json');
+    return { status: res.statusCode, json: res.body && isJson ? JSON.parse(res.body) : null, headers: res.headers, raw: res.rawPayload };
   }
 }
 
@@ -75,8 +76,8 @@ export async function addUser(username: string, role: (typeof s.roleEnum.enumVal
 export const codeFor = (secret: string, offsetSteps = 0) => hotp(base32Decode(secret), totpStep(Date.now()) + offsetSteps);
 
 /** Sign in an admin: first time sets up 2FA and returns its secret for later codes. */
-export async function adminWithMfa(username: string) {
-  await addUser(username, 'admin');
+export async function adminWithMfa(username: string, role: 'admin' | 'manager' = 'admin') {
+  await addUser(username, role);
   const b = new Browser();
   expect((await b.call('login', { body: { method: 'password', username, password: PASSWORD } })).status).toBe(200);
   const setup = await b.call('startMfaSetup');

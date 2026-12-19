@@ -2,6 +2,7 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate } from './db/client.ts';
+import { runNightlyBackup } from './lib/backup.ts';
 import { mailerFor, runDailyDigest } from './modules/alerts.ts';
 
 const config = loadConfig();
@@ -15,7 +16,14 @@ const digest = () =>
   runDailyDigest(handle.db, config, send)
     .then((r) => r === 'sent' && app.log.info('Daily alert email sent'))
     .catch((err) => app.log.error({ err }, 'Daily alert email failed'));
-const timer = setInterval(digest, 10 * 60_000);
+// The nightly backup: once a day after BACKUP_HOUR, to BACKUP_DIR and the bucket if set.
+const backup = () =>
+  runNightlyBackup(handle.db, config, new Date(), (msg) => app.log.info(msg)).catch((err) => app.log.error({ err }, 'Nightly backup failed'));
+const timer = setInterval(() => {
+  void digest();
+void backup();
+  void backup();
+}, 10 * 60_000);
 timer.unref();
 
 const stop = async () => {
@@ -29,3 +37,4 @@ process.on('SIGTERM', stop);
 
 await app.listen({ port: config.port, host: config.host });
 void digest();
+void backup();

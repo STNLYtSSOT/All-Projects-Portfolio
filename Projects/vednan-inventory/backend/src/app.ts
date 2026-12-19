@@ -20,10 +20,12 @@ import { purchasingHandlers } from './modules/purchasing.ts';
 import { movementHandlers } from './modules/movements.ts';
 import { paymentHandlers } from './modules/payments.ts';
 import { alertHandlers } from './modules/alerts.ts';
+import { countHandlers } from './modules/counts.ts';
+import { insightHandlers } from './modules/insights.ts';
 import { referenceHandlers } from './modules/reference.ts';
 import { userHandlers } from './modules/users.ts';
 
-export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers };
+export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers, ...countHandlers, ...insightHandlers };
 
 export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers }) {
   const { db, config } = opts;

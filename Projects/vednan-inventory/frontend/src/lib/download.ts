@@ -8,7 +8,10 @@ export async function downloadReport(name: ReportName, format: 'xlsx' | 'pdf', q
   const sp = new URLSearchParams({ format });
   for (const [k, v] of Object.entries(query)) if (v) sp.set(k, v);
   const res = await fetch(`${BASE}${buildPath(contract.getReport.path, { name })}?${sp}`, { credentials: 'include' });
-  if (!res.ok) throw new ApiClientError(res.status, 'INTERNAL', `Export failed (${res.status})`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    throw new ApiClientError(res.status, (body?.error?.code ?? 'INTERNAL') as never, body?.error?.message ?? `Export failed (${res.status})`);
+  }
   const blob = await res.blob();
   const disposition = res.headers.get('Content-Disposition') ?? '';
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `${name}.${format}`;

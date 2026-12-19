@@ -151,6 +151,8 @@ export function DashboardPage() {
         {!d ? Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-32 rounded-2xl" />) : tiles(d.kpis, canStock, canMoney).map((t, i) => <KpiTile key={t.label} t={t} i={i} />)}
       </div>
 
+      {/* Spend and suppliers are money figures: the server sends them only to roles that see payments. */}
+      {canMoney && (
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Panel
           className="lg:col-span-2"
@@ -178,6 +180,7 @@ export function DashboardPage() {
           )}
         </Panel>
       </div>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Panel

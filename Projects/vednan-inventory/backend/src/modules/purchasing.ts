@@ -112,7 +112,7 @@ async function invoiceList(db: Q, query: { page: number; limit: number; q?: stri
     .offset((query.page - 1) * query.limit);
   const data: InvoiceListItem[] = rows.map(({ i, supplierName, paid, lineCount, first }) => {
     const n = Number(lineCount);
-    const head = first ?? '';
+    const head = first ?? i.notes ?? '';
     return { ...invoiceOut(i, supplierName, String(paid)), lineCount: n, summary: n > 1 ? `${head} + ${n - 1} more` : head };
   });
   return { data, page: query.page, limit: query.limit, total: Number(total) };
