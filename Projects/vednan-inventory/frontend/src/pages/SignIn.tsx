@@ -11,7 +11,7 @@ import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { Landscape } from '../components/art/Landscape.tsx';
-import { Logo } from '../components/ui/Logo.tsx';
+import { Logo, LogoFull } from '../components/ui/Logo.tsx';
 import { PinInput } from '../components/ui/PinInput.tsx';
 import { isApiError } from '../lib/api.ts';
 import { app, ease } from '../lib/motion.ts';
@@ -123,10 +123,10 @@ export function SignInPage() {
         <Landscape className="absolute inset-0 size-full" />
         <div className="from-base-100/85 via-base-100/30 absolute inset-0 bg-gradient-to-b to-transparent" />
         <div className="relative flex h-full flex-col p-10">
-          <Link to="/" className="w-fit">
-            <Logo />
+          <Link to="/" className="w-fit" aria-label="Vednan Medical Centre home">
+            <LogoFull />
           </Link>
-          <div className="mt-16 max-w-md">
+          <div className="mt-12 max-w-md">
             <h1 className="text-5xl leading-[1.02] font-semibold tracking-[-0.03em]">
               Good to see you.
               <span className="block font-serif font-normal italic">Let’s check the shelves.</span>
