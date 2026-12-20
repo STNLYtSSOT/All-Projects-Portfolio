@@ -437,10 +437,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-6xl gap-8 md:grid-cols-[1.5fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2.5">
-            <svg viewBox="0 0 32 32" className="size-8" aria-hidden>
-              <rect width="32" height="32" rx="8" fill="currentColor" opacity="0.12" />
-              <path d="M9 9.5h3.2L16 20.4l3.8-10.9H23L17.6 24h-3.2z" fill="currentColor" />
-            </svg>
+            <LogoMark className="size-9" />
             <span className="font-display text-lg font-semibold">Vednan Medical Centre</span>
           </div>
           <p className="mt-3 max-w-sm text-sm opacity-70">Inventory, purchases and payments system for staff of Vednan Medical Centre, Accra, Ghana.</p>
