@@ -5,7 +5,7 @@
 import { useLightOnly } from '../lib/theme.ts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Username, type LoginRequest } from '@vednan/shared';
-import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
@@ -54,6 +54,7 @@ export function SignInPage() {
   const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<z.input<typeof Form>, unknown, z.output<typeof Form>>({
     resolver: zodResolver(Form),
@@ -119,25 +120,24 @@ export function SignInPage() {
 
   return (
     <div className="page-backdrop grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      {/* Artwork side. To change the picture, replace frontend/public/images/landing/signin-pedestals.webp (same name). */}
-      <aside className="relative hidden p-4 lg:block">
-        <div className="relative h-full overflow-hidden rounded-[28px]">
-        <img src="/images/landing/signin-pedestals.webp" alt="" className="absolute inset-0 size-full object-cover object-bottom" draggable={false} />
-        <div className="relative flex h-full flex-col p-10">
+      {/* Artwork side: logo and greeting on top, the picture below them, the security note at the bottom.
+          To change the picture, replace frontend/public/images/landing/signin-pedestals.webp (same name). */}
+      <aside className="hidden min-h-dvh flex-col gap-6 p-4 pb-6 lg:flex">
+        <div className="flex flex-col gap-6 px-6 pt-6">
           <Link to="/" className="w-fit" aria-label="Vednan Medical Centre home">
-            <LogoFull />
+            <LogoFull className="h-24" />
           </Link>
-          <div className="mt-12 max-w-md">
-            <h1 className="text-5xl leading-[1.02] font-semibold tracking-[-0.03em]">
-              Good to see you.
-              <span className="block font-serif font-normal italic">Let’s check the shelves.</span>
-            </h1>
-          </div>
-          <p className="text-base-content/70 mt-auto flex items-center gap-2 text-sm">
-            <LockKeyhole className="size-4" /> Encrypted · Two-step sign-in · Every action logged
-          </p>
+          <h1 className="text-5xl leading-[1.02] font-semibold tracking-[-0.03em]">
+            Good to see you.
+            <span className="block font-serif font-normal italic">Let’s check the shelves.</span>
+          </h1>
         </div>
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[28px]">
+          <img src="/images/landing/signin-pedestals.webp" alt="" className="absolute inset-0 size-full object-cover object-bottom" draggable={false} />
         </div>
+        <p className="text-base-content/70 flex items-center gap-2 px-6 text-sm">
+          <LockKeyhole className="size-4" /> Encrypted · Two-step sign-in · Every action logged
+        </p>
       </aside>
 
       {/* Form side */}
@@ -194,7 +194,18 @@ export function SignInPage() {
                     <label className="fieldset-legend" htmlFor="password">
                       Password
                     </label>
-                    <input id="password" type="password" autoComplete="current-password" className="input w-full" {...form.register('password')} disabled={busy || needsCode} />
+                    <label className="input w-full">
+                      <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="grow" {...form.register('password')} disabled={busy || needsCode} />
+                      <button
+                        type="button"
+                        className="text-muted hover:text-base-content -mr-1 grid size-8 place-items-center rounded-md"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </label>
                     {form.formState.errors.password && <p className="text-error text-xs">{form.formState.errors.password.message}</p>}
                   </fieldset>
                   <AnimatePresence>
