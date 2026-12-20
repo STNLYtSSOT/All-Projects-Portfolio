@@ -18,5 +18,10 @@
     "db:generate": "npm run db:generate -w backend",
     "dev:api": "npm run dev -w backend",
     "dev:web:api": "npm run dev:api -w frontend"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
   }
 }
