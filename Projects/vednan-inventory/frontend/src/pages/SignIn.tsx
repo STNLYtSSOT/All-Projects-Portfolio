@@ -5,7 +5,7 @@
 import { useLightOnly } from '../lib/theme.ts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Username, type LoginRequest } from '@vednan/shared';
-import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
@@ -54,6 +54,7 @@ export function SignInPage() {
   const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<z.input<typeof Form>, unknown, z.output<typeof Form>>({
     resolver: zodResolver(Form),
@@ -194,7 +195,18 @@ export function SignInPage() {
                     <label className="fieldset-legend" htmlFor="password">
                       Password
                     </label>
-                    <input id="password" type="password" autoComplete="current-password" className="input w-full" {...form.register('password')} disabled={busy || needsCode} />
+                    <label className="input w-full">
+                      <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="grow" {...form.register('password')} disabled={busy || needsCode} />
+                      <button
+                        type="button"
+                        className="text-muted hover:text-base-content -mr-1 grid size-8 place-items-center rounded-md"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </label>
                     {form.formState.errors.password && <p className="text-error text-xs">{form.formState.errors.password.message}</p>}
                   </fieldset>
                   <AnimatePresence>
