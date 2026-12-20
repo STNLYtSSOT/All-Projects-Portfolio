@@ -8,8 +8,8 @@ import mark from '../../assets/vednan-mark.png';
  */
 export function LogoMark({ className = 'size-10' }: { className?: string }) {
   return (
-    <span className={`ring-base-content/10 inline-grid shrink-0 place-items-center overflow-hidden rounded-[22%] bg-white p-[3%] ring-1 ${className}`}>
-      <img src={mark} alt="" className="size-full object-contain" draggable={false} />
+    <span className={`ring-base-content/10 inline-block shrink-0 overflow-hidden rounded-[22%] bg-white p-px ring-1 ${className}`}>
+      <img src={mark} alt="" className="block size-full object-contain" draggable={false} />
     </span>
   );
 }

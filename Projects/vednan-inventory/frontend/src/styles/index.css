@@ -164,3 +164,16 @@
     animation-delay: 140ms;
   }
 }
+
+/*
+ * Backdrop for the public pages (landing, sign-in, first-time setup): sky-to-cream gradient.
+ * To change it, replace frontend/public/images/landing/background-gradient.webp (same name);
+ * the colour below is the cream at the gradient's bottom edge, used for the rest of the page.
+ */
+@utility page-backdrop {
+  background-color: #fff3de;
+  background-image: url('/images/landing/background-gradient.webp');
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% auto;
+}

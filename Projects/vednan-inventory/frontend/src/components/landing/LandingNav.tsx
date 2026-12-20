@@ -1,7 +1,6 @@
-import { ArrowRight, Menu, Moon, Sun } from 'lucide-react';
+import { ArrowRight, Menu } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { Link } from 'react-router';
-import { useTheme } from '../../lib/theme.ts';
 import { Logo } from '../ui/Logo.tsx';
 
 const LINKS = [
@@ -13,7 +12,6 @@ const LINKS = [
 
 /** Floating pill navigation, centred at the top. Gains a soft shadow once scrolled. */
 export function LandingNav() {
-  const { isDark, toggle } = useTheme();
   const { scrollY } = useScroll();
   const shadow = useTransform(scrollY, [0, 80], ['0 0 0 rgba(0,0,0,0)', '0 12px 40px -18px rgba(42,38,34,0.35)']);
   return (
@@ -32,9 +30,6 @@ export function LandingNav() {
           ))}
         </ul>
         <div className="ml-auto flex items-center gap-1 md:ml-0">
-          <button type="button" onClick={toggle} className="btn btn-ghost btn-circle btn-sm" aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
-            {isDark ? <Sun className="size-4" strokeWidth={1.5} /> : <Moon className="size-4" strokeWidth={1.5} />}
-          </button>
           <div className="dropdown dropdown-end md:hidden">
             <button type="button" tabIndex={0} className="btn btn-ghost btn-circle btn-sm" aria-label="Open menu">
               <Menu className="size-4" strokeWidth={1.5} />

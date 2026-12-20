@@ -4,6 +4,7 @@
  * keep their recovery codes. Nothing else in the app works until this is done
  * (the API enforces it too).
  */
+import { useLightOnly } from '../lib/theme.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { PASSWORD_ROLES, type MfaSetupResponse, type Session } from '@vednan/shared';
 import { Check, Copy, KeyRound, LogOut, ShieldCheck, Smartphone } from 'lucide-react';
@@ -203,13 +204,14 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
 export function AccountSetup({ session }: { session: Session }) {
   const qc = useQueryClient();
   const logout = useLogout();
+  useLightOnly();
   const [codes, setCodes] = useState<string[] | null>(null);
   const needsMfa = PASSWORD_ROLES.includes(session.user.role);
   const total = needsMfa ? 3 : 1;
   const step = session.setupNeeded.includes('change_secret') ? 'secret' : codes ? 'codes' : 'mfa';
 
   return (
-    <div className="bg-base-200/40 flex min-h-dvh flex-col items-center px-4 py-10">
+    <div className="page-backdrop flex min-h-dvh flex-col items-center px-4 py-10">
       <div className="mb-8 flex w-full max-w-md items-center justify-between">
         <Logo />
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => logout.mutate()}>

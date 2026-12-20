@@ -25,12 +25,10 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ease, landing } from '../../lib/motion.ts';
-import { Landscape } from '../art/Landscape.tsx';
 import { Chip, Eyebrow } from '../ui/Chip.tsx';
 import { CountUp } from '../ui/CountUp.tsx';
 import { LogoMark } from '../ui/Logo.tsx';
 import { Reveal } from '../ui/Reveal.tsx';
-import { DashboardPreview } from './DashboardPreview.tsx';
 
 function SectionHeading({ eyebrow, title, accent, children }: { eyebrow: string; title: string; accent?: string; children?: ReactNode }) {
   return (
@@ -109,13 +107,15 @@ export function Showcase() {
           <ShieldCheck className="size-3" /> Audit ready
         </Chip>
       </Reveal>
-      <div className="relative mx-auto max-w-6xl">
-        <div className="absolute inset-x-0 top-16 bottom-0 overflow-hidden rounded-[28px]">
-          <Landscape className="size-full" />
-        </div>
-        <motion.div style={{ y: drift }} className="relative mx-auto max-w-4xl px-3 pt-4 pb-14 sm:px-8 md:pb-20">
-          <DashboardPreview />
-        </motion.div>
+      {/* Hero photo. To change it, replace frontend/public/images/landing/hero-mountains.webp (same name). */}
+      <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[28px] shadow-[0_30px_80px_-40px_rgba(42,38,34,0.45)]">
+        <motion.img
+          src="/images/landing/hero-mountains.webp"
+          alt="Colourful mountain valley"
+          style={{ y: drift, scale: 1.12 }}
+          className="aspect-[2/1] w-full object-cover"
+          draggable={false}
+        />
       </div>
     </section>
   );
