@@ -97,7 +97,7 @@ describe('backups', () => {
     expect(await runNightlyBackup(db, cfg, at('2026-12-01', 5))).toBe('not_due');
     expect(await runNightlyBackup(db, cfg, at('2026-12-02', 1))).toBe('saved');
     expect(await runNightlyBackup(db, cfg, at('2026-12-03', 2))).toBe('saved');
-    expect(readdirSync(dir).sort()).toEqual(['vednan-2026-12-02T0130.json.gz', 'vednan-2026-12-03T0230.json.gz']);
+    expect(readdirSync(dir).sort()).toEqual(['vednan-2026-12-02T0130.json.gz.enc', 'vednan-2026-12-03T0230.json.gz.enc']);
     const log = await admin.call('listAudit', { query: { action: 'backup' } });
     expect(log.json.total).toBe(3);
   });

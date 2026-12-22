@@ -127,28 +127,37 @@ export function userView(u: UserRow) {
 }
 
 /** Reads the session cookie on every request and attaches req.auth (or null). */
-export function sessionPlugin(app: FastifyInstance, deps: { db: Db; config: Config }) {
+export function sessionPlugin(app: FastifyInstance, deps: { db: Db; config: Config; liveSessions: Set<string> }) {
+  const { liveSessions } = deps;
   app.decorateRequest('auth', null);
   app.addHook('preHandler', async (req, reply) => {
     req.auth = null;
     const token = req.cookies[SESSION_COOKIE];
     if (!token) return;
+    const tokenHash = sha256(token);
     const [row] = await deps.db
       .select({ session: s.sessions, user: s.users })
       .from(s.sessions)
       .innerJoin(s.users, eq(s.users.id, s.sessions.userId))
-      .where(and(eq(s.sessions.tokenHash, sha256(token)), isNull(s.sessions.revokedAt)))
+      .where(and(eq(s.sessions.tokenHash, tokenHash), isNull(s.sessions.revokedAt)))
       .limit(1);
     const now = new Date();
-    if (!row) return clearSessionCookie(reply, deps.config);
+    if (!row) {
+      liveSessions.delete(tokenHash);
+      return clearSessionCookie(reply, deps.config);
+    }
     const settings = await loadSettings(deps.db);
     const idleMs = settings.sessionIdleMinutes * 60_000;
     const lastSeen = new Date(row.session.lastSeenAt).getTime();
     const expired = new Date(row.session.expiresAt).getTime() <= now.getTime() || lastSeen + idleMs <= now.getTime() || !row.user.isActive;
     if (expired) {
+      liveSessions.delete(tokenHash);
       await deps.db.update(s.sessions).set({ revokedAt: now.toISOString() }).where(eq(s.sessions.id, row.session.id));
       return clearSessionCookie(reply, deps.config);
     }
+    // Sessions that simply stop being used are never seen again, so start over now and then.
+    if (liveSessions.size > 5000) liveSessions.clear();
+    liveSessions.add(tokenHash);
     if (now.getTime() - lastSeen > TOUCH_EVERY_MS) await deps.db.update(s.sessions).set({ lastSeenAt: now.toISOString() }).where(eq(s.sessions.id, row.session.id));
     const device = await findApprovedDevice(deps.db, row.user.id, req.cookies[DEVICE_COOKIE]);
     req.auth = {

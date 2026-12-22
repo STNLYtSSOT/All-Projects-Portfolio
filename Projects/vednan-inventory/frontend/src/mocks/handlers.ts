@@ -349,7 +349,7 @@ export const handlers = {
     const u = find(db.users, params.id, 'User');
     const usesPassword = PASSWORD_ROLES.includes(u.role);
     const secret = usesPassword ? tempPassword() : pin();
-    Object.assign(u, usesPassword ? { password: secret } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
+    Object.assign(u, usesPassword ? { password: secret, mfaEnabled: false } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
     audit(ctx, 'reset_pin', 'user', u.id, null, null);
     return { temporaryPin: usesPassword ? null : secret, temporaryPassword: usesPassword ? secret : null };
   }),

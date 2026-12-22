@@ -74,7 +74,7 @@ export function registerContract(app: FastifyInstance, deps: { db: Db; config: C
       url,
       // Sign-in is the target of password guessing: few tries a minute per address,
       // on top of the per-account lock after 5 wrong tries.
-      config: name === 'login' ? { endpoint: name, rateLimit: { max: deps.config.loginLimitPerMinute, timeWindow: '1 minute' } } : { endpoint: name },
+      config: name === 'login' ? { endpoint: name, rateLimit: { max: deps.config.loginLimitPerMinute, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => `ip:${req.ip}` } } : { endpoint: name },
       handler: async (req, reply) => {
         if (!handler) throw new AppError('INTERNAL', 501, 'This part of the system is not built yet');
         const auth = req.auth;

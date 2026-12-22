@@ -6,7 +6,11 @@
  * (a fresh Neon branch, or a new local database), so it can never mix two
  * clinics' data or overwrite live records. Sign-in sessions are not restored:
  * everyone signs in again afterwards.
+ *
+ * Files are encrypted (AES-256-GCM, with a key made from APP_KEY) because they hold
+ * everything, staff PIN hashes included. Without APP_KEY a backup cannot be read.
  */
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -121,16 +125,41 @@ export async function restoreBackup(db: Db, gz: Buffer): Promise<{ rows: number;
   return { rows, createdAt: file.createdAt };
 }
 
-export const backupName = (now: Date) => `vednan-${now.toISOString().slice(0, 16).replace(':', '')}.json.gz`;
+const MAGIC = Buffer.from('VEDNANBK1');
+const backupKey = (appKey: Buffer) => Buffer.from(hkdfSync('sha256', appKey, '', 'vednan-backup-v1', 32));
+
+/** Encrypt a backup: marker, 12-byte nonce, 16-byte tag, then the data. */
+export function sealBackup(appKey: Buffer, data: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', backupKey(appKey), iv);
+  const body = Buffer.concat([c.update(data), c.final()]);
+  return Buffer.concat([MAGIC, iv, c.getAuthTag(), body]);
+}
+
+/** Decrypt a backup. Files written before backups were encrypted are passed through. */
+export function openBackup(appKey: Buffer, file: Buffer): Buffer {
+  if (!file.subarray(0, MAGIC.length).equals(MAGIC)) return file;
+  const at = MAGIC.length;
+  try {
+    const d = createDecipheriv('aes-256-gcm', backupKey(appKey), file.subarray(at, at + 12));
+    d.setAuthTag(file.subarray(at + 12, at + 28));
+    return Buffer.concat([d.update(file.subarray(at + 28)), d.final()]);
+  } catch {
+    throw new Error('This backup could not be opened: it was made with a different APP_KEY, or the file is damaged.');
+  }
+}
+
+export const backupName = (now: Date) => `vednan-${now.toISOString().slice(0, 16).replace(':', '')}.json.gz.enc`;
 
 /** Write a backup to BACKUP_DIR, copy it off-site when a bucket is set, and keep the newest BACKUP_KEEP. */
 export async function saveBackup(db: Db, config: Config, now = new Date(), log: (msg: string) => void = () => {}) {
-  const { data, rows } = await createBackup(db, now);
+  const { data: plain, rows } = await createBackup(db, now);
+  const data = sealBackup(config.appKey, plain);
   const name = backupName(now);
   await mkdir(config.backup.dir, { recursive: true });
   const path = join(config.backup.dir, name);
   await writeFile(path, data, { mode: 0o600 });
-  const old = (await readdir(config.backup.dir)).filter((f) => /^vednan-.*\.json\.gz$/.test(f)).sort().slice(0, -config.backup.keep);
+  const old = (await readdir(config.backup.dir)).filter((f) => /^vednan-.*\.json\.gz(\.enc)?$/.test(f)).sort().slice(0, -config.backup.keep);
   for (const f of old) await rm(join(config.backup.dir, f));
   let uploaded = false;
   if (config.backup.s3) {
@@ -144,7 +173,7 @@ export async function saveBackup(db: Db, config: Config, now = new Date(), log: 
 async function uploadBackup(s3: NonNullable<Config['backup']['s3']>, name: string, data: Buffer) {
   const { AwsClient } = await import('aws4fetch');
   const client = new AwsClient({ accessKeyId: s3.keyId, secretAccessKey: s3.secret, region: s3.region, service: 's3' });
-  const res = await client.fetch(`${s3.url}/${name}`, { method: 'PUT', body: data, headers: { 'content-type': 'application/gzip' } });
+  const res = await client.fetch(`${s3.url}/${name}`, { method: 'PUT', body: data, headers: { 'content-type': 'application/octet-stream' } });
   if (!res.ok) throw new Error(`Bucket upload failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
 }
 
