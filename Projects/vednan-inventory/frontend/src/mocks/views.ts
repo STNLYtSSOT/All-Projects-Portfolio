@@ -12,7 +12,6 @@ import {
   subtractMoney,
   suggestedOrderQty,
   toPesewas,
-  type ActivityItem,
   type Adjustment,
   type AuditEntry,
   type BatchWithStock,
@@ -444,33 +443,6 @@ export function supplierView(db: MockDb, supplierId: string): SupplierListItem {
 
 export function auditView(db: MockDb, a: AuditRow): AuditEntry {
   return { ...a, userName: userName(db, a.userId) };
-}
-
-const ENTITY_LABEL: Record<string, string> = {
-  invoice: 'invoice',
-  payment: 'payment',
-  issue: 'stock issue',
-  session: 'session',
-  adjustment: 'adjustment',
-  count: 'stock count',
-  transfer: 'transfer',
-  void_request: 'void request',
-};
-
-export function activityView(db: MockDb, a: AuditRow): ActivityItem {
-  const name = userName(db, a.userId) ?? 'System';
-  const label = ENTITY_LABEL[a.entity] ?? a.entity;
-  const after = a.after ?? {};
-  let summary = `${name}: ${a.action.replace('_', ' ')} ${label}`;
-  if (a.action === 'sign_in') summary = `${name} signed in`;
-  else if (a.entity === 'issue' && a.action === 'create') summary = `${name} issued stock to ${String(after.issuedTo ?? '')}`;
-  else if (a.entity === 'payment' && a.action === 'create') summary = `${name} recorded a GH₵ ${String(after.amount ?? '')} ${methodLabel(String(after.method ?? ''))} payment`;
-  else if (a.entity === 'transfer' && a.action === 'create') summary = `${name} moved stock between places`;
-  else if (a.entity === 'void_request' && a.action === 'create') summary = `${name} asked to void ${after.paymentId ? 'a payment' : 'an entry'}`;
-  else if (a.entity === 'void_request') summary = `${name} ${a.action === 'approve' ? 'approved' : 'rejected'} a void`;
-  else if (a.entity === 'invoice' && a.action === 'receive') summary = `${name} received ${String(after.invoiceNo ?? 'an invoice')} into stock`;
-  else if (a.entity === 'invoice' && a.action === 'create') summary = `${name} recorded ${String(after.invoiceNo ?? `a ${String(after.register)} entry`)}`;
-  return { at: a.at, userName: userName(db, a.userId), action: a.action, entity: a.entity, entityId: a.entityId, summary };
 }
 
 /** Payment method as people say it. */

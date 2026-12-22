@@ -12,6 +12,7 @@ import {
   contract,
   type EndpointName,
   type ResponseOf,
+  addMoney,
 } from '@vednan/shared';
 import { handlers, handlerList } from '../src/mocks/handlers.ts';
 import { getDb, resetDb } from '../src/mocks/route.ts';
@@ -153,12 +154,11 @@ describe('every read endpoint returns contract-valid data (as admin)', () => {
     }
   });
 
-  it('dashboard shows alerts worth acting on', async () => {
+  it('dashboard shows the money and cheques waiting', async () => {
     await signIn('kwame');
     const d = (await call('dashboardSummary')).json as ResponseOf<'dashboardSummary'>;
-    expect(d.spendByMonth).toHaveLength(12);
+    expect(d.spendByMonth.length).toBeGreaterThanOrEqual(12);
     expect(d.kpis.pendingCheques.count).toBeGreaterThan(0);
-    expect(d.lowStock.length + d.expiring.length).toBeGreaterThan(0);
   });
 });
 
@@ -332,14 +332,23 @@ describe('flows', () => {
     expect(r.json.paymentState).toBe('paid');
   });
 
-  it('gives the dashboard business activity, not sign-ins', async () => {
+  it('gives the dashboard full totals and the latest entries of each register', async () => {
     await signIn('ama');
     const r = await call('dashboardSummary');
     expect(r.status).toBe(200);
     const d = r.json as ResponseOf<'dashboardSummary'>;
-    expect(d.spendByMonth).toHaveLength(12);
-    expect(d.recentActivity.length).toBeGreaterThan(0);
-    expect(d.recentActivity.every((a) => !a.action.startsWith('sign_'))).toBe(true);
+    expect(d.spendByMonth.length).toBeGreaterThanOrEqual(12);
+    const live = getDb().invoices.filter((i) => i.status !== 'voided');
+    expect(d.kpis.purchaseCount).toBe(live.length);
+    expect(d.kpis.combinedSpend).toBe(addMoney('0', ...live.map((i) => i.total)));
+    // Every month is there, so the graph and the card agree.
+    expect(addMoney('0', ...d.spendByMonth.map((m) => m.total))).toBe(d.kpis.combinedSpend);
+    for (const register of ['medication', 'general', 'service'] as const) {
+      const rows = d.recent[register];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((r) => r.register === register && r.status !== 'voided')).toBe(true);
+      expect(rows.map((r) => r.invoiceDate)).toEqual(rows.map((r) => r.invoiceDate).sort().reverse());
+    }
   });
 
   it('filters, searches and sorts the stock list like the API', async () => {

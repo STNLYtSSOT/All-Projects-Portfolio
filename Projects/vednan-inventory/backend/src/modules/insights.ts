@@ -4,8 +4,8 @@
  * Money figures are left out of the dashboard for roles that cannot see
  * payments (Storekeeper), matching what their screen shows.
  */
-import { addMoney, buildRegisterBook, can, STOCK_REPORTS, subtractMoney, toPesewas, type ActivityItem, type DashboardSummary, type MonthlySpend, type RegisterBook, type Report, type ReportName } from '@vednan/shared';
-import { and, asc, desc, eq, gte, inArray, lte, ne, notInArray, notLike, sql, type SQL } from 'drizzle-orm';
+import { addMoney, buildRegisterBook, can, STOCK_REPORTS, subtractMoney, toPesewas, type DashboardSummary, type MonthlySpend, type RegisterBook, type Report, type ReportName } from '@vednan/shared';
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { schema as s, type Db } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
 import { fileName, reportToPdf, reportToXlsx } from '../lib/export.ts';
@@ -13,10 +13,10 @@ import { registerBookToPdf, registerBookToXlsx } from '../lib/register-files.ts'
 import { forbidden } from '../lib/errors.ts';
 import { iso, nextDay, todayOf } from '../lib/paging.ts';
 import { UNKNOWN_SUPPLIER } from '../lib/prototype.ts';
-import { expiring, lowStock } from './alerts.ts';
+import { expiring } from './alerts.ts';
 import { audit } from './audit.ts';
 import { productViews } from './catalogue.ts';
-import { enteredBy, paymentBriefs } from './purchasing.ts';
+import { enteredBy, invoiceList, paymentBriefs } from './purchasing.ts';
 import { loadSettings } from './settings-store.ts';
 
 const rowsOf = <T>(result: unknown) => (result as { rows: T[] }).rows;
@@ -46,55 +46,34 @@ async function spendByMonth(db: Db, first: string, count: number, supplierId?: s
   });
 }
 
-/* ---------- Recent activity ---------- */
-
-const ENTITY_LABEL: Record<string, string> = { invoice: 'invoice', payment: 'payment', issue: 'stock issue', session: 'session', adjustment: 'adjustment', count: 'stock count', transfer: 'transfer', product: 'product', supplier: 'supplier', user: 'staff account', device: 'device', settings: 'settings', report: 'report', void_request: 'void request' };
-const METHOD: Record<string, string> = { cheque: 'cheque', momo: 'MoMo', cash: 'cash', bank_transfer: 'bank transfer' };
-
-async function recentActivity(db: Db, limit: number): Promise<ActivityItem[]> {
-  const rows = await db
-    .select({ a: s.auditLog, userName: s.users.name })
-    .from(s.auditLog)
-    .leftJoin(s.users, eq(s.users.id, s.auditLog.userId))
-    .where(and(notLike(sql`${s.auditLog.action}::text`, 'sign_%'), notInArray(s.auditLog.action, ['lockout', 'export', 'backup'])))
-    .orderBy(desc(s.auditLog.at))
-    .limit(limit);
-  return rows.map(({ a, userName }) => {
-    const name = userName ?? 'System';
-    const after = (a.after ?? {}) as Record<string, unknown>;
-    let summary = `${name}: ${a.action.replace('_', ' ')} ${ENTITY_LABEL[a.entity] ?? a.entity}`;
-    if (a.entity === 'issue' && a.action === 'create') summary = `${name} issued stock to ${String(after.issuedTo ?? '')}`;
-    else if (a.entity === 'payment' && a.action === 'create') summary = `${name} recorded a GH₵ ${String(after.amount ?? '')} ${METHOD[String(after.method)] ?? ''} payment`;
-    else if (a.entity === 'payment' && a.action === 'clear_cheque') summary = `${name} marked cheque ${String(after.chequeNo ?? '')} as cleared`;
-    else if (a.entity === 'invoice' && a.action === 'receive') summary = `${name} received ${String(after.invoiceNo ?? 'an invoice')} into stock`;
-    else if (a.entity === 'invoice' && a.action === 'create') summary = `${name} recorded ${after.invoiceNo ? String(after.invoiceNo) : `a ${String(after.register ?? '')} entry`}`;
-    else if (a.entity === 'adjustment' && a.action === 'create') summary = `${name} asked to adjust stock`;
-    else if (a.entity === 'transfer' && a.action === 'create') summary = `${name} moved stock between places`;
-    else if (a.entity === 'void_request' && a.action === 'create') summary = `${name} asked to void ${after.paymentId ? 'a payment' : 'an entry'}`;
-    else if (a.entity === 'void_request') summary = `${name} ${a.action === 'approve' ? 'approved' : 'rejected'} a void`;
-    else if (a.entity === 'count' && a.action === 'approve') summary = `${name} approved a stock count`;
-    else if (a.entity === 'count' && a.action === 'create') summary = `${name} started a stock count`;
-    else if (a.entity === 'count' && a.action === 'update' && after.status === 'submitted') summary = `${name} submitted a stock count`;
-    else if (a.entity === 'device' && a.action === 'create') summary = `${name} asked to sign in on a new device`;
-    else if (a.entity === 'device' && a.action === 'approve') summary = `${name} approved a device`;
-    else if (a.entity === 'import' && a.action === 'create') summary = `${name} imported the old register`;
-    return { at: iso(a.at), userName, action: a.action, entity: a.entity, entityId: a.entityId, summary };
-  });
-}
-
 /* ---------- Dashboard ---------- */
+
+/** Every month from the first entry to now: at least 12, and at most 10 years in case a date was typed wrong. */
+async function dashboardMonths(db: Db, thisMonth: string): Promise<MonthlySpend[]> {
+  const [range] = await db
+    .select({ first: sql<string | null>`to_char(min(${s.invoices.invoiceDate}), 'YYYY-MM')` })
+    .from(s.invoices)
+    .where(ne(s.invoices.status, 'voided'));
+  const yearAgo = addMonths(thisMonth, -11);
+  const oldest = addMonths(thisMonth, -119);
+  const first = !range?.first || range.first > yearAgo ? yearAgo : range.first < oldest ? oldest : range.first;
+  return spendByMonth(db, first, monthsBetween(first, thisMonth) + 1);
+}
 
 async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<DashboardSummary> {
   const today = todayOf(now);
   const thisMonth = today.slice(0, 7);
-  const [products, soon, low, activity, batches] = await Promise.all([
+  const latest = (register: string, limit: number) => invoiceList(db, { register, limit, page: 1, excludeVoided: true });
+  const [products, soon, batches, medication, general, service] = await Promise.all([
     productViews(db, today, eq(s.products.isActive, true)),
     expiring(db, today, 90, true),
-    lowStock(db, today),
-    recentActivity(db, 10),
     db.select({ n: sql<number>`count(DISTINCT ${s.stockLevels.batchId})::int` }).from(s.stockLevels).where(sql`${s.stockLevels.onHand} > 0`),
+    latest('medication', 8),
+    latest('general', 6),
+    latest('service', 6),
   ]);
   let moneyKpis = {
+    combinedSpend: '0.00',
     pendingCheques: { count: 0, amount: '0.00' },
     spendThisMonth: '0.00',
     spendLastMonth: '0.00',
@@ -103,7 +82,7 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
   let spend: MonthlySpend[] = [];
   let topSuppliers: DashboardSummary['topSuppliers'] = [];
   if (seesMoney) {
-    const [cheques, outstanding, top, months] = await Promise.all([
+    const [cheques, outstanding, top, months, all] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)::int`, amount: sql<string>`coalesce(sum(${s.payments.amount}), 0)::text` })
         .from(s.payments)
@@ -121,11 +100,13 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
         .groupBy(s.suppliers.id)
         .orderBy(sql`sum(${s.invoices.total}) DESC`)
         .limit(5),
-      spendByMonth(db, addMonths(thisMonth, -11), 12),
+      dashboardMonths(db, thisMonth),
+      db.select({ total: sql<string>`coalesce(sum(${s.invoices.total}), 0)::text` }).from(s.invoices).where(ne(s.invoices.status, 'voided')),
     ]);
     spend = months;
     topSuppliers = top.map((t) => ({ ...t, total: money(t.total) }));
     moneyKpis = {
+      combinedSpend: money(all[0]?.total),
       pendingCheques: { count: Number(cheques[0]?.count ?? 0), amount: money(cheques[0]?.amount) },
       spendThisMonth: spend.at(-1)!.total,
       spendLastMonth: spend.at(-2)!.total,
@@ -135,6 +116,7 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
   return {
     generatedAt: now.toISOString(),
     kpis: {
+      purchaseCount: medication.total + general.total + service.total,
       stockValue: addMoney('0', ...products.map((p) => p.stockValue)),
       productCount: products.length,
       batchCount: Number(batches[0]?.n ?? 0),
@@ -146,9 +128,7 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
     },
     spendByMonth: spend,
     topSuppliers,
-    lowStock: low.slice(0, 6),
-    expiring: soon.slice(0, 6),
-    recentActivity: activity,
+    recent: { medication: medication.data, general: general.data, service: service.data },
   };
 }
 

@@ -48,8 +48,8 @@ test.describe('administrator', () => {
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Minimum 50')).toBeVisible();
     await page.goto('/app');
-    await expect(page.getByText('Top up from another place')).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'minimum 50' })).toContainText('in Main store');
+    await page.getByRole('button', { name: /^Alerts: / }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: 'at Pharmacy counter' })).toContainText('Paracetamol');
   });
 
   test('sees each supplier list on its own', async ({ page }) => {
@@ -76,7 +76,8 @@ test.describe('storekeeper', () => {
   test('tops up the pharmacy counter from the alert', async ({ page }) => {
     await page.goto('/app');
     const before = (await api(page, 'GET', '/products?q=Paracetamol')).json.data[0].onHand as number;
-    await page.getByRole('listitem').filter({ hasText: 'Pharmacy counter' }).getByRole('link', { name: 'Move' }).click();
+    const alert = (await api(page, 'GET', '/alerts/places')).json.find((a: { locationName: string }) => a.locationName === 'Pharmacy counter');
+    await page.goto(`/app/transfer?from=${alert.fromLocationId}&to=${alert.locationId}&product=${alert.productId}`);
     await expect(page.getByLabel('Product, line 1')).toContainText('Paracetamol');
     await page.getByLabel('Quantity, line 1').fill('80');
     await expect(page.getByText('1 product ready to move.')).toBeVisible();

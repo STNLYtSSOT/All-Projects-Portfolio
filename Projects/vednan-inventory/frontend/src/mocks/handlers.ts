@@ -14,6 +14,7 @@ import {
   toPesewas,
   type EndpointName,
   type MonthlySpend,
+  type Register,
   type Report,
   type ReportName,
 } from '@vednan/shared';
@@ -742,9 +743,17 @@ export const handlers = {
     const levels = onHandMap(db);
     const products = db.products.filter((p) => p.isActive).map((p) => V.productView(db, p.id, levels));
     const pending = db.payments.filter((p) => p.method === 'cheque' && p.status === 'pending');
-    const spend = monthlySpend(db, 12);
+    const live = db.invoices.filter((i) => i.status !== 'voided');
+    const first = live.map((i) => i.invoiceDate.slice(0, 7)).sort()[0] ?? db.today.slice(0, 7);
+    const monthNo = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7));
+    const spend = monthlySpend(db, Math.min(120, Math.max(12, monthNo(db.today) - monthNo(first) + 1)));
+    const latest = (register: Register, limit: number) =>
+      live
+        .filter((i) => i.register === register)
+        .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit)
+        .map((i) => V.invoiceListView(db, i));
     const expiringSoon = V.expiring(db, 90, true);
-    const low = V.lowStock(db);
     const supplierTotals = db.suppliers
       .map((s) => ({ supplierId: s.id, name: s.name, total: addMoney('0', ...db.invoices.filter((i) => i.supplierId === s.id && i.status !== 'voided' && i.invoiceDate >= addDays(db.today, -365)).map((i) => i.total)) }))
       .sort((a, b) => toPesewas(b.total) - toPesewas(a.total))
@@ -752,6 +761,8 @@ export const handlers = {
     return {
       generatedAt: new Date().toISOString(),
       kpis: {
+        combinedSpend: addMoney('0', ...live.map((i) => i.total)),
+        purchaseCount: live.length,
         stockValue: addMoney('0', ...products.map((p) => p.stockValue)),
         productCount: products.length,
         batchCount: new Set([...levels].filter(([, q]) => q > 0).map(([k]) => k.split('|')[0])).size,
@@ -762,13 +773,11 @@ export const handlers = {
         pendingCheques: { count: pending.length, amount: addMoney('0', ...pending.map((p) => p.amount)) },
         spendThisMonth: spend.at(-1)?.total ?? '0.00',
         spendLastMonth: spend.at(-2)?.total ?? '0.00',
-        outstandingToSuppliers: addMoney('0', ...db.invoices.filter((i) => i.status !== 'voided').map((i) => V.invoiceView(db, i).balance)),
+        outstandingToSuppliers: addMoney('0', ...live.map((i) => V.invoiceView(db, i).balance)),
       },
       spendByMonth: spend,
       topSuppliers: supplierTotals,
-      lowStock: low.slice(0, 6),
-      expiring: expiringSoon.slice(0, 6),
-      recentActivity: db.audit.filter((a) => !a.action.startsWith('sign_')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((a) => V.activityView(db, a)),
+      recent: { medication: latest('medication', 8), general: latest('general', 6), service: latest('service', 6) },
     };
   }),
   registerBook: route('registerBook', ({ db, query, ctx }) => {

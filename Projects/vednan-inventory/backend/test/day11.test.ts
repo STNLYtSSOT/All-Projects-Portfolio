@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
-import { Browser, adminWithMfa, pinUser, storeId, useApi } from './harness.ts';
+import { Browser, adminWithMfa, pinUser, storeId, useApi, voidRecord } from './harness.ts';
 
 useApi();
 
@@ -107,7 +107,37 @@ describe('dashboard', () => {
     expect(d.json.spendByMonth).toHaveLength(12);
     expect(d.json.spendByMonth.at(-1).medication).toBe('186.00');
     expect(d.json.topSuppliers[0].name).toBe('Tobinco Pharma');
-    expect(d.json.recentActivity.length).toBeGreaterThan(0);
+    expect(d.json.kpis.combinedSpend).toBe('186.00');
+    expect(d.json.kpis.purchaseCount).toBe(1);
+    expect(d.json.recent.medication.map((i: { invoiceNo: string }) => i.invoiceNo)).toEqual(['TP-1']);
+    expect(d.json.recent.general).toEqual([]);
+  });
+
+  it('keeps every month since the first entry, and leaves voided entries out of every figure', async () => {
+    const save = async (invoiceDate: string, amount: string) => {
+      const r = await admin.call('createInvoice', { body: { register: 'service', invoiceDate, lines: [{ description: 'Allowance', qty: 1, unitCost: amount }], payments: [] } });
+      expect(r.status, JSON.stringify(r.json)).toBe(201);
+      return r.json.id as string;
+    };
+    const old = `${Number(TODAY.slice(0, 4)) - 2}-03-15`;
+    const first = await save(old, '40.00');
+    const wrong = await save(TODAY, '999.00');
+    const asked = await admin.call('requestInvoiceVoid', { params: { id: wrong }, body: { reason: 'Typed twice' } });
+    expect(asked.status, JSON.stringify(asked.json)).toBe(201);
+    expect((await admin.call('dashboardSummary')).json.kpis.purchaseCount).toBe(3);
+    const ok = await admin2.call('approveVoidRequest', { params: { id: asked.json.id }, body: {} });
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+
+    const d = (await admin.call('dashboardSummary')).json;
+    expect(d.kpis.combinedSpend).toBe('226.00');
+    expect(d.kpis.purchaseCount).toBe(2);
+    expect(d.recent.service.map((i: { invoiceDate: string }) => i.invoiceDate)).toEqual([old]);
+    expect(d.spendByMonth[0]).toMatchObject({ month: old.slice(0, 7), service: '40.00' });
+    expect(d.spendByMonth.at(-1).month).toBe(TODAY.slice(0, 7));
+    expect(d.kpis.spendThisMonth).toBe('186.00');
+
+    // Leave the figures as they were for the report tests below.
+    expect((await voidRecord(admin, admin2, { invoice: first }, 'Test entry')).status).toBe(200);
   });
 
   it('hides money from a storekeeper', async () => {
@@ -116,6 +146,7 @@ describe('dashboard', () => {
     expect(d.json.kpis.spendThisMonth).toBe('0.00');
     expect(d.json.kpis.outstandingToSuppliers).toBe('0.00');
     expect(d.json.topSuppliers).toEqual([]);
+    expect(d.json.kpis.combinedSpend).toBe('0.00');
     expect(d.json.kpis.stockValue).not.toBe('0.00');
   });
 });

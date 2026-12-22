@@ -7,7 +7,24 @@ test.use({ storageState: stateFor('ama') });
 test('sees every screen', async ({ page }) => {
   await page.goto('/app');
   expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Receive stock', 'Record purchase', 'Issue stock', 'Move stock', 'Counts & adjustments', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports', 'Audit log', 'Users & settings']);
-  await expect(page.getByText('Pending cheques', { exact: false }).first()).toBeVisible();
+});
+
+test('sees the totals, picks the months to show, and the latest entries', async ({ page }) => {
+  await page.goto('/app');
+  for (const label of ['Combined expenditure', 'Purchase records', 'Cheques pending']) await expect(page.getByRole('main').getByText(label)).toBeVisible();
+  for (const title of ['Recent medical purchases', 'Recent services and allowances', 'Recent general items']) await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  for (const gone of ['Stock value', 'Needs reordering', 'Expiring soon', 'Top up from another place', 'Recent activity']) await expect(page.getByText(gone)).toHaveCount(0);
+
+  const year = day(0).slice(0, 4);
+  await page.getByLabel('Year', { exact: true }).selectOption(year);
+  const month = page.getByRole('group', { name: `Months of ${year}` }).getByRole('button', { name: new Date().toLocaleDateString('en-GB', { month: 'short' }) });
+  await month.click();
+  await expect(month).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  // The header and that one month.
+  await expect(page.getByRole('table').filter({ hasText: 'Total' }).getByRole('row')).toHaveCount(2);
+  await page.getByLabel('Year', { exact: true }).selectOption('all');
+  await expect(page.getByRole('heading', { name: 'Yearly expenditure' })).toBeVisible();
 });
 
 test('receives an invoice into stock', async ({ page }) => {

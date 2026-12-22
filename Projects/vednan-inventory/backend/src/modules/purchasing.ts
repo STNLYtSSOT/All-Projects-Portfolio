@@ -107,10 +107,11 @@ const INVOICE_SORT: Record<string, SQL | AnyPgColumn> = {
   balance: sql`(CASE WHEN ${s.invoices.status} = 'voided' THEN 0 ELSE ${s.invoices.total} - ${paidSql} END)`,
 };
 
-async function invoiceList(db: Q, query: { page: number; limit: number; q?: string; sort?: string; from?: string; to?: string; register?: string; status?: string; supplierId?: string; method?: string; paymentState?: keyof typeof paymentStateSql }) {
+export async function invoiceList(db: Q, query: { excludeVoided?: boolean; page: number; limit: number; q?: string; sort?: string; from?: string; to?: string; register?: string; status?: string; supplierId?: string; method?: string; paymentState?: keyof typeof paymentStateSql }) {
   const where = and(
     query.register ? eq(s.invoices.register, query.register as never) : undefined,
     query.status ? eq(s.invoices.status, query.status as never) : undefined,
+    query.excludeVoided ? ne(s.invoices.status, 'voided') : undefined,
     query.supplierId ? eq(s.invoices.supplierId, query.supplierId) : undefined,
     query.method ? sql`EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id = invoices.id AND p.method = ${query.method})` : undefined,
     query.from ? gte(s.invoices.invoiceDate, query.from) : undefined,
