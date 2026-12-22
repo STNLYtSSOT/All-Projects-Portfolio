@@ -14,7 +14,7 @@ npm run dev -w backend        # http://localhost:3000, migrations run on start
 npm run dev -w frontend       # web app on the real API (http://localhost:5173)
 ```
 
-`setup` creates the main store and the first administrator and prints a one-time
+`setup` creates the main store, the pharmacy counter and the first administrator and prints a one-time
 password. At first sign-in they choose a password and scan a QR code into an
 authenticator app.
 
@@ -29,12 +29,14 @@ authenticator app.
 | Audit log | list with filters |
 | Products | list with live stock, value and first expiry; detail, create, edit; batches with stock per location; movement history |
 | Suppliers | list with invoiced, paid and owed; detail, create, edit; statement of account |
-| Invoices (all three registers) | list with filters and search, detail, create (with payments made at the same time), edit drafts, receive into stock, void |
+| Invoices (all three registers) | list with filters and search, detail, create (with payments made at the same time), edit drafts, receive into stock |
+| Voids | ask with a reason, list, approve, reject; an entry or payment is voided only when an administrator other than the requester approves |
 | Stock | stock levels by batch and location, movement ledger |
 | Issuing | preview and issue, earliest expiry first (expired batches are never issued), list |
-| Transfers | move batches between locations |
+| Transfers | move batches between locations, list |
+| Places | usable stock and a minimum level per product and location; alerts and the daily email say what to top up |
 | Adjustments | request, approve, reject; stock changes only when someone other than the requester approves |
-| Payments and cheques | record, list, clear, bounce, void; cheque list by status |
+| Payments and cheques | record, list, clear, bounce; cheque list by status |
 | Alerts | low stock (with suggested order and last supplier), expiring and expired batches, daily email |
 | Stock counts | start (snapshots every batch at a location, optionally one category), save counts, submit, approve or send back; differences post as adjustments |
 | Dashboard | stock value, reorder and expiry counts, cheques pending, spend this and last month, owed to suppliers, 12 months of spend, top suppliers, recent activity. Money figures are only sent to roles allowed to see payments |
@@ -44,8 +46,8 @@ authenticator app.
 
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
 stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
-zero. Voiding an invoice takes its stock back out, but only if none of it has been issued
-and its payments were voided first.
+zero. Voiding an invoice takes its stock back out, but only if none of it has been issued or
+moved, and its payments were voided first.
 
 A stock count compares each batch's counted quantity with what the system expected at the
 moment the count was submitted. Stock that moves between counting and approval (an issue during

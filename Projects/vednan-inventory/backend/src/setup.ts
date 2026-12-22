@@ -1,6 +1,6 @@
 /**
- * First run on a new database: applies migrations, creates the main store and
- * the first administrator, and prints their one-time password. Refuses to run
+ * First run on a new database: applies migrations, creates the main store, the
+ * pharmacy counter and the first administrator, and prints their one-time password. Refuses to run
  * when an administrator already exists.
  *
  *   npm run setup -w backend -- --name "Ama Owusu" --username ama --email ama@vednan.com
@@ -12,7 +12,7 @@ import { loadConfig } from './config.ts';
 import { connect, migrate, schema as s } from './db/client.ts';
 import { hashSecret, tempPassword } from './lib/crypto.ts';
 
-const { values } = parseArgs({ options: { name: { type: 'string' }, username: { type: 'string' }, email: { type: 'string' }, store: { type: 'string', default: 'Main store' } } });
+const { values } = parseArgs({ options: { name: { type: 'string' }, username: { type: 'string' }, email: { type: 'string' }, store: { type: 'string', default: 'Main store' }, counter: { type: 'string', default: 'Pharmacy counter' } } });
 const input = CreateUserRequest.safeParse({ name: values.name, username: values.username, email: values.email, role: 'admin' });
 if (!input.success) {
   console.error('Give --name, --username and --email for the first administrator.');
@@ -38,7 +38,11 @@ const [admin] = await db
   .values({ ...input.data, email: input.data.email ?? null, passwordHash: await hashSecret(password), mustChangeSecret: true })
   .returning({ id: s.users.id });
 const [locations] = await db.select({ n: count() }).from(s.locations);
-if ((locations?.n ?? 0) === 0) await db.insert(s.locations).values({ name: values.store!, type: 'store', createdBy: admin!.id });
+if ((locations?.n ?? 0) === 0) {
+  // One at a time: the store is created first, so it stays first in every list.
+  await db.insert(s.locations).values({ name: values.store!, type: 'store', createdBy: admin!.id });
+  if (values.counter) await db.insert(s.locations).values({ name: values.counter, type: 'pharmacy', createdBy: admin!.id });
+}
 await db.insert(s.auditLog).values({ action: 'create', entity: 'user', entityId: admin!.id, after: { username: input.data.username, role: 'admin', via: 'setup' }, userId: admin!.id });
 
 console.log(`\nFirst administrator created: ${input.data.username}`);

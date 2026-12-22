@@ -467,6 +467,25 @@ export const stockLevels = pgTable(
   ],
 );
 
+/**
+ * The least of a product one place should keep, e.g. 50 at the pharmacy counter.
+ * Separate from products.reorder_level, which is about buying more.
+ */
+export const locationMinimums = pgTable(
+  'location_minimums',
+  {
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'restrict' }),
+    locationId: uuid('location_id')
+      .notNull()
+      .references(() => locations.id, { onDelete: 'restrict' }),
+    minLevel: integer('min_level').notNull(),
+    ...audited(),
+  },
+  (t) => [primaryKey({ name: 'location_minimums_pk', columns: [t.productId, t.locationId] }), check('location_minimums_level', sql`${t.minLevel} >= 0`)],
+);
+
 export const issues = pgTable(
   'issues',
   {
@@ -528,7 +547,7 @@ export const transferLines = pgTable(
   (t) => [check('transfer_lines_qty', sql`${t.qty} >= 1`)],
 );
 
-/** Requests to correct stock; the movement is only posted when a Manager/Admin approves. */
+/** Requests to correct stock; the movement is only posted when an administrator approves. */
 export const stockAdjustments = pgTable(
   'stock_adjustments',
   {
@@ -601,6 +620,35 @@ export const stockCountLines = pgTable(
   (t) => [
     uniqueIndex('stock_count_lines_uq').on(t.countId, t.batchId),
     check('stock_count_lines_values', sql`${t.expected} >= 0 AND (${t.counted} IS NULL OR ${t.counted} >= 0)`),
+  ],
+);
+
+/* ---------- Voids ---------- */
+
+/** Requests to void an entry, or one of its payments; nothing is voided until a second person approves. */
+export const voidRequests = pgTable(
+  'void_requests',
+  {
+    id: id(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'restrict' }),
+    /** Null when the whole entry is to be voided. */
+    paymentId: uuid('payment_id').references(() => payments.id, { onDelete: 'restrict' }),
+    reason: text('reason').notNull(),
+    status: approvalStatusEnum('status').notNull().default('pending'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: ts('decided_at'),
+    decisionNote: text('decision_note'),
+    ...audited(),
+  },
+  (t) => [
+    index('void_requests_status_idx').on(t.status),
+    index('void_requests_invoice_idx').on(t.invoiceId),
+    uniqueIndex('void_requests_invoice_pending_uq').on(t.invoiceId).where(sql`${t.status} = 'pending' AND ${t.paymentId} IS NULL`),
+    uniqueIndex('void_requests_payment_pending_uq').on(t.paymentId).where(sql`${t.status} = 'pending' AND ${t.paymentId} IS NOT NULL`),
+    check('void_requests_not_self_approved', sql`${t.decidedBy} IS NULL OR ${t.createdBy} IS NULL OR ${t.decidedBy} <> ${t.createdBy}`),
+    check('void_requests_decided', sql`${t.status} = 'pending' OR (${t.decidedBy} IS NOT NULL AND ${t.decidedAt} IS NOT NULL)`),
   ],
 );
 

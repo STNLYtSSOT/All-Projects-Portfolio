@@ -30,6 +30,7 @@ const DEMO_ACCOUNTS = [
   { username: 'akosua', role: 'Viewer', method: 'pin' as const },
   { username: 'kwame', role: 'Manager', method: 'password' as const },
   { username: 'ama', role: 'Admin', method: 'password' as const },
+  { username: 'adwoa', role: 'Second admin', method: 'password' as const },
 ];
 
 function messageFor(err: unknown, method: Method): string {

@@ -5,7 +5,7 @@
  */
 import { DEFAULT_BANKS, multiplyMoney, type ProductForm, type Unit } from '@vednan/shared';
 import { addDays, at, createRandom, isoToday } from './random.ts';
-import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, type Ctx } from './ops.ts';
+import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, requestVoid, transferStock, type Ctx } from './ops.ts';
 import type { MockDb, UserRow } from './store.ts';
 
 /** Demo sign-in details, shown on the demo sign-in screen. */
@@ -84,7 +84,7 @@ const SERVICES: [string, number, number][] = [
 /** Not reordered in the last weeks, so the demo shows low and out-of-stock items. */
 const RUNNING_LOW = ['Amoxicillin suspension', 'Salbutamol inhaler', 'Gauze roll', 'Metformin', 'Ceftriaxone'];
 
-const DESTINATIONS = ['OPD pharmacy', 'Ward A', 'Maternity', 'Emergency room', 'Laboratory'];
+const DESTINATIONS = ['Outpatients', 'Ward A', 'Maternity', 'Emergency room', 'Laboratory'];
 
 export function createSeedDb(today = isoToday()): MockDb {
   const r = createRandom();
@@ -124,7 +124,7 @@ export function createSeedDb(today = isoToday()): MockDb {
 
   const locations = [
     { id: id(), name: 'Main store', type: 'store' as const, isActive: true, ...stamp(admin.id) },
-    { id: id(), name: 'OPD pharmacy', type: 'pharmacy' as const, isActive: true, ...stamp(admin.id) },
+    { id: id(), name: 'Pharmacy counter', type: 'pharmacy' as const, isActive: true, ...stamp(admin.id) },
   ];
   const mainStore = locations[0]!;
 
@@ -225,7 +225,9 @@ export function createSeedDb(today = isoToday()): MockDb {
     movements: [],
     issues: [],
     transfers: [],
+    minimums: [],
     adjustments: [],
+    voidRequests: [],
     counts: [],
     audit: [],
     sessionUserId: null,
@@ -394,7 +396,33 @@ export function createSeedDb(today = isoToday()): MockDb {
 
   db.today = today;
 
-  // One damaged-stock request waiting for the manager.
+  // A second administrator, since nobody approves their own requests.
+  users.push(user('Adwoa Sarpong', 'adwoa', 'admin', 'adwoa.sarpong@vednan.example'));
+
+  // The pharmacy counter: topped up from the main store two days ago, with some sold since.
+  const counter = locations[1]!;
+  const topUp = (d: number, hh: number): Ctx => ({ db, userId: storekeeper.id, now: at(addDays(today, d), hh), id });
+  const COUNTER: [name: string, moved: number, sold: number, min: number | null][] = [
+    ['Paracetamol', 300, 260, 100],
+    ['Ibuprofen', 150, 40, 50],
+    ['Paracetamol syrup', 6, 6, null],
+    ['Diclofenac', 12, 4, 10],
+  ];
+  const counterLines = COUNTER.map(([name, moved, sold, min]) => {
+    const p = products.find((x) => x.name === name)!;
+    const [plan] = planIssue(db, mainStore.id, [{ productId: p.id, qty: moved }]);
+    const total = plan!.allocations.reduce((s, a) => s + a.qty, 0);
+    if (min !== null) db.minimums.push({ productId: p.id, locationId: counter.id, minLevel: min });
+    return { p, sold: Math.min(sold, total), allocations: plan!.allocations };
+  });
+  transferStock(topUp(-2, 9), { fromLocationId: mainStore.id, toLocationId: counter.id, notes: 'Weekly top-up', lines: counterLines.flatMap((l) => l.allocations.map((a) => ({ batchId: a.batch.id, qty: a.qty }))) });
+  issueStock(topUp(-1, 16), { locationId: counter.id, issuedTo: 'Outpatients', purpose: 'Dispensed at the counter', issuedAt: at(addDays(today, -1), 16), lines: counterLines.filter((l) => l.sold > 0).map((l) => ({ productId: l.p.id, qty: l.sold })) });
+
+  // An unpaid entry the manager says was typed in twice, waiting for an administrator.
+  const twice = db.invoices.findLast((i) => i.register === 'general' && i.status === 'received' && !db.payments.some((p) => p.invoiceId === i.id));
+  if (twice) requestVoid({ db, userId: manager.id, now: at(addDays(today, -1), 14), id }, { invoiceId: twice.id }, 'Same receipt entered twice');
+
+  // One damaged-stock request waiting for an administrator.
   const someBatch = db.batches.find((b) => (onHandMap(db).get(`${b.id}|${mainStore.id}`) ?? 0) > 5);
   if (someBatch)
     db.adjustments.push({

@@ -1,7 +1,7 @@
 /**
  * One stock count. The storekeeper types what is on the shelf for each batch;
  * differences show as they type. Saving keeps progress, submitting sends it to
- * a manager, and approval posts the differences as stock adjustments.
+ * an administrator, and approval posts the differences as stock adjustments.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatGHS, toPesewas, type StockCountDetail } from '@vednan/shared';
@@ -57,7 +57,7 @@ export function CountDetailPage() {
       if (changed.length) await api('updateCountLines', { params: { id }, body: { lines: changed } });
       return api('submitCount', { params: { id } });
     },
-    onSuccess: (n) => done(n, 'Sent to a manager for approval.'),
+    onSuccess: (n) => done(n, 'Sent to an administrator for approval.'),
     onError: fail,
   });
   const approve = useMutation({

@@ -1,4 +1,7 @@
-/** Suppliers with what has been invoiced, what has been paid and what is still owed. */
+/**
+ * Suppliers with what has been invoiced, what has been paid and what is still owed.
+ * Medication and general suppliers are separate lists, one tab each, as are services.
+ */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatGHS, toPesewas, type SupplierKind } from '@vednan/shared';
 import { ChevronRight, Phone, Plus, Truck } from 'lucide-react';
@@ -7,12 +10,18 @@ import { Link, useNavigate } from 'react-router';
 import { SupplierFormModal } from '../components/forms/SupplierForm.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
-import { PageHeader, Pager, Panel, SearchField, Segmented, SortHeader, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { PageHeader, Pager, Panel, SearchField, SortHeader, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api } from '../lib/api.ts';
-import { formatDate, SUPPLIER_KIND_LABEL } from '../lib/format.ts';
+import { formatDate } from '../lib/format.ts';
 import { useCan } from '../lib/session.tsx';
 
 const LIMIT = 25;
+
+const LISTS: { kind: SupplierKind; label: string; empty: string }[] = [
+  { kind: 'medical', label: 'Medication suppliers', empty: 'Add your first medication supplier to start recording invoices.' },
+  { kind: 'general', label: 'General suppliers', empty: 'Add who you buy stationery, cleaning items and other goods from.' },
+  { kind: 'service', label: 'Service providers', empty: 'Add who you pay for security, repairs and other services.' },
+];
 
 function Balance({ amount }: { amount: string }) {
   const owed = toPesewas(amount) > 0;
@@ -24,11 +33,12 @@ function SuppliersScreen() {
   const { can } = useCan();
   const [adding, setAdding] = useState(false);
   const { values, page, set } = useListParams(['q', 'kind', 'owed', 'sort'] as const);
-  const kind = (['medical', 'general', 'service'] as const).find((k) => k === values.kind);
+  const kind = LISTS.find((l) => l.kind === values.kind)?.kind ?? 'medical';
+  const about = LISTS.find((l) => l.kind === kind)!;
   const query = { page, limit: LIMIT, q: values.q, kind, withBalance: values.owed === 'true' ? ('true' as const) : undefined, sort: values.sort, active: 'true' as const };
   const list = useQuery({ queryKey: ['suppliers', query], queryFn: () => api('listSuppliers', { query }), placeholderData: keepPreviousData });
   const rows = list.data?.data ?? [];
-  const filtered = Boolean(values.q || kind || values.owed);
+  const filtered = Boolean(values.q || values.owed);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -44,14 +54,16 @@ function SuppliersScreen() {
         }
       />
 
+      <div role="tablist" aria-label="Supplier lists" className="tabs tabs-border mb-4 flex-nowrap overflow-x-auto">
+        {LISTS.map((l) => (
+          <button key={l.kind} type="button" role="tab" aria-selected={l.kind === kind} className={`tab whitespace-nowrap ${l.kind === kind ? 'tab-active' : ''}`} onClick={() => set({ kind: l.kind === 'medical' ? undefined : l.kind })}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search name, phone or contact" />
-        <Segmented<SupplierKind>
-          label="Supplier type"
-          value={kind}
-          onChange={(k) => set({ kind: k })}
-          options={[{ value: undefined, label: 'All' }, ...(['medical', 'general', 'service'] as const).map((k) => ({ value: k, label: SUPPLIER_KIND_LABEL[k] }))]}
-        />
         <label className="label ml-auto cursor-pointer gap-2 text-sm">
           <input type="checkbox" className="toggle toggle-sm" checked={values.owed === 'true'} onChange={(e) => set({ owed: e.target.checked ? 'true' : undefined })} />
           <span className="text-base-content">Only with a balance</span>
@@ -67,11 +79,11 @@ function SuppliersScreen() {
           <div className="p-6">
             <EmptyState
               icon={Truck}
-              title={filtered ? 'Nothing matches' : 'No suppliers yet'}
-              text={filtered ? 'Try a different search or clear the filters.' : 'Add your first supplier to start recording invoices.'}
+              title={filtered ? 'Nothing matches' : 'Nobody on this list yet'}
+              text={filtered ? 'Try a different search, clear the filters, or look in another list.' : about.empty}
               action={
                 filtered && (
-                  <button type="button" className="btn btn-sm" onClick={() => set({ q: undefined, kind: undefined, owed: undefined })}>
+                  <button type="button" className="btn btn-sm" onClick={() => set({ q: undefined, owed: undefined })}>
                     Clear filters
                   </button>
                 )
@@ -87,7 +99,6 @@ function SuppliersScreen() {
                     <SortHeader field="name" sort={values.sort ?? 'name'} onSort={(sort) => set({ sort })}>
                       Supplier
                     </SortHeader>
-                    <th>Type</th>
                     <SortHeader field="lastInvoiceDate" sort={values.sort} onSort={(sort) => set({ sort })}>
                       Last invoice
                     </SortHeader>
@@ -111,7 +122,6 @@ function SuppliersScreen() {
                         </Link>
                         <span className="text-muted block text-xs">{[s.contactPerson, s.phone].filter(Boolean).join(' · ') || '—'}</span>
                       </td>
-                      <td className="text-muted text-sm">{SUPPLIER_KIND_LABEL[s.kind]}</td>
                       <td className="text-sm whitespace-nowrap tabular-nums">{formatDate(s.lastInvoiceDate)}</td>
                       <td className="text-right tabular-nums">{formatGHS(s.totalInvoiced)}</td>
                       <td className="text-right tabular-nums">{formatGHS(s.totalPaid)}</td>
@@ -130,12 +140,12 @@ function SuppliersScreen() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{s.name}</p>
                       <p className="text-muted flex items-center gap-1 truncate text-xs">
-                        {SUPPLIER_KIND_LABEL[s.kind]}
-                        {s.phone && (
+                        {s.phone ? (
                           <>
-                            {' · '}
                             <Phone className="size-3" /> {s.phone}
                           </>
+                        ) : (
+                          (s.contactPerson ?? '—')
                         )}
                       </p>
                     </div>
@@ -153,7 +163,7 @@ function SuppliersScreen() {
       </Panel>
       {list.data && list.data.total > 0 && <Pager page={page} limit={LIMIT} total={list.data.total} onPage={(p) => set({ page: String(p) })} />}
 
-      <SupplierFormModal open={adding} onClose={() => setAdding(false)} onSaved={(s) => navigate(`/app/suppliers/${s.id}`)} />
+      <SupplierFormModal kind={kind} open={adding} onClose={() => setAdding(false)} onSaved={(s) => navigate(`/app/suppliers/${s.id}`)} />
     </div>
   );
 }

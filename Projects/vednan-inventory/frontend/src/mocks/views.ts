@@ -7,6 +7,7 @@ import {
   daysUntil,
   expiryStatus,
   multiplyMoney,
+  placeStatus,
   stockStatus,
   subtractMoney,
   suggestedOrderQty,
@@ -22,6 +23,10 @@ import {
   type InvoiceListItem,
   type Issue,
   type LowStockAlert,
+  type PlaceStockAlert,
+  type ProductPlace,
+  type Transfer,
+  type VoidRequest,
   type PaymentBrief,
   type PaymentListItem,
   type ProductListItem,
@@ -32,7 +37,7 @@ import {
   type User,
 } from '@vednan/shared';
 import { find, onHandMap, paidAmount } from './ops.ts';
-import type { AdjustmentRow, AuditRow, CountRow, DeviceRow, InvoiceRow, IssueRow, MockDb, MovementRow, PaymentRow, UserRow } from './store.ts';
+import type { AdjustmentRow, AuditRow, CountRow, DeviceRow, InvoiceRow, IssueRow, MockDb, MovementRow, PaymentRow, TransferRow, UserRow, VoidRequestRow } from './store.ts';
 
 export const userName = (db: MockDb, id: string | null) => (id ? (db.users.find((u) => u.id === id)?.name ?? null) : null);
 
@@ -71,13 +76,14 @@ export function deviceView(db: MockDb, d: DeviceRow): Device {
 
 /* ---------- Stock ---------- */
 
-export function productView(db: MockDb, productId: string, levels = onHandMap(db)): ProductListItem {
+/** With a place, the figures are for that place alone and its own minimum decides the status. */
+export function productView(db: MockDb, productId: string, levels = onHandMap(db), locationId?: string): ProductListItem {
   const p = find(db.products, productId, 'Product');
   const batches = db.batches
     .filter((b) => b.productId === p.id)
     .map((b) => ({
       b,
-      qty: db.locations.reduce((s, l) => s + (levels.get(`${b.id}|${l.id}`) ?? 0), 0),
+      qty: db.locations.filter((l) => !locationId || l.id === locationId).reduce((s, l) => s + (levels.get(`${b.id}|${l.id}`) ?? 0), 0),
     }))
     .filter((x) => x.qty > 0);
   const usable = batches.filter((x) => daysUntil(x.b.expiryDate, db.today) >= 0);
@@ -87,10 +93,99 @@ export function productView(db: MockDb, productId: string, levels = onHandMap(db
     ...p,
     categoryName: db.categories.find((c) => c.id === p.categoryId)?.name ?? '',
     onHand,
+    byLocation: placeLevels(db, p.id, levels).filter((l) => l.onHand > 0),
     stockValue: addMoney('0', ...usable.map((x) => multiplyMoney(x.b.unitCost, x.qty))),
-    stockStatus: stockStatus(onHand, p.reorderLevel),
+    stockStatus: stockStatus(onHand, locationId ? (minimumAt(db, p.id, locationId) ?? 0) : p.reorderLevel),
     nearestExpiry: nearest,
     nearestExpiryStatus: nearest ? expiryStatus(nearest, db.today) : null,
+  };
+}
+
+const minimumAt = (db: MockDb, productId: string, locationId: string) => db.minimums.find((m) => m.productId === productId && m.locationId === locationId)?.minLevel ?? null;
+
+/** Usable stock of a product at each place it has been kept. A place that ran out stays, with 0. */
+export function placeLevels(db: MockDb, productId: string, levels = onHandMap(db)) {
+  const batches = db.batches.filter((b) => b.productId === productId);
+  return db.locations
+    .filter((l) => batches.some((b) => levels.has(`${b.id}|${l.id}`)))
+    .map((l) => ({ locationId: l.id, locationName: l.name, onHand: batches.filter((b) => b.expiryDate >= db.today).reduce((s, b) => s + (levels.get(`${b.id}|${l.id}`) ?? 0), 0) }));
+}
+
+export const keptAt = (db: MockDb, productId: string, locationId: string, levels = onHandMap(db)) =>
+  minimumAt(db, productId, locationId) !== null || placeLevels(db, productId, levels).some((l) => l.locationId === locationId);
+
+export function productPlaces(db: MockDb, productId: string): ProductPlace[] {
+  const here = placeLevels(db, productId);
+  return db.locations
+    .filter((l) => l.isActive)
+    .map((l) => {
+      const onHand = here.find((x) => x.locationId === l.id)?.onHand ?? 0;
+      const minLevel = minimumAt(db, productId, l.id);
+      return { locationId: l.id, locationName: l.name, locationType: l.type, onHand, minLevel, status: stockStatus(onHand, minLevel ?? 0) };
+    });
+}
+
+/** Places that need topping up, emptiest first. */
+export function placeAlerts(db: MockDb): PlaceStockAlert[] {
+  const levels = onHandMap(db);
+  const places = db.locations.filter((l) => l.isActive);
+  const out: PlaceStockAlert[] = [];
+  for (const p of db.products.filter((x) => x.isActive)) {
+    const here = placeLevels(db, p.id, levels);
+    for (const place of places) {
+      const level = here.find((l) => l.locationId === place.id);
+      const minLevel = minimumAt(db, p.id, place.id);
+      if (!level && minLevel === null) continue;
+      const others = here.filter((l) => l.locationId !== place.id && l.onHand > 0 && places.some((x) => x.id === l.locationId)).sort((a, b) => b.onHand - a.onHand);
+      const onHand = level?.onHand ?? 0;
+      const elsewhere = others.reduce((n, l) => n + l.onHand, 0);
+      const status = placeStatus({ onHand, minLevel, elsewhere, isPharmacy: place.type === 'pharmacy' });
+      if (status === 'ok') continue;
+      out.push({
+        productId: p.id,
+        productName: [p.name, p.strength].filter(Boolean).join(' '),
+        unit: p.unit,
+        locationId: place.id,
+        locationName: place.name,
+        onHand,
+        minLevel,
+        status,
+        elsewhere,
+        fromLocationId: others[0]?.locationId ?? null,
+        fromLocationName: others[0]?.locationName ?? null,
+      });
+    }
+  }
+  return out.sort((a, b) => a.onHand / Math.max(1, a.minLevel ?? 1) - b.onHand / Math.max(1, b.minLevel ?? 1) || a.productName.localeCompare(b.productName));
+}
+
+export function transferView(db: MockDb, t: TransferRow): Transfer {
+  return {
+    ...t,
+    fromLocationName: find(db.locations, t.fromLocationId, 'Location').name,
+    toLocationName: find(db.locations, t.toLocationId, 'Location').name,
+    createdByName: userName(db, t.createdBy),
+    lines: t.lines.map((l) => {
+      const b = find(db.batches, l.batchId, 'Batch');
+      return { ...l, batchNo: b.batchNo, productId: b.productId, productName: find(db.products, b.productId, 'Product').name };
+    }),
+  };
+}
+
+export function voidRequestView(db: MockDb, v: VoidRequestRow): VoidRequest {
+  const inv = find(db.invoices, v.invoiceId, 'Invoice');
+  const pay = v.paymentId ? find(db.payments, v.paymentId, 'Payment') : null;
+  return {
+    ...v,
+    kind: pay ? 'payment' : 'invoice',
+    register: inv.register,
+    invoiceNo: inv.invoiceNo,
+    invoiceDate: inv.invoiceDate,
+    supplierName: db.suppliers.find((s) => s.id === inv.supplierId)?.name ?? null,
+    amount: pay?.amount ?? inv.total,
+    method: pay?.method ?? null,
+    requestedByName: userName(db, v.createdBy),
+    decidedByName: userName(db, v.decidedBy),
   };
 }
 
@@ -358,6 +453,8 @@ const ENTITY_LABEL: Record<string, string> = {
   session: 'session',
   adjustment: 'adjustment',
   count: 'stock count',
+  transfer: 'transfer',
+  void_request: 'void request',
 };
 
 export function activityView(db: MockDb, a: AuditRow): ActivityItem {
@@ -368,6 +465,9 @@ export function activityView(db: MockDb, a: AuditRow): ActivityItem {
   if (a.action === 'sign_in') summary = `${name} signed in`;
   else if (a.entity === 'issue' && a.action === 'create') summary = `${name} issued stock to ${String(after.issuedTo ?? '')}`;
   else if (a.entity === 'payment' && a.action === 'create') summary = `${name} recorded a GH₵ ${String(after.amount ?? '')} ${methodLabel(String(after.method ?? ''))} payment`;
+  else if (a.entity === 'transfer' && a.action === 'create') summary = `${name} moved stock between places`;
+  else if (a.entity === 'void_request' && a.action === 'create') summary = `${name} asked to void ${after.paymentId ? 'a payment' : 'an entry'}`;
+  else if (a.entity === 'void_request') summary = `${name} ${a.action === 'approve' ? 'approved' : 'rejected'} a void`;
   else if (a.entity === 'invoice' && a.action === 'receive') summary = `${name} received ${String(after.invoiceNo ?? 'an invoice')} into stock`;
   else if (a.entity === 'invoice' && a.action === 'create') summary = `${name} recorded ${String(after.invoiceNo ?? `a ${String(after.register)} entry`)}`;
   return { at: a.at, userName: userName(db, a.userId), action: a.action, entity: a.entity, entityId: a.entityId, summary };

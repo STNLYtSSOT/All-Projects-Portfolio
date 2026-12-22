@@ -4,11 +4,12 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runDailyDigest, type Email } from '../src/modules/alerts.ts';
-import { Browser, adminWithMfa, config, db, pinUser, storeId, useApi } from './harness.ts';
+import { Browser, adminWithMfa, config, db, pinUser, storeId, useApi, voidRecord } from './harness.ts';
 
 useApi();
 
 let admin: Browser;
+let admin2: Browser;
 let store: Browser;
 let productId: string;
 let supplierId: string;
@@ -33,6 +34,7 @@ async function invoice(total: string) {
 
 beforeAll(async () => {
   ({ browser: admin } = await adminWithMfa('ama'));
+  ({ browser: admin2 } = await adminWithMfa('nana'));
   ({ browser: store } = await pinUser(admin, 'efua', 'storekeeper'));
   const cat = await admin.call('createCategory', { body: { name: 'Analgesics', kind: 'medication' } });
   productId = (await admin.call('createProduct', { body: { name: 'Paracetamol', strength: '500 mg', form: 'tablet', unit: 'tablet', categoryId: cat.json.id, reorderLevel: 100, reorderQty: 500 } })).json.id;
@@ -101,6 +103,8 @@ describe('issuing stock', () => {
     expect(await levelAt(batch.LATE!, pharmacyId)).toBe(20);
     expect(await levelAt(batch.LATE!, storeId)).toBe(60);
     expect(await onHand()).toBe(80);
+    expect(t.json).toMatchObject({ fromLocationName: 'Main store', toLocationName: 'OPD pharmacy', createdByName: 'Efua' });
+    expect((await admin.call('listTransfers', { query: { locationId: pharmacyId } })).json).toMatchObject({ total: 1, data: [{ id: t.json.id, notes: 'Weekly top-up' }] });
     const tooMuch = await store.call('createTransfer', { body: { fromLocationId: storeId, toLocationId: pharmacyId, lines: [{ batchId: batch.LATE, qty: 61 }] } });
     expect(tooMuch.json.error).toMatchObject({ code: 'INSUFFICIENT_STOCK', message: 'Batch LATE has only 60 there' });
     const same = await store.call('createTransfer', { body: { fromLocationId: storeId, toLocationId: storeId, lines: [{ batchId: batch.LATE, qty: 1 }] } });
@@ -157,8 +161,8 @@ describe('payments and cheques', () => {
     expect(bounced.json).toMatchObject({ status: 'bounced', voidReason: 'Insufficient funds' });
     expect((await admin.call('getInvoice', { params: { id } })).json).toMatchObject({ paymentState: 'part_paid', balance: '100.00' });
 
-    const voided = await admin.call('voidPayment', { params: { id: cheque.json.id }, body: { reason: 'Wrong invoice' } });
-    expect(voided.json.status).toBe('voided');
+    const voided = await voidRecord(admin, admin2, { payment: cheque.json.id }, 'Wrong invoice');
+    expect(voided.json).toMatchObject({ kind: 'payment', status: 'approved', amount: '200.00', method: 'cheque', requestedByName: 'Ama', decidedByName: 'Nana' });
     expect((await admin.call('getInvoice', { params: { id } })).json).toMatchObject({ paymentState: 'unpaid', balance: '300.00' });
     expect((await admin.call('listPayments', { query: { status: 'voided' } })).json.total).toBe(1);
     expect((await admin.call('listCheques', { query: { status: 'all', q: '700' } })).json.total).toBe(2);
@@ -173,7 +177,7 @@ describe('payments and cheques', () => {
     const { browser: accounts } = await pinUser(admin, 'yaw', 'accounts');
     const p = await accounts.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'momo', paidOn: TODAY, momoRef: 'MM123' } });
     expect(p.status).toBe(201);
-    expect((await accounts.call('voidPayment', { params: { id: p.json.id }, body: { reason: 'x' } })).status).toBe(403);
+    expect((await accounts.call('requestPaymentVoid', { params: { id: p.json.id }, body: { reason: 'x' } })).status).toBe(403);
   });
 });
 

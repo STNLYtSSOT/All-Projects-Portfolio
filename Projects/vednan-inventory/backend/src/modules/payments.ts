@@ -1,5 +1,6 @@
 /**
- * Payments after the invoice was recorded, and cheques: clear, bounce, void.
+ * Payments after the invoice was recorded, and cheques: clear, bounce. Voiding
+ * one goes through a request that a second person approves (voids.ts).
  *
  * A pending cheque counts as paid (the clinic has handed it over). When it
  * bounces or is voided it stops counting, so the invoice is owed again.
@@ -49,7 +50,7 @@ async function onePayment(ctx: Ctx, id: string) {
 }
 
 /** Change one payment under a row lock, with an audit entry. */
-async function changePayment(ctx: Ctx, id: string, action: 'clear_cheque' | 'update' | 'void', check: (p: typeof s.payments.$inferSelect) => void, set: Partial<typeof s.payments.$inferInsert>) {
+async function changePayment(ctx: Ctx, id: string, action: 'clear_cheque' | 'update', check: (p: typeof s.payments.$inferSelect) => void, set: Partial<typeof s.payments.$inferInsert>) {
   await inTx(ctx, async (tx) => {
     const [p] = await tx.db.select().from(s.payments).where(eq(s.payments.id, id)).for('update');
     if (!p) throw notFound('Payment');
@@ -122,16 +123,5 @@ export const paymentHandlers: Handlers = {
         if (p.method !== 'cheque' || p.status !== 'pending') throw invalidState('Only pending cheques can bounce');
       },
       { status: 'bounced', voidReason: body.reason },
-    ),
-
-  voidPayment: async ({ params, body, ctx }) =>
-    changePayment(
-      ctx,
-      params.id,
-      'void',
-      (p) => {
-        if (p.status === 'voided') throw invalidState('Already voided');
-      },
-      { status: 'voided', voidedAt: ctx.now.toISOString(), voidedBy: ctx.auth!.user.id, voidReason: body.reason },
     ),
 };

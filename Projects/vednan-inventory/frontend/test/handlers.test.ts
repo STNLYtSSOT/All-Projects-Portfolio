@@ -257,7 +257,10 @@ describe('flows', () => {
     const req = await call('createAdjustment', { body: { locationId: store, batchId: level.batchId, type: 'damage', qtyChange: -1, reason: 'Dropped' } });
     expect(req.status, JSON.stringify(req.json)).toBe(201);
     expect((await call('approveAdjustment', { params: { id: req.json.id }, body: {} })).status).toBe(403);
+    // A manager may ask, not approve.
     await signIn('kwame');
+    expect((await call('approveAdjustment', { params: { id: req.json.id }, body: {} })).status).toBe(403);
+    await signIn('ama');
     const ok = await call('approveAdjustment', { params: { id: req.json.id }, body: { note: 'Seen' } });
     expect(ok.json.status).toBe('approved');
   });
@@ -271,9 +274,48 @@ describe('flows', () => {
     const updated = await call('updateCountLines', { params: { id: count.id }, body: { lines } });
     expect(updated.json.linesCounted).toBe(count.lines.length);
     expect((await call('submitCount', { params: { id: count.id } })).json.status).toBe('submitted');
-    await signIn('kwame');
+    await signIn('ama');
     const approved = await call('approveCount', { params: { id: count.id }, body: {} });
     expect(approved.json.status).toBe('approved');
+  });
+
+  it('voids take two administrators: nothing changes until the second approves', async () => {
+    await signIn('ama');
+    const made = await call('createInvoice', {
+      body: { register: 'general', supplierId: getDb().suppliers.find((s) => s.kind === 'general')!.id, invoiceNo: 'V-1', invoiceDate: '2026-12-12', lines: [{ description: 'Soap', qty: 1, unitCost: '20' }], payments: [{ amount: '20', method: 'cash', paidOn: '2026-12-12' }] },
+    });
+    const id = made.json.id as string;
+    expect((await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } })).status).toBe(409); // still paid
+    const pay = await call('requestPaymentVoid', { params: { id: made.json.payments[0].id }, body: { reason: 'Twice' } });
+    expect(pay.status, JSON.stringify(pay.json)).toBe(201);
+    const entry = await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } });
+    expect(entry.status, JSON.stringify(entry.json)).toBe(201);
+    expect((await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } })).status).toBe(409); // already asked
+    expect((await call('approveVoidRequest', { params: { id: pay.json.id }, body: {} })).status).toBe(403); // own request
+    expect((await call('getInvoice', { params: { id } })).json).toMatchObject({ status: 'received', paymentState: 'paid' });
+    await signIn('adwoa');
+    expect((await call('approveVoidRequest', { params: { id: pay.json.id }, body: {} })).json.status).toBe('approved');
+    expect((await call('approveVoidRequest', { params: { id: entry.json.id }, body: {} })).json.status).toBe('approved');
+    expect((await call('getInvoice', { params: { id } })).json).toMatchObject({ status: 'voided', payments: [{ status: 'voided' }] });
+  });
+
+  it('keeps stock at two places, each with its own minimum', async () => {
+    await signIn('ama');
+    const [store, counter] = getDb().locations as unknown as [{ id: string }, { id: string }];
+    const alerts = (await call('placeStockAlerts')).json as ResponseOf<'placeStockAlerts'>;
+    expect(alerts.map((a) => `${a.productName}: ${a.status}`)).toEqual(expect.arrayContaining([expect.stringMatching(/^Paracetamol 500 mg: low/)]));
+    const item = alerts.find((a) => a.fromLocationId === store.id && a.elsewhere > 50)!;
+    const plan = (await call('previewIssue', { body: { locationId: store.id, lines: [{ productId: item.productId, qty: 50 }] } })).json.lines[0];
+    const before = (await call('getProduct', { params: { id: item.productId } })).json.onHand;
+    const moved = await call('createTransfer', { body: { fromLocationId: store.id, toLocationId: counter.id, lines: plan.allocations.map((a: { batchId: string; qty: number }) => ({ batchId: a.batchId, qty: a.qty })) } });
+    expect(moved.status, JSON.stringify(moved.json)).toBe(201);
+    expect((await call('getProduct', { params: { id: item.productId } })).json.onHand).toBe(before);
+    const here = (await call('listProducts', { query: { locationId: counter.id, limit: '100' } })).json.data as { id: string; onHand: number }[];
+    expect(here.length).toBeLessThan(10); // only what is kept there
+    expect(here.find((p) => p.id === item.productId)!.onHand).toBe(item.onHand + 50);
+    const places = await call('updateProductPlace', { params: { id: item.productId, locationId: counter.id }, body: { minLevel: 0 } });
+    expect(places.json[1]).toMatchObject({ locationName: 'Pharmacy counter', minLevel: 0 });
+    expect(((await call('placeStockAlerts')).json as { productId: string }[]).some((a) => a.productId === item.productId)).toBe(false);
   });
 
   it('services need no supplier and can be paid by MoMo at once', async () => {
@@ -363,7 +405,7 @@ describe('flows', () => {
     expect(login.status, JSON.stringify(login.json)).toBe(200);
   });
 
-  it('keeps managers out of staff accounts but lets them approve counts', async () => {
+  it('keeps managers out of staff accounts but lets them see counts', async () => {
     await signIn('kwame');
     // They may read the staff list (for the audit log's Person filter) but not change it.
     expect((await call('listUsers')).status).toBe(200);

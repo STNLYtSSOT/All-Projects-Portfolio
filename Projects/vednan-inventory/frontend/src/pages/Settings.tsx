@@ -18,8 +18,8 @@ import { capitalise, formatDateTime } from '../lib/format.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
 const ROLE_INFO: Record<Role, string> = {
-  admin: 'Everything, including users and settings',
-  manager: 'Everything except users and settings; approves adjustments',
+  admin: 'Everything, including users, settings and approvals',
+  manager: 'Everything except users, settings and approvals',
   storekeeper: 'Receives, issues and counts stock',
   accounts: 'Payments, cheques and the services register',
   viewer: 'Read-only, can export reports',

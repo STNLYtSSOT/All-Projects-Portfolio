@@ -1,14 +1,15 @@
 /**
  * Stock leaving and moving: issues (earliest expiry first), transfers between
- * locations, and adjustments that only touch stock once a Manager or Admin
+ * locations, and adjustments that only touch stock once an administrator
  * approves them (never the person who asked).
  *
  * Each write locks the stock rows it reads (SELECT … FOR UPDATE), so two people
  * issuing the last box at the same moment cannot both succeed. The ledger
  * trigger refuses stock going below zero in any case.
  */
-import { allocateFefo, expiryStatus, type Adjustment, type Issue, type IssueLineInput } from '@vednan/shared';
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { allocateFefo, expiryStatus, type Adjustment, type Issue, type IssueLineInput, type Transfer } from '@vednan/shared';
+import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { schema as s, type Db, type Tx } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
 import { AppError, forbidden, invalidState, notFound } from '../lib/errors.ts';
@@ -81,6 +82,37 @@ async function issueViews(db: Q, rows: { i: typeof s.issues.$inferSelect; locati
     updatedAt: iso(i.updatedAt),
     createdBy: i.createdBy,
     lines: lines.filter((x) => x.l.issueId === i.id).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate) || a.batchNo.localeCompare(b.batchNo)).map(({ l, ...names }) => ({ id: l.id, batchId: l.batchId, qty: l.qty, ...names })),
+  }));
+}
+
+/* ---------- Transfers ---------- */
+
+const toPlace = alias(s.locations, 'to_place');
+
+async function transferViews(db: Q, where: SQL | undefined, page?: { limit: number; offset: number }): Promise<Transfer[]> {
+  const q = db
+    .select({ t: s.transfers, fromLocationName: s.locations.name, toLocationName: toPlace.name, createdByName: s.users.name })
+    .from(s.transfers)
+    .innerJoin(s.locations, eq(s.locations.id, s.transfers.fromLocationId))
+    .innerJoin(toPlace, eq(toPlace.id, s.transfers.toLocationId))
+    .leftJoin(s.users, eq(s.users.id, s.transfers.createdBy))
+    .where(where)
+    .orderBy(sql`${s.transfers.createdAt} DESC`, sql`${s.transfers.id}`);
+  const rows = page ? await q.limit(page.limit).offset(page.offset) : await q;
+  if (!rows.length) return [];
+  const lines = await db
+    .select({ transferId: s.transferLines.transferId, batchId: s.transferLines.batchId, qty: s.transferLines.qty, batchNo: s.batches.batchNo, productId: s.batches.productId, productName: s.products.name })
+    .from(s.transferLines)
+    .innerJoin(s.batches, eq(s.batches.id, s.transferLines.batchId))
+    .innerJoin(s.products, eq(s.products.id, s.batches.productId))
+    .where(inArray(s.transferLines.transferId, rows.map((r) => r.t.id)))
+    .orderBy(s.products.name, s.batches.expiryDate);
+  return rows.map(({ t, ...names }) => ({
+    ...t,
+    ...names,
+    createdAt: iso(t.createdAt),
+    updatedAt: iso(t.updatedAt),
+    lines: lines.filter((l) => l.transferId === t.id).map(({ transferId: _t, ...l }) => l),
   }));
 }
 
@@ -205,13 +237,24 @@ export const movementHandlers: Handlers = {
     return { data: await issueViews(ctx.db, rows), page: query.page, limit: query.limit, total: Number(total) };
   },
 
+  listTransfers: async ({ query, ctx }) => {
+    const where = and(
+      query.locationId ? or(eq(s.transfers.fromLocationId, query.locationId), eq(s.transfers.toLocationId, query.locationId)) : undefined,
+      query.from ? sql`${s.transfers.createdAt} >= ${`${query.from}T00:00:00Z`}` : undefined,
+      query.to ? sql`${s.transfers.createdAt} < ${nextDay(query.to)}` : undefined,
+      query.q ? sql`${s.transfers.notes} ILIKE ${like(query.q)}` : undefined,
+    );
+    const [{ total } = { total: 0 }] = await ctx.db.select({ total: sql<number>`count(*)::int` }).from(s.transfers).where(where);
+    return { data: await transferViews(ctx.db, where, { limit: query.limit, offset: (query.page - 1) * query.limit }), page: query.page, limit: query.limit, total: Number(total) };
+  },
+
   createTransfer: async ({ body, ctx }) => {
     const userId = ctx.auth!.user.id;
-    const out = await inTx(ctx, async (tx) => {
+    const id = await inTx(ctx, async (tx) => {
       await activeLocation(tx.db, body.fromLocationId);
       await activeLocation(tx.db, body.toLocationId);
       const ids = [...new Set(body.lines.map((l) => l.batchId))];
-      const batches = await tx.db.select({ id: s.batches.id, batchNo: s.batches.batchNo, productId: s.batches.productId, productName: s.products.name }).from(s.batches).innerJoin(s.products, eq(s.products.id, s.batches.productId)).where(inArray(s.batches.id, ids));
+      const batches = await tx.db.select({ id: s.batches.id, batchNo: s.batches.batchNo, productId: s.batches.productId }).from(s.batches).where(inArray(s.batches.id, ids));
       const levels = await tx.db
         .select({ batchId: s.stockLevels.batchId, onHand: s.stockLevels.onHand })
         .from(s.stockLevels)
@@ -239,21 +282,9 @@ export const movementHandlers: Handlers = {
         }),
       );
       await audit(tx, 'create', 'transfer', t!.id, null, { ...t, lines: body.lines });
-      return {
-        id: t!.id,
-        fromLocationId: t!.fromLocationId,
-        toLocationId: t!.toLocationId,
-        notes: t!.notes,
-        createdAt: iso(t!.createdAt),
-        updatedAt: iso(t!.updatedAt),
-        createdBy: t!.createdBy,
-        lines: body.lines.map((l) => {
-          const b = batches.find((x) => x.id === l.batchId)!;
-          return { batchId: l.batchId, qty: l.qty, batchNo: b.batchNo, productName: b.productName };
-        }),
-      };
+      return t!.id;
     });
-    return out;
+    return (await transferViews(ctx.db, eq(s.transfers.id, id)))[0]!;
   },
 
   listAdjustments: async ({ query, ctx }) => {

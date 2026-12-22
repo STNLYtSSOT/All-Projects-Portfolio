@@ -8,6 +8,7 @@ import { PaymentActions } from '../components/forms/PaymentActions.tsx';
 import { ReasonDialog } from '../components/forms/ReasonDialog.tsx';
 import { RecordPaymentModal } from '../components/forms/RecordPayment.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
+import { PendingVoidNotice, usePendingVoids } from '../components/VoidRequests.tsx';
 import { Field, Modal } from '../components/ui/form.tsx';
 import { PageHeader, Panel, TableSkeleton } from '../components/ui/list.tsx';
 import { InvoiceStatusBadge, PaymentStateBadge, PaymentStatusBadge } from '../components/ui/StatusBadge.tsx';
@@ -66,6 +67,7 @@ function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: (
 }
 
 function InvoiceScreen({ id }: { id: string }) {
+  const pendingVoids = usePendingVoids(id);
   const qc = useQueryClient();
   const { can, canRecord } = useCan();
   const location = useLocation();
@@ -100,7 +102,7 @@ function InvoiceScreen({ id }: { id: string }) {
   const canPay = owing && can('payments.record');
   const holdsStock = d.register === 'medication' && d.lines.some((l) => l.productId);
   const canEdit = d.status !== 'voided' && canRecord(d.register) && (!holdsStock || can('invoices.receive'));
-  const canVoid = d.status !== 'voided' && can('records.void');
+  const canVoid = d.status !== 'voided' && can('voids.request') && !pendingVoids.some((v) => v.kind === 'invoice');
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -162,6 +164,8 @@ function InvoiceScreen({ id }: { id: string }) {
           <Ban className="size-5" /> Voided {d.voidedAt ? formatDateTime(d.voidedAt) : ''}: {d.voidReason}
         </div>
       )}
+
+      <PendingVoidNotice requests={pendingVoids} />
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         {[
@@ -254,7 +258,7 @@ function InvoiceScreen({ id }: { id: string }) {
                       {p.clearedOn && <span className="text-muted block text-xs">on {formatDate(p.clearedOn)}</span>}
                     </td>
                     <td className="text-right">
-                      <PaymentActions payment={p} />
+                      <PaymentActions payment={p} voidAsked={pendingVoids.some((v) => v.paymentId === p.id)} />
                     </td>
                   </tr>
                 ))}
@@ -269,12 +273,12 @@ function InvoiceScreen({ id }: { id: string }) {
       <ReasonDialog
         open={dialog === 'void'}
         onClose={() => setDialog(null)}
-        title="Void this entry?"
-        text={d.status === 'received' && holdsStock ? 'Its stock is taken back off the shelf. This only works if none of it has been issued yet.' : 'It stays in the register, crossed out, with your reason.'}
-        confirm="Void entry"
+        title="Ask to void this entry?"
+        text={d.status === 'received' && holdsStock ? 'Another administrator must approve. Then its stock is taken back off the shelf, which only works if none of it has been issued or moved.' : 'Another administrator must approve. Then it stays in the register, marked as voided, with your reason.'}
+        confirm="Send for approval"
         onConfirm={async (reason) => {
-          await api('voidInvoice', { params: { id: d.id }, body: { reason } });
-          invalidateAll(qc);
+          await api('requestInvoiceVoid', { params: { id: d.id }, body: { reason } });
+          void qc.invalidateQueries({ queryKey: ['void-requests'] });
         }}
       />
     </div>

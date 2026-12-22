@@ -1,8 +1,9 @@
 /**
  * Stock counts and adjustments. Nothing here changes stock straight away:
  * a storekeeper records what is on the shelf (or asks to write off broken or
- * expired stock), and a manager approves it. Approval posts the movement and
- * lands in the audit log. Nobody can approve their own request.
+ * expired stock), and an administrator approves it. Approval posts the movement and
+ * lands in the audit log. Nobody can approve their own request. Voids asked for in
+ * the registers wait here for a second administrator too.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ADJUSTMENT_TYPES, formatGHS, type Adjustment, type AdjustmentType, type ApprovalStatus, type CountStatus, type StockCount } from '@vednan/shared';
@@ -11,17 +12,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/forms/ReasonDialog.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
+import { VoidsTab } from '../components/VoidRequests.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { Field, Modal } from '../components/ui/form.tsx';
 import { PageHeader, Pager, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { ApprovalBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { formatDate, formatDateTime, formatInt, unitLabel } from '../lib/format.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
 export const ADJUSTMENT_LABEL: Record<AdjustmentType, string> = { adjust: 'Correction', return: 'Returned to supplier', expire: 'Expired', damage: 'Damaged' };
-const APPROVAL_LABEL: Record<ApprovalStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected' };
 export const COUNT_LABEL: Record<CountStatus, string> = { draft: 'Counting', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Sent back' };
-const APPROVAL_TONE: Record<ApprovalStatus, string> = { pending: 'badge-warning', approved: 'badge-success', rejected: 'badge-ghost' };
 const COUNT_TONE: Record<CountStatus, string> = { draft: 'badge-info', submitted: 'badge-warning', approved: 'badge-success', rejected: 'badge-ghost' };
 
 export function CountStatusBadge({ status }: { status: CountStatus }) {
@@ -115,7 +116,7 @@ function AdjustmentDialog({ open, onClose }: { open: boolean; onClose: () => voi
       }
     >
       <div className="space-y-4">
-        <p className="text-muted text-sm">Stock only changes once a manager approves this.</p>
+        <p className="text-muted text-sm">Stock only changes once an administrator approves this.</p>
         {formError && <p className="alert alert-error alert-soft text-sm">{formError}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Where">
@@ -266,7 +267,7 @@ function AdjustmentsTab() {
           <EmptyState
             icon={ClipboardCheck}
             title={status === 'pending' ? 'Nothing waiting for approval' : 'No adjustments here'}
-            text={status === 'pending' ? 'Write-offs and corrections that need a manager will appear here.' : 'Try another filter.'}
+            text={status === 'pending' ? 'Write-offs and corrections that need an administrator will appear here.' : 'Try another filter.'}
           />
         </div>
       ) : (
@@ -288,7 +289,7 @@ function AdjustmentsTab() {
                   <span className="text-muted text-xs">
                     {a.requestedByName ?? 'Unknown'} · {formatDateTime(a.createdAt)}
                   </span>
-                  {actions(a) ?? <span className={`badge badge-sm badge-soft ${APPROVAL_TONE[a.status]}`}>{APPROVAL_LABEL[a.status]}</span>}
+                  {actions(a) ?? <ApprovalBadge status={a.status} />}
                 </div>
               </li>
             ))}
@@ -329,7 +330,7 @@ function AdjustmentsTab() {
                       {a.decisionNote && <p className="text-muted text-xs">Note: {a.decisionNote}</p>}
                     </td>
                     <td>
-                      <span className={`badge badge-sm badge-soft ${APPROVAL_TONE[a.status]}`}>{APPROVAL_LABEL[a.status]}</span>
+                      <ApprovalBadge status={a.status} />
                     </td>
                     <td className="text-right whitespace-nowrap">
                       {actions(a)}
@@ -551,20 +552,33 @@ function CountsTab() {
 }
 
 export function CountsPage() {
-  const { values, set } = useListParams(['tab', 'status', 'cstatus'] as const);
-  const tab = values.tab === 'counts' ? 'counts' : 'adjustments';
+  const { canAny } = useCan();
+  const { values, set } = useListParams(['tab', 'status', 'cstatus', 'vstatus'] as const);
+  const seesVoids = canAny(['voids.request', 'records.void']);
+  const tab = values.tab === 'counts' ? 'counts' : values.tab === 'voids' && seesVoids ? 'voids' : 'adjustments';
+  const tabs = [
+    { id: 'adjustments', label: 'Adjustments' },
+    { id: 'counts', label: 'Stock counts' },
+    ...(seesVoids ? [{ id: 'voids', label: 'Voids' }] : []),
+  ];
   return (
     <RequirePermission needs={['counts.record', 'adjustments.request', 'adjustments.approve']}>
-      <PageHeader title="Counts & adjustments" sub="Write-offs and shelf counts change stock only after a manager approves them." />
+      <PageHeader title="Counts & adjustments" sub={`Write-offs${seesVoids ? ', shelf counts and voids' : ' and shelf counts'} only take effect after an administrator approves them.`} />
       <div role="tablist" className="tabs tabs-border mb-4">
-        <button type="button" role="tab" className={`tab ${tab === 'adjustments' ? 'tab-active' : ''}`} onClick={() => set({ tab: undefined, cstatus: undefined })}>
-          Adjustments
-        </button>
-        <button type="button" role="tab" className={`tab ${tab === 'counts' ? 'tab-active' : ''}`} onClick={() => set({ tab: 'counts', status: undefined })}>
-          Stock counts
-        </button>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`tab ${tab === t.id ? 'tab-active' : ''}`}
+            onClick={() => set({ tab: t.id === 'adjustments' ? undefined : t.id, status: undefined, cstatus: undefined, vstatus: undefined })}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
-      {tab === 'adjustments' ? <AdjustmentsTab /> : <CountsTab />}
+      {tab === 'adjustments' ? <AdjustmentsTab /> : tab === 'counts' ? <CountsTab /> : <VoidsTab />}
     </RequirePermission>
   );
 }

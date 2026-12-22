@@ -3,10 +3,10 @@
  * was paid. No products, batches or expiry dates, so it adds nothing to stock.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CreateInvoiceRequest, formatGHS, type CreateInvoiceParsed, type InvoiceDetail } from '@vednan/shared';
 import { ArrowLeft, CheckCircle2, Info, Save } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
@@ -17,6 +17,7 @@ import { PageHeader, Panel } from '../components/ui/list.tsx';
 import { api } from '../lib/api.ts';
 import { todayIso } from '../lib/format.ts';
 import { useCan } from '../lib/session.tsx';
+import { SUPPLIER_LIST_HINT, useSupplierPicker } from '../lib/suppliers.ts';
 
 type Values = { invoiceDate: string; supplierId: string; amount: string; description: string; invoiceNo: string; notes: string; payNow: boolean; payment: PaymentDraft };
 
@@ -71,11 +72,7 @@ function PurchaseForm() {
     if (!paidEdited?.paidOn) setValue('payment.paidOn', invoiceDate);
   }, [invoiceDate, paidEdited?.paidOn, setValue]);
 
-  const suppliers = useQuery({ queryKey: ['suppliers', 'picker'], queryFn: () => api('listSuppliers', { query: { limit: 100, active: 'true' } }) });
-  const options = useMemo(() => {
-    const all = suppliers.data?.data ?? [];
-    return [...all.filter((s) => s.kind === 'medical'), ...all.filter((s) => s.kind !== 'medical')];
-  }, [suppliers.data]);
+  const suppliers = useSupplierPicker('medication');
 
   const save = useMutation({
     mutationFn: ({ body }: { body: CreateInvoiceParsed; again: boolean }) => api('createInvoice', { body }),
@@ -117,10 +114,10 @@ function PurchaseForm() {
           <Field label="Date" error={e.invoiceDate?.message}>
             <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
           </Field>
-          <Field label="Supplier" error={e.supplierId?.message}>
+          <Field label="Supplier" hint={SUPPLIER_LIST_HINT.medication} error={e.supplierId?.message}>
             <select className="select w-full" {...register('supplierId')}>
               <option value="">Choose…</option>
-              {options.map((s) => (
+              {suppliers.data?.data.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

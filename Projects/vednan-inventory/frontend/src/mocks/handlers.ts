@@ -25,6 +25,7 @@ import {
   addPayment,
   audit,
   createInvoice,
+  decideVoid,
   find,
   invalidState,
   issueStock,
@@ -34,7 +35,8 @@ import {
   planIssue,
   postMovement,
   receiveInvoice,
-  voidInvoice,
+  requestVoid,
+  transferStock,
   type Ctx,
 } from './ops.ts';
 import { errorResponse, getDb, inRange, paginate, rememberSession, route } from './route.ts';
@@ -372,7 +374,8 @@ export const handlers = {
     const levels = onHandMap(db);
     const rows = db.products
       .filter((p) => (!query.categoryId || p.categoryId === query.categoryId) && (bool(query.active) === undefined || p.isActive === bool(query.active)))
-      .map((p) => V.productView(db, p.id, levels))
+      .filter((p) => !query.locationId || V.keptAt(db, p.id, query.locationId, levels))
+      .map((p) => V.productView(db, p.id, levels, query.locationId))
       .filter((p) => !query.stockStatus || p.stockStatus === query.stockStatus);
     return paginate(rows, query, (p) => `${p.name} ${p.genericName ?? ''} ${p.strength ?? ''} ${p.barcode ?? ''}`, 'name');
   }),
@@ -420,6 +423,21 @@ export const handlers = {
       .filter((m) => m.productId === params.id && (!query.type || m.type === query.type) && (!query.locationId || m.locationId === query.locationId) && (!query.batchId || m.batchId === query.batchId) && inRange(m.movedAt, query.from, query.to))
       .map((m) => V.movementView(db, m));
     return paginate(rows, query, (m) => `${m.batchNo} ${m.reason ?? ''}`, '-movedAt');
+  }),
+
+  listProductPlaces: route('listProductPlaces', ({ db, params }) => {
+    find(db.products, params.id, 'Product');
+    return V.productPlaces(db, params.id);
+  }),
+  updateProductPlace: route('updateProductPlace', ({ db, params, body, ctx }) => {
+    find(db.products, params.id, 'Product');
+    find(db.locations, params.locationId, 'Location');
+    const key = { productId: params.id, locationId: params.locationId };
+    const before = db.minimums.find((m) => m.productId === params.id && m.locationId === params.locationId)?.minLevel ?? null;
+    db.minimums = db.minimums.filter((m) => m.productId !== params.id || m.locationId !== params.locationId);
+    if (body.minLevel !== null) db.minimums.push({ ...key, minLevel: body.minLevel });
+    if (before !== body.minLevel) audit(ctx, 'update', 'product', params.id, { locationId: params.locationId, minLevel: before }, { locationId: params.locationId, minLevel: body.minLevel });
+    return V.productPlaces(db, params.id);
   }),
 
   /* ---------- Suppliers ---------- */
@@ -517,10 +535,17 @@ export const handlers = {
     receiveInvoice(ctx, params.id, body.locationId);
     return V.invoiceDetail(db, params.id);
   }),
-  voidInvoice: route('voidInvoice', ({ db, params, body, ctx }) => {
-    voidInvoice(ctx, params.id, body.reason);
-    return V.invoiceDetail(db, params.id);
-  }),
+  requestInvoiceVoid: route('requestInvoiceVoid', ({ db, params, body, ctx }) => V.voidRequestView(db, requestVoid(ctx, { invoiceId: params.id }, body.reason))),
+  listVoidRequests: route('listVoidRequests', ({ db, query }) =>
+    paginate(
+      db.voidRequests.filter((v) => (!query.status || v.status === query.status) && (!query.invoiceId || v.invoiceId === query.invoiceId) && inRange(v.createdAt, query.from, query.to)).map((v) => V.voidRequestView(db, v)),
+      query,
+      (v) => `${v.supplierName ?? ''} ${v.invoiceNo ?? ''} ${v.reason}`,
+      '-createdAt',
+    ),
+  ),
+  approveVoidRequest: route('approveVoidRequest', ({ db, params, body, ctx }) => V.voidRequestView(db, decideVoid(ctx, params.id, true, body.note ?? null))),
+  rejectVoidRequest: route('rejectVoidRequest', ({ db, params, body, ctx }) => V.voidRequestView(db, decideVoid(ctx, params.id, false, body.note ?? null))),
 
   /* ---------- Payments ---------- */
   listPayments: route('listPayments', ({ db, query }) => {
@@ -559,14 +584,7 @@ export const handlers = {
     audit(ctx, 'update', 'payment', p.id, before, { ...p });
     return V.paymentView(db, p);
   }),
-  voidPayment: route('voidPayment', ({ db, params, body, ctx }) => {
-    const p = find(db.payments, params.id, 'Payment');
-    if (p.status === 'voided') throw invalidState('Already voided');
-    const before = { ...p };
-    Object.assign(p, { status: 'voided', voidedAt: ctx.now, voidReason: body.reason, updatedAt: ctx.now });
-    audit(ctx, 'void', 'payment', p.id, before, { ...p });
-    return V.paymentView(db, p);
-  }),
+  requestPaymentVoid: route('requestPaymentVoid', ({ db, params, body, ctx }) => V.voidRequestView(db, requestVoid(ctx, { paymentId: params.id }, body.reason))),
   listCheques: route('listCheques', ({ db, query }) => {
     const rows = db.payments
       .filter((p) => p.method === 'cheque' && (query.status === 'all' || p.status === query.status) && (!query.bankId || p.bankId === query.bankId) && inRange(p.paidOn, query.from, query.to))
@@ -614,28 +632,15 @@ export const handlers = {
     ),
   ),
   createIssue: route('createIssue', ({ db, body, ctx }) => V.issueView(db, issueStock(ctx, body))),
-  createTransfer: route('createTransfer', ({ db, body, ctx }) => {
-    find(db.locations, body.toLocationId, 'Location');
-    for (const l of body.lines) {
-      const have = onHand(db, l.batchId, body.fromLocationId);
-      if (have < l.qty) throw new MockApiError('INSUFFICIENT_STOCK', 409, `Batch ${find(db.batches, l.batchId, 'Batch').batchNo} has only ${have} there`);
-    }
-    const id = newId();
-    for (const l of body.lines) {
-      postMovement(ctx, { batchId: l.batchId, locationId: body.fromLocationId, qty: -l.qty, type: 'transfer_out', refType: 'transfer', refId: id });
-      postMovement(ctx, { batchId: l.batchId, locationId: body.toLocationId, qty: l.qty, type: 'transfer_in', refType: 'transfer', refId: id });
-    }
-    const t = { id, fromLocationId: body.fromLocationId, toLocationId: body.toLocationId, notes: body.notes ?? null, lines: body.lines, createdAt: ctx.now, updatedAt: ctx.now, createdBy: ctx.userId };
-    db.transfers.push(t);
-    audit(ctx, 'create', 'transfer', id, null, t);
-    return {
-      ...t,
-      lines: t.lines.map((l) => {
-        const b = find(db.batches, l.batchId, 'Batch');
-        return { ...l, batchNo: b.batchNo, productName: find(db.products, b.productId, 'Product').name };
-      }),
-    };
-  }),
+  listTransfers: route('listTransfers', ({ db, query }) =>
+    paginate(
+      db.transfers.filter((t) => (!query.locationId || t.fromLocationId === query.locationId || t.toLocationId === query.locationId) && inRange(t.createdAt, query.from, query.to)).map((t) => V.transferView(db, t)),
+      query,
+      (t) => t.notes ?? '',
+      '-createdAt',
+    ),
+  ),
+  createTransfer: route('createTransfer', ({ db, body, ctx }) => V.transferView(db, transferStock(ctx, body))),
   listAdjustments: route('listAdjustments', ({ db, query }) =>
     paginate(db.adjustments.filter((a) => !query.status || a.status === query.status).map((a) => V.adjustmentView(db, a)), query, (a) => `${a.productName} ${a.reason}`, '-createdAt'),
   ),
@@ -731,6 +736,7 @@ export const handlers = {
 
   /* ---------- Alerts, dashboard, reports, audit ---------- */
   lowStockAlerts: route('lowStockAlerts', ({ db }) => V.lowStock(db)),
+  placeStockAlerts: route('placeStockAlerts', ({ db }) => V.placeAlerts(db)),
   expiringAlerts: route('expiringAlerts', ({ db, query }) => V.expiring(db, query.days, query.includeExpired === 'true')),
   dashboardSummary: route('dashboardSummary', ({ db }) => {
     const levels = onHandMap(db);

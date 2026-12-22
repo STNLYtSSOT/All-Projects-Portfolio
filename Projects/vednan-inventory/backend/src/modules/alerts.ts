@@ -7,13 +7,14 @@
  * without it the email is written to the server log instead, so nothing breaks
  * in development.
  */
-import { daysUntil, expiryStatus, multiplyMoney, suggestedOrderQty, type ExpiryAlert, type LowStockAlert } from '@vednan/shared';
+import { daysUntil, expiryStatus, multiplyMoney, suggestedOrderQty, type ExpiryAlert, type LowStockAlert, type PlaceStockAlert } from '@vednan/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import { schema as s, type Db } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
 import { todayOf } from '../lib/paging.ts';
 import { productViews } from './catalogue.ts';
+import { placeAlerts } from './places.ts';
 import { loadSettings } from './settings-store.ts';
 
 export async function lowStock(db: Db, today: string): Promise<LowStockAlert[]> {
@@ -80,6 +81,7 @@ export async function expiring(db: Db, today: string, days: number, includeExpir
 
 export const alertHandlers: Handlers = {
   lowStockAlerts: async ({ ctx }) => lowStock(ctx.db, todayOf(ctx.now)),
+  placeStockAlerts: async ({ ctx }) => placeAlerts(ctx.db, todayOf(ctx.now)),
   expiringAlerts: async ({ query, ctx }) => expiring(ctx.db, todayOf(ctx.now), query.days, query.includeExpired === 'true'),
 };
 
@@ -100,18 +102,21 @@ export async function buildDigest(db: Db, now: Date): Promise<Email | null> {
   if (!settings.lowStockEmailEnabled || !settings.alertEmails.length) return null;
   const today = todayOf(now);
   const days = Math.max(...settings.expiryWarningDays);
-  const [low, exp] = await Promise.all([lowStock(db, today), expiring(db, today, days, true)]);
-  if (!low.length && !exp.length) return null;
+  const [low, places, exp] = await Promise.all([lowStock(db, today), placeAlerts(db, today), expiring(db, today, days, true)]);
+  if (!low.length && !places.length && !exp.length) return null;
   const expired = exp.filter((e) => e.daysToExpiry < 0);
   const soon = exp.filter((e) => e.daysToExpiry >= 0);
-  const parts = [low.length ? `${low.length} running low` : '', expired.length ? `${expired.length} expired` : '', soon.length ? `${soon.length} expiring soon` : ''].filter(Boolean);
+  const parts = [low.length ? `${low.length} running low` : '', places.length ? `${places.length} to top up` : '', expired.length ? `${expired.length} expired` : '', soon.length ? `${soon.length} expiring soon` : ''].filter(Boolean);
   const subject = `${settings.clinicName}: ${parts.join(', ')}`;
 
   const lowLine = (a: LowStockAlert) => `${a.productName}: ${a.onHand} left (reorder at ${a.reorderLevel}), order ${a.suggestedOrderQty}${a.lastSupplierName ? ` from ${a.lastSupplierName}` : ''}`;
+  const placeLine = (a: PlaceStockAlert) =>
+    `${a.locationName}, ${a.productName}: ${a.onHand <= 0 ? 'none' : a.onHand} left${a.minLevel === null ? '' : ` (keep above ${a.minLevel})`}, ${a.fromLocationName ? `${a.elsewhere} elsewhere, move some from ${a.fromLocationName}` : 'none elsewhere, reorder'}`;
   const expLine = (e: ExpiryAlert) => `${e.productName}, batch ${e.batchNo}: ${e.onHand} ${e.daysToExpiry < 0 ? 'expired' : 'expire'} ${fmtDate(e.expiryDate)}`;
   const text = [
     `Stock alerts for ${fmtDate(today)}`,
     low.length ? `\nRunning low\n${low.map((a) => `- ${lowLine(a)}`).join('\n')}` : '',
+    places.length ? `\nTop up from another place\n${places.map((a) => `- ${placeLine(a)}`).join('\n')}` : '',
     expired.length ? `\nExpired, take off the shelf\n${expired.map((e) => `- ${expLine(e)}`).join('\n')}` : '',
     soon.length ? `\nExpiring within ${days} days\n${soon.map((e) => `- ${expLine(e)}`).join('\n')}` : '',
     '\nYou get this because your address is listed under Users & settings. An administrator can turn it off there.',
@@ -124,6 +129,7 @@ export async function buildDigest(db: Db, now: Date): Promise<Email | null> {
 <p style="font-size:13px;color:#6b625a;margin:0">${esc(settings.clinicName)}</p>
 <h2 style="margin:4px 0 0;font-size:20px">Stock alerts for ${esc(fmtDate(today))}</h2>
 ${section('Running low', low.map(lowLine))}
+${section('Top up from another place', places.map(placeLine))}
 ${section('Expired, take off the shelf', expired.map(expLine))}
 ${section(`Expiring within ${days} days`, soon.map(expLine))}
 <p style="font-size:12px;color:#6b625a;margin-top:28px">You get this because your address is listed under Users &amp; settings. An administrator can turn it off there.</p>

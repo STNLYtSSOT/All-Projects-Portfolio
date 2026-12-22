@@ -48,7 +48,7 @@ async function spendByMonth(db: Db, first: string, count: number, supplierId?: s
 
 /* ---------- Recent activity ---------- */
 
-const ENTITY_LABEL: Record<string, string> = { invoice: 'invoice', payment: 'payment', issue: 'stock issue', session: 'session', adjustment: 'adjustment', count: 'stock count', transfer: 'transfer', product: 'product', supplier: 'supplier', user: 'staff account', device: 'device', settings: 'settings', report: 'report' };
+const ENTITY_LABEL: Record<string, string> = { invoice: 'invoice', payment: 'payment', issue: 'stock issue', session: 'session', adjustment: 'adjustment', count: 'stock count', transfer: 'transfer', product: 'product', supplier: 'supplier', user: 'staff account', device: 'device', settings: 'settings', report: 'report', void_request: 'void request' };
 const METHOD: Record<string, string> = { cheque: 'cheque', momo: 'MoMo', cash: 'cash', bank_transfer: 'bank transfer' };
 
 async function recentActivity(db: Db, limit: number): Promise<ActivityItem[]> {
@@ -69,6 +69,9 @@ async function recentActivity(db: Db, limit: number): Promise<ActivityItem[]> {
     else if (a.entity === 'invoice' && a.action === 'receive') summary = `${name} received ${String(after.invoiceNo ?? 'an invoice')} into stock`;
     else if (a.entity === 'invoice' && a.action === 'create') summary = `${name} recorded ${after.invoiceNo ? String(after.invoiceNo) : `a ${String(after.register ?? '')} entry`}`;
     else if (a.entity === 'adjustment' && a.action === 'create') summary = `${name} asked to adjust stock`;
+    else if (a.entity === 'transfer' && a.action === 'create') summary = `${name} moved stock between places`;
+    else if (a.entity === 'void_request' && a.action === 'create') summary = `${name} asked to void ${after.paymentId ? 'a payment' : 'an entry'}`;
+    else if (a.entity === 'void_request') summary = `${name} ${a.action === 'approve' ? 'approved' : 'rejected'} a void`;
     else if (a.entity === 'count' && a.action === 'approve') summary = `${name} approved a stock count`;
     else if (a.entity === 'count' && a.action === 'create') summary = `${name} started a stock count`;
     else if (a.entity === 'count' && a.action === 'update' && after.status === 'submitted') summary = `${name} submitted a stock count`;

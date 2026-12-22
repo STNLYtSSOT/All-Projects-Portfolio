@@ -176,6 +176,27 @@ export interface AdjustmentRow {
   createdBy: string | null;
 }
 
+/** The least of a product a place should keep. */
+export interface MinimumRow {
+  productId: string;
+  locationId: string;
+  minLevel: number;
+}
+
+export interface VoidRequestRow {
+  id: string;
+  invoiceId: string;
+  paymentId: string | null;
+  reason: string;
+  status: ApprovalStatus;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string | null;
+}
+
 export interface CountRow {
   id: string;
   locationId: string;
@@ -222,7 +243,9 @@ export interface MockDb {
   movements: MovementRow[];
   issues: IssueRow[];
   transfers: TransferRow[];
+  minimums: MinimumRow[];
   adjustments: AdjustmentRow[];
+  voidRequests: VoidRequestRow[];
   counts: CountRow[];
   audit: AuditRow[];
   /** Signed-in user id for the mock session (null = signed out). */

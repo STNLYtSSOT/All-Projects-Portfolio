@@ -346,10 +346,15 @@ export function receiveInvoice(ctx: Ctx, invoiceId: string, locationId: string):
   return inv;
 }
 
-export function voidInvoice(ctx: Ctx, invoiceId: string, reason: string): InvoiceRow {
+/**
+ * Check an entry can be voided, returning the stock to take back out. While it is
+ * only being asked for, payments already waiting to be voided are fine.
+ */
+export function checkVoidable(ctx: Ctx, invoiceId: string, asking: boolean) {
   const inv = find(ctx.db.invoices, invoiceId, 'Invoice');
   if (inv.status === 'voided') throw invalidState('Already voided');
-  if (ctx.db.payments.some((p) => p.invoiceId === invoiceId && (p.status === 'pending' || p.status === 'cleared')))
+  const waiting = (paymentId: string) => asking && ctx.db.voidRequests.some((v) => v.paymentId === paymentId && v.status === 'pending');
+  if (ctx.db.payments.some((p) => p.invoiceId === invoiceId && (p.status === 'pending' || p.status === 'cleared') && !waiting(p.id)))
     throw invalidState('Void its payments first');
   // Reverse received stock, only if all of it is still on the shelf.
   const net = new Map<string, { batchId: string; locationId: string; qty: number }>();
@@ -361,11 +366,70 @@ export function voidInvoice(ctx: Ctx, invoiceId: string, reason: string): Invoic
   const received = [...net.values()].filter((m) => m.qty > 0);
   for (const m of received)
     if (onHand(ctx.db, m.batchId, m.locationId) < m.qty)
-      throw invalidState('Some of this stock has already been issued; record a return instead');
+      throw invalidState('Some of this stock has already been issued or moved; bring it back first, or record a return instead');
+  return { inv, received };
+}
+
+export function voidInvoice(ctx: Ctx, invoiceId: string, reason: string): InvoiceRow {
+  const { inv, received } = checkVoidable(ctx, invoiceId, false);
   for (const m of received)
     postMovement(ctx, { batchId: m.batchId, locationId: m.locationId, qty: -m.qty, type: 'adjust', refType: 'invoice', refId: invoiceId, reason: `Invoice voided: ${reason}` });
   const before = { ...inv };
   Object.assign(inv, { status: 'voided', voidedAt: ctx.now, voidReason: reason, updatedAt: ctx.now });
   audit(ctx, 'void', 'invoice', invoiceId, before, { ...inv });
   return inv;
+}
+
+/** Move batches between places. */
+export function transferStock(ctx: Ctx, input: { fromLocationId: string; toLocationId: string; notes?: string | null; lines: { batchId: string; qty: number }[] }) {
+  find(ctx.db.locations, input.fromLocationId, 'Location');
+  find(ctx.db.locations, input.toLocationId, 'Location');
+  const need = new Map<string, number>();
+  for (const l of input.lines) need.set(l.batchId, (need.get(l.batchId) ?? 0) + l.qty);
+  for (const [batchId, qty] of need) {
+    const have = onHand(ctx.db, batchId, input.fromLocationId);
+    if (have < qty) throw new MockApiError('INSUFFICIENT_STOCK', 409, `Batch ${find(ctx.db.batches, batchId, 'Batch').batchNo} has only ${have} there`);
+  }
+  const id = mkId(ctx);
+  const reason = input.notes ?? null;
+  for (const l of input.lines) {
+    postMovement(ctx, { batchId: l.batchId, locationId: input.fromLocationId, qty: -l.qty, type: 'transfer_out', refType: 'transfer', refId: id, reason });
+    postMovement(ctx, { batchId: l.batchId, locationId: input.toLocationId, qty: l.qty, type: 'transfer_in', refType: 'transfer', refId: id, reason });
+  }
+  const row = { id, fromLocationId: input.fromLocationId, toLocationId: input.toLocationId, notes: reason, lines: input.lines, createdAt: ctx.now, updatedAt: ctx.now, createdBy: ctx.userId };
+  ctx.db.transfers.push(row);
+  audit(ctx, 'create', 'transfer', id, null, { ...row });
+  return row;
+}
+
+/** Ask for an entry, or one payment on it, to be voided. Nothing changes until someone else approves. */
+export function requestVoid(ctx: Ctx, target: { invoiceId: string } | { paymentId: string }, reason: string) {
+  const payment = 'paymentId' in target ? find(ctx.db.payments, target.paymentId, 'Payment') : null;
+  if (payment?.status === 'voided') throw invalidState('Already voided');
+  const invoiceId = payment ? payment.invoiceId : (target as { invoiceId: string }).invoiceId;
+  if (!payment) checkVoidable(ctx, invoiceId, true);
+  const paymentId = payment?.id ?? null;
+  if (ctx.db.voidRequests.some((v) => v.status === 'pending' && v.invoiceId === invoiceId && v.paymentId === paymentId))
+    throw new MockApiError('CONFLICT', 409, 'Someone has already asked to void this. It is waiting for approval');
+  const row = { id: mkId(ctx), invoiceId, paymentId, reason, status: 'pending' as const, decidedBy: null, decidedAt: null, decisionNote: null, createdAt: ctx.now, updatedAt: ctx.now, createdBy: ctx.userId };
+  ctx.db.voidRequests.push(row);
+  audit(ctx, 'create', 'void_request', row.id, null, { ...row });
+  return row;
+}
+
+export function decideVoid(ctx: Ctx, id: string, approve: boolean, note: string | null) {
+  const v = find(ctx.db.voidRequests, id, 'Void request');
+  if (v.status !== 'pending') throw invalidState(`Already ${v.status}`);
+  if (v.createdBy === ctx.userId) throw new MockApiError('FORBIDDEN', 403, approve ? 'Someone else must approve your own request' : 'Someone else must decide on your own request');
+  if (approve && v.paymentId) {
+    const p = find(ctx.db.payments, v.paymentId, 'Payment');
+    if (p.status === 'voided') throw invalidState('Already voided');
+    const before = { ...p };
+    Object.assign(p, { status: 'voided', voidedAt: ctx.now, voidReason: v.reason, updatedAt: ctx.now });
+    audit(ctx, 'void', 'payment', p.id, before, { ...p });
+  } else if (approve) voidInvoice(ctx, v.invoiceId, v.reason);
+  const before = { ...v };
+  Object.assign(v, { status: approve ? 'approved' : 'rejected', decidedBy: ctx.userId, decidedAt: ctx.now, decisionNote: note, updatedAt: ctx.now });
+  audit(ctx, approve ? 'approve' : 'reject', 'void_request', v.id, before, { ...v });
+  return v;
 }

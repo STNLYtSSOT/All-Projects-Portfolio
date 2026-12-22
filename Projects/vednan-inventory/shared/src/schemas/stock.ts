@@ -8,8 +8,10 @@ import {
   ApprovalStatus,
   CountStatus,
   ExpiryStatus,
+  LocationType,
   MovementRefType,
   MovementType,
+  StockStatus,
   Unit,
 } from '../enums.ts';
 import {
@@ -203,14 +205,37 @@ export type CreateTransferRequest = z.infer<typeof CreateTransferRequest>;
 export const Transfer = z.object({
   id: Id,
   fromLocationId: Id,
+  fromLocationName: z.string(),
   toLocationId: Id,
+  toLocationName: z.string(),
   notes: z.string().nullable(),
-  lines: z.array(z.object({ batchId: Id, batchNo: z.string(), productName: z.string(), qty: Qty })),
+  createdByName: z.string().nullable(),
+  lines: z.array(z.object({ batchId: Id, batchNo: z.string(), productId: Id, productName: z.string(), qty: Qty })),
   ...Timestamps,
 });
 export type Transfer = z.infer<typeof Transfer>;
 
-/* ---------- Adjustments (need Manager/Admin approval) ---------- */
+/** Transfers in or out of one place. */
+export const TransferListQuery = ListQuery.extend({ locationId: Id.optional() });
+
+/* ---------- A product at each place ---------- */
+
+export const ProductPlace = z.object({
+  locationId: Id,
+  locationName: z.string(),
+  locationType: LocationType,
+  /** Usable (not expired) stock. */
+  onHand: z.number().int(),
+  /** Warn when stock here is at or below this. Null: not set. 0: never warn. */
+  minLevel: z.number().int().nullable(),
+  status: StockStatus,
+});
+export type ProductPlace = z.infer<typeof ProductPlace>;
+
+export const UpdateProductPlaceRequest = z.object({ minLevel: z.number().int().min(0).max(1_000_000).nullable() });
+export type UpdateProductPlaceRequest = z.infer<typeof UpdateProductPlaceRequest>;
+
+/* ---------- Adjustments (need an administrator's approval) ---------- */
 
 export const CreateAdjustmentRequest = z
   .object({

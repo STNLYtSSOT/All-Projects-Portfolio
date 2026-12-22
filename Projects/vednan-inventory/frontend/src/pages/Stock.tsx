@@ -26,21 +26,24 @@ function StockScreen() {
   const navigate = useNavigate();
   const { can } = useCan();
   const [adding, setAdding] = useState(false);
-  const { values, page, set } = useListParams(['q', 'status', 'category', 'sort'] as const);
+  const { values, page, set } = useListParams(['q', 'status', 'category', 'place', 'sort'] as const);
   const status = (['ok', 'low', 'out'] as const).find((s) => s === values.status);
 
   const categories = useQuery({ queryKey: ['categories'], queryFn: () => api('listCategories') });
-  const query = { page, limit: LIMIT, q: values.q, stockStatus: status, categoryId: values.category, sort: values.sort, active: 'true' as const };
+  const locations = useQuery({ queryKey: ['locations'], queryFn: () => api('listLocations') });
+  const places = (locations.data ?? []).filter((l) => l.isActive);
+  const place = places.find((l) => l.id === values.place);
+  const query = { page, limit: LIMIT, q: values.q, stockStatus: status, categoryId: values.category, locationId: values.place, sort: values.sort, active: 'true' as const };
   const list = useQuery({ queryKey: ['products', query], queryFn: () => api('listProducts', { query }), placeholderData: keepPreviousData });
 
   const rows = list.data?.data ?? [];
-  const filtered = Boolean(values.q || status || values.category);
+  const filtered = Boolean(values.q || status || values.category || values.place);
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Stock"
-        sub="Everything on the shelves, with what is running low and what expires first."
+        sub={place ? `What is at ${place.name} now. Running low here follows the minimum set for this place.` : 'Everything on the shelves, with what is running low and what expires first.'}
         actions={
           can('catalogue.manage') && (
             <button type="button" className="btn btn-neutral btn-sm" onClick={() => setAdding(true)}>
@@ -63,7 +66,17 @@ function StockScreen() {
             { value: 'ok', label: 'In stock' },
           ]}
         />
-        <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-48" value={values.category ?? ''} onChange={(e) => set({ category: e.target.value || undefined })} aria-label="Category">
+        {places.length > 1 && (
+          <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={values.place ?? ''} onChange={(e) => set({ place: e.target.value || undefined })} aria-label="Place">
+            <option value="">All places</option>
+            {places.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <select className={`select select-sm bg-base-100 w-full sm:w-44 ${places.length > 1 ? '' : 'sm:ml-auto'}`} value={values.category ?? ''} onChange={(e) => set({ category: e.target.value || undefined })} aria-label="Category">
           <option value="">All categories</option>
           {categories.data?.map((c) => (
             <option key={c.id} value={c.id}>
@@ -86,7 +99,7 @@ function StockScreen() {
               text={filtered ? 'Try a different search or clear the filters.' : 'Add the first product to start tracking stock.'}
               action={
                 filtered && (
-                  <button type="button" className="btn btn-sm" onClick={() => set({ q: undefined, status: undefined, category: undefined })}>
+                  <button type="button" className="btn btn-sm" onClick={() => set({ q: undefined, status: undefined, category: undefined, place: undefined })}>
                     Clear filters
                   </button>
                 )
@@ -129,6 +142,7 @@ function StockScreen() {
                       <td className="text-muted text-sm">{p.categoryName}</td>
                       <td className="text-right whitespace-nowrap tabular-nums">
                         {formatInt(p.onHand)} <span className="text-muted text-xs">{unitLabel(p.unit, p.onHand)}</span>
+                        {!place && p.byLocation.length > 1 && <span className="text-muted block text-xs">{p.byLocation.map((l) => `${l.locationName} ${formatInt(l.onHand)}`).join(' · ')}</span>}
                       </td>
                       <td>
                         <StockBadge status={p.stockStatus} />

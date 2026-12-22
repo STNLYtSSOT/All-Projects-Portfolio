@@ -7,11 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as s from '../src/db/schema.ts';
-import { Browser, adminWithMfa, db, pinUser, storeId, useApi } from './harness.ts';
+import { Browser, adminWithMfa, db, pinUser, storeId, useApi, voidRecord } from './harness.ts';
 
 useApi();
 
 let admin: Browser;
+let admin2: Browser;
 let store: Browser;
 let accounts: Browser;
 let supplierId: string;
@@ -41,6 +42,7 @@ const batches = async () => Object.fromEntries((await admin.call('listProductBat
 
 beforeAll(async () => {
   ({ browser: admin } = await adminWithMfa('ama'));
+  ({ browser: admin2 } = await adminWithMfa('nana'));
   ({ browser: store } = await pinUser(admin, 'kofi', 'storekeeper'));
   ({ browser: accounts } = await pinUser(admin, 'yaw', 'accounts'));
   const cat = await admin.call('createCategory', { body: { name: 'Analgesics', kind: 'medication' } });
@@ -157,7 +159,7 @@ describe('correcting saved entries', () => {
   it('voiding a corrected entry takes out exactly what is left of it, and a voided entry stays as it is', async () => {
     const inv = await receive([line('V1', 10)]);
     await edit(store, inv.id, { register: 'medication', lines: [line('V1', 14)] });
-    expect((await admin.call('voidInvoice', { params: { id: inv.id }, body: { reason: 'Entered twice' } })).status).toBe(200);
+    expect((await voidRecord(admin, admin2, { invoice: inv.id }, 'Entered twice')).status).toBe(200);
     expect((await batches()).V1 ?? 0).toBe(0);
     expect((await edit(admin, inv.id, { register: 'medication', notes: 'x' })).status).toBe(409);
   });

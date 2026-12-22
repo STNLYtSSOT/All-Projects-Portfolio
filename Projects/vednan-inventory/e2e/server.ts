@@ -2,7 +2,7 @@
  * The real API for the browser tests: a brand-new PGlite database each run, the real
  * migrations, and one person per role with known secrets. Nothing here is a mock.
  *
- *   admin ama, manager kwame        password E2E_PASSWORD + authenticator (TOTP_SECRET)
+ *   admins ama and adwoa, manager kwame   password E2E_PASSWORD + authenticator (TOTP_SECRET)
  *   storekeeper efua, accounts yaw, viewer akosua   PIN E2E_PIN, browser approved per test run
  */
 import { rmSync } from 'node:fs';
@@ -34,7 +34,7 @@ const [admin] = await db
   .values({ name: 'Ama Owusu', username: 'ama', role: 'admin', email: 'ama@example.com', passwordHash: await hashSecret(E2E_PASSWORD), totpSecretEnc: encrypt(config.appKey, TOTP_SECRET), mustChangeSecret: false })
   .returning();
 for (const p of PEOPLE.filter((x) => x.username !== 'ama')) {
-  const password = p.role === 'manager';
+  const password = p.role === 'manager' || p.role === 'admin';
   await db.insert(s.users).values({
     name: p.name,
     username: p.username,

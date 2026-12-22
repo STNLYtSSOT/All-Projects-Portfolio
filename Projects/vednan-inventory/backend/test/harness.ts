@@ -86,6 +86,14 @@ export async function adminWithMfa(username: string, role: 'admin' | 'manager' =
   return { browser: b, secret: setup.json.secret as string, recoveryCodes: confirm.json.recoveryCodes as string[] };
 }
 
+/** Void a record the way the clinic does: one person asks, another administrator approves. Returns the approval. */
+export async function voidRecord(asker: Browser, approver: Browser, target: { invoice: string } | { payment: string }, reason: string) {
+  const ask = 'invoice' in target ? await asker.call('requestInvoiceVoid', { params: { id: target.invoice }, body: { reason } }) : await asker.call('requestPaymentVoid', { params: { id: target.payment }, body: { reason } });
+  expect(ask.status, JSON.stringify(ask.json)).toBe(201);
+  expect(ask.json.status).toBe('pending');
+  return approver.call('approveVoidRequest', { params: { id: ask.json.id }, body: {} });
+}
+
 /** Sign in a PIN user on a browser an admin approves. */
 export async function pinUser(admin: Browser, username: string, role: 'storekeeper' | 'accounts' | 'viewer' | 'manager') {
   const u = await addUser(username, role);

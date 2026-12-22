@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { toPesewas } from '../money.ts';
 import {
+  ApprovalStatus,
   InvoiceStatus,
   PaymentMethod,
   PaymentState,
@@ -315,3 +316,31 @@ export type UpdateInvoiceRequest = z.infer<typeof UpdateInvoiceRequest>;
 
 export const ReceiveInvoiceRequest = z.object({ locationId: Id });
 export type ReceiveInvoiceRequest = z.infer<typeof ReceiveInvoiceRequest>;
+
+/* ---------- Voids (one person asks, an administrator approves) ---------- */
+
+export const VoidRequest = z.object({
+  id: Id,
+  kind: z.enum(['invoice', 'payment']),
+  invoiceId: Id,
+  /** Set when only this payment is to be voided. */
+  paymentId: Id.nullable(),
+  register: Register,
+  invoiceNo: z.string().nullable(),
+  invoiceDate: IsoDate,
+  supplierName: z.string().nullable(),
+  /** The payment's amount, or the entry's total. */
+  amount: Money,
+  method: PaymentMethod.nullable(),
+  reason: z.string(),
+  status: ApprovalStatus,
+  requestedByName: z.string().nullable(),
+  decidedBy: Id.nullable(),
+  decidedByName: z.string().nullable(),
+  decidedAt: IsoDateTime.nullable(),
+  decisionNote: z.string().nullable(),
+  ...Timestamps,
+});
+export type VoidRequest = z.infer<typeof VoidRequest>;
+
+export const VoidRequestListQuery = ListQuery.extend({ status: ApprovalStatus.optional(), invoiceId: Id.optional() });

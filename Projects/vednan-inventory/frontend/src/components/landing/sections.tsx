@@ -214,7 +214,7 @@ const FEATURES = [
   {
     eyebrow: 'Stock and expiry',
     title: 'Expiry dates you never have to remember.',
-    points: ['Every delivery stored as a batch with its expiry', 'Earliest-expiry-first issuing, expired stock blocked', 'Alerts at 30, 60 and 90 days, and when stock runs low', 'Stock counts with variance and manager approval'],
+    points: ['Every delivery stored as a batch with its expiry', 'Earliest-expiry-first issuing, expired stock blocked', 'Alerts at 30, 60 and 90 days, and when stock runs low', 'Stock counts with variance and administrator approval'],
     icon: Pill,
     visual: (
       <ul className="space-y-3">
@@ -340,7 +340,7 @@ const ROLES = [
     name: 'Manager & Admin',
     icon: ClipboardCheck,
     blurb: 'Sees everything, approves the rest.',
-    can: ['Approve adjustments and stock counts', 'Void records with a written reason', 'Read the full audit log', 'Admin: users, roles, settings and backups'],
+    can: ['Admin: approve adjustments, counts and voids', 'A second person approves every void', 'Read the full audit log', 'Admin: users, roles, settings and backups'],
   },
 ];
 

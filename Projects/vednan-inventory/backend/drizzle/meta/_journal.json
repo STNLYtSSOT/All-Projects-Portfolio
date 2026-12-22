@@ -29,6 +29,13 @@
       "when": 1797915549241,
       "tag": "0003_editable_registers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797948849137,
+      "tag": "0004_void_requests_and_places",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,7 @@ import { Browser, adminWithMfa, pinUser, storeId, useApi } from './harness.ts';
 useApi();
 
 let admin: Browser;
-let manager: Browser;
+let admin2: Browser;
 let store: Browser;
 let accounts: Browser;
 let productId: string;
@@ -22,7 +22,7 @@ const onHand = async () => (await admin.call('getProduct', { params: { id: produ
 
 beforeAll(async () => {
   ({ browser: admin } = await adminWithMfa('ama'));
-  ({ browser: manager } = await adminWithMfa('kwame', 'manager'));
+  ({ browser: admin2 } = await adminWithMfa('nana'));
   ({ browser: store } = await pinUser(admin, 'efua', 'storekeeper'));
   ({ browser: accounts } = await pinUser(admin, 'yaw', 'accounts'));
   const cat = await admin.call('createCategory', { body: { name: 'Antibiotics', kind: 'medication' } });
@@ -66,13 +66,13 @@ describe('stock counts', () => {
     expect(submitted.status, JSON.stringify(submitted.json)).toBe(200);
     expect(submitted.json.status).toBe('submitted');
 
-    // A storekeeper cannot approve at all; the manager can.
+    // A storekeeper cannot approve at all; another administrator can.
     expect((await store.call('approveCount', { params: { id: c.json.id }, body: {} })).status).toBe(403);
     // Stock moves after counting: the approval must not undo it.
     const issue = await admin.call('createIssue', { body: { locationId: storeId, issuedTo: 'Ward A', lines: [{ productId, qty: 10 }] } });
     expect(issue.status, JSON.stringify(issue.json)).toBe(201);
 
-    const approved = await manager.call('approveCount', { params: { id: c.json.id }, body: { note: 'Checked' } });
+    const approved = await admin2.call('approveCount', { params: { id: c.json.id }, body: { note: 'Checked' } });
     expect(approved.status, JSON.stringify(approved.json)).toBe(200);
     expect(approved.json.status).toBe('approved');
     // 150 usable - 10 issued (A2 first, earliest expiry) - 3 short on A1 = 137.
@@ -81,14 +81,14 @@ describe('stock counts', () => {
     expect(moves.json.data.map((m: { qty: number }) => m.qty).sort((a: number, b: number) => a - b)).toEqual([-5, -3]);
   });
 
-  it('refuses an empty location and lets a manager send a count back', async () => {
+  it('refuses an empty location and lets an administrator send a count back', async () => {
     const loc = await admin.call('createLocation', { body: { name: 'Empty shelf', type: 'store' } });
     expect((await store.call('createCount', { body: { locationId: loc.json.id } })).status).toBe(409);
 
     const c = await store.call('createCount', { body: { locationId: storeId } });
     await store.call('updateCountLines', { params: { id: c.json.id }, body: { lines: c.json.lines.map((l: { id: string; expected: number }) => ({ lineId: l.id, counted: l.expected })) } });
     await store.call('submitCount', { params: { id: c.json.id } });
-    const back = await manager.call('rejectCount', { params: { id: c.json.id }, body: { note: 'Recount A1 please' } });
+    const back = await admin2.call('rejectCount', { params: { id: c.json.id }, body: { note: 'Recount A1 please' } });
     expect(back.status, JSON.stringify(back.json)).toBe(200);
     expect(back.json.status).toBe('draft');
     expect(back.json.submittedBy).toBeNull();

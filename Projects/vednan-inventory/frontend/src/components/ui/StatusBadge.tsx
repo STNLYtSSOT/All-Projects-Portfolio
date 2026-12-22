@@ -2,9 +2,9 @@
  * Status always shows as icon + words, never colour alone, so it reads for
  * colour-blind staff and on a black-and-white printout.
  */
-import type { ExpiryStatus, InvoiceStatus, PaymentState, PaymentStatus, StockStatus } from '@vednan/shared';
+import type { ApprovalStatus, ExpiryStatus, InvoiceStatus, PaymentState, PaymentStatus, StockStatus } from '@vednan/shared';
 import { AlertTriangle, Ban, CalendarClock, CalendarX2, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock3, FileClock, PackageCheck, Undo2, type LucideIcon } from 'lucide-react';
-import { EXPIRY_LABEL, PAYMENT_STATE_LABEL, PAYMENT_STATUS_LABEL, STOCK_STATUS_LABEL } from '../../lib/format.ts';
+import { APPROVAL_LABEL, EXPIRY_LABEL, PAYMENT_STATE_LABEL, PAYMENT_STATUS_LABEL, STOCK_STATUS_LABEL } from '../../lib/format.ts';
 
 function Badge({ icon: Icon, tone, children }: { icon: LucideIcon; tone: string; children: string }) {
   return (
@@ -45,4 +45,10 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   if (status === 'bounced') return <Badge icon={Undo2} tone="badge-error">{PAYMENT_STATUS_LABEL.bounced}</Badge>;
   if (status === 'voided') return <Badge icon={Ban} tone="badge-ghost">{PAYMENT_STATUS_LABEL.voided}</Badge>;
   return <Badge icon={CheckCircle2} tone="badge-success">{PAYMENT_STATUS_LABEL.cleared}</Badge>;
+}
+
+export function ApprovalBadge({ status }: { status: ApprovalStatus }) {
+  if (status === 'pending') return <Badge icon={Clock3} tone="badge-warning">{APPROVAL_LABEL.pending}</Badge>;
+  if (status === 'approved') return <Badge icon={CheckCircle2} tone="badge-success">{APPROVAL_LABEL.approved}</Badge>;
+  return <Badge icon={Ban} tone="badge-ghost">{APPROVAL_LABEL.rejected}</Badge>;
 }

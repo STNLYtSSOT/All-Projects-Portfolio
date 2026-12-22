@@ -1,4 +1,4 @@
-/** Row menu for a payment: clear or bounce a pending cheque, or void a payment made in error. */
+/** Row menu for a payment: clear or bounce a pending cheque, or ask for a payment made in error to be voided. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatGHS, type PaymentListItem } from '@vednan/shared';
 import { Ban, CheckCircle2, MoreHorizontal, Undo2 } from 'lucide-react';
@@ -14,10 +14,10 @@ function invalidate(qc: ReturnType<typeof useQueryClient>) {
   for (const k of ['invoice', 'invoices', 'payments', 'cheques', 'dashboard', 'suppliers', 'supplier']) void qc.invalidateQueries({ queryKey: [k] });
 }
 
-export function PaymentActions({ payment: p }: { payment: PaymentListItem }) {
+export function PaymentActions({ payment: p, voidAsked }: { payment: PaymentListItem; /** Someone has already asked to void it. */ voidAsked?: boolean }) {
   const qc = useQueryClient();
   const { can } = useCan();
-  const [dialog, setDialog] = useState<'clear' | 'bounce' | 'void' | null>(null);
+  const [dialog, setDialog] = useState<'clear' | 'bounce' | 'void' | 'sent' | null>(null);
   const uid = useId().replace(/:/g, '');
   const [clearedOn, setClearedOn] = useState(todayIso());
   const clear = useMutation({
@@ -32,9 +32,9 @@ export function PaymentActions({ payment: p }: { payment: PaymentListItem }) {
   const items = [
     pendingCheque && can('cheques.clear') && { key: 'clear' as const, label: 'Mark cleared', icon: CheckCircle2 },
     pendingCheque && can('cheques.clear') && { key: 'bounce' as const, label: 'Mark bounced', icon: Undo2 },
-    (p.status === 'pending' || p.status === 'cleared') && can('records.void') && { key: 'void' as const, label: 'Void payment', icon: Ban },
+    (p.status === 'pending' || p.status === 'cleared') && can('voids.request') && !voidAsked && { key: 'void' as const, label: 'Void payment', icon: Ban },
   ].filter(Boolean) as { key: 'clear' | 'bounce' | 'void'; label: string; icon: typeof Ban }[];
-  if (!items.length) return null;
+  if (!items.length && dialog !== 'sent') return null;
 
   const what = `${formatGHS(p.amount)}${p.chequeNo ? `, cheque ${p.chequeNo}` : ''}${p.supplierName ? ` to ${p.supplierName}` : ''}`;
   return (
@@ -95,15 +95,28 @@ export function PaymentActions({ payment: p }: { payment: PaymentListItem }) {
       />
       <ReasonDialog
         open={dialog === 'void'}
-        onClose={() => setDialog(null)}
-        title="Void this payment?"
-        text={`${what}. Use this only for a payment recorded by mistake.`}
-        confirm="Void payment"
+        onClose={() => setDialog((x) => (x === 'sent' ? x : null))}
+        title="Ask to void this payment?"
+        text={`${what}. Use this only for a payment recorded by mistake. Another administrator must approve.`}
+        confirm="Send for approval"
         onConfirm={async (reason) => {
-          await api('voidPayment', { params: { id: p.id }, body: { reason } });
-          invalidate(qc);
+          await api('requestPaymentVoid', { params: { id: p.id }, body: { reason } });
+          void qc.invalidateQueries({ queryKey: ['void-requests'] });
+          setDialog('sent');
         }}
       />
+      <Modal
+        open={dialog === 'sent'}
+        onClose={() => setDialog(null)}
+        title="Sent for approval"
+        footer={
+          <button type="button" className="btn btn-neutral" onClick={() => setDialog(null)}>
+            Done
+          </button>
+        }
+      >
+        <p className="text-muted text-sm">{what}. The payment still counts until another administrator approves the void under Counts & adjustments.</p>
+      </Modal>
     </>
   );
 }
