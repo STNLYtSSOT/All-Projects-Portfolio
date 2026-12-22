@@ -47,49 +47,26 @@ const colName = (i: number): string => (i >= 26 ? colName(Math.floor(i / 26) - 1
 const excelDate = (d: string) => (Date.parse(`${d}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000;
 
 // Style ids in styles.xml below.
-const S = { text: 0, header: 1, money: 2, date: 3, int: 4, title: 5, sub: 6, totalText: 7, totalMoney: 8, totalInt: 9 } as const;
+const S = { text: 0, header: 1, money: 2, date: 3, int: 4, title: 5, sub: 6, totalText: 7, totalMoney: 8, totalInt: 9, wrap: 10 } as const;
 
 function xCell(ref: string, v: Cell, col: Column | null, style: number): string {
   if (v === null || v === undefined || v === '') return style ? `<c r="${ref}" s="${style}"/>` : '';
   if (col && (col.type === 'money' || col.type === 'number') && Number.isFinite(Number(v))) return `<c r="${ref}" s="${style}"><v>${Number(v)}</v></c>`;
-  if (col?.type === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(v))) return `<c r="${ref}" s="${style}"><v>${excelDate(String(v).slice(0, 10))}</v></c>`;
+  if (col?.type === 'date' && /^\d{4}-\d{2}-\d{2}(T|$)/.test(String(v))) return `<c r="${ref}" s="${style}"><v>${excelDate(String(v).slice(0, 10))}</v></c>`;
   return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(displayText(v))}</t></is></c>`;
 }
 
 const bodyStyle = (c: Column) => (c.type === 'money' ? S.money : c.type === 'date' ? S.date : c.type === 'number' ? S.int : S.text);
 const totalStyle = (c: Column) => (c.type === 'money' ? S.totalMoney : c.type === 'number' ? S.totalInt : S.totalText);
 
-export function reportToXlsx(r: Report, clinicName: string): Uint8Array {
-  const rows: string[] = [];
-  const row = (n: number, cells: string[]) => rows.push(`<row r="${n}">${cells.join('')}</row>`);
-  row(1, [xCell('A1', r.title, null, S.title)]);
-  row(2, [xCell('A2', `${clinicName} · ${periodLabel(r)} · generated ${formatDay(r.generatedAt.slice(0, 10))}`, null, S.sub)]);
-  row(4, r.columns.map((c, i) => xCell(`${colName(i)}4`, c.label, null, S.header)));
-  r.rows.forEach((data, j) => row(5 + j, r.columns.map((c, i) => xCell(`${colName(i)}${5 + j}`, data[c.key], c, bodyStyle(c)))));
-  const last = 4 + r.rows.length;
-  if (r.totals) row(last + 1, r.columns.map((c, i) => xCell(`${colName(i)}${last + 1}`, r.totals![c.key], c, totalStyle(c))));
-  const widths = r.columns.map((c) => {
-    const longest = Math.max(c.label.length, ...r.rows.slice(0, 500).map((x) => displayText(x[c.key]).length));
-    return Math.min(60, Math.max(10, c.type === 'money' ? 14 : c.type === 'date' ? 13 : longest + 2));
-  });
-  const end = `${colName(r.columns.length - 1)}${Math.max(4, last + (r.totals ? 1 : 0))}`;
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<dimension ref="A1:${end}"/>
-<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
-<sheetData>${rows.join('')}</sheetData>
-${r.rows.length ? `<autoFilter ref="A4:${colName(r.columns.length - 1)}${last}"/>` : ''}
-<pageSetup orientation="${r.columns.length > 5 ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
-</worksheet>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;GH₵&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="d mmm yyyy"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
 <fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF6B625A"/><name val="Calibri"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEFE8DF"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF9C7A5B"/></top><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="10">
+<cellXfs count="11">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -100,33 +77,83 @@ ${r.rows.length ? `<autoFilter ref="A4:${colName(r.columns.length - 1)}${last}"/
 <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>
 <xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
 <xf numFmtId="166" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
-  const sheetName = xml(r.title.slice(0, 31).replace(/[\\/?*[\]:]/g, ' '));
+
+export interface Sheet {
+  /** The tab's name; the title inside is separate. */
+  name: string;
+  title: string;
+  columns: Column[];
+  rows: Record<string, Cell>[];
+  totals: Record<string, Cell> | null;
+}
+
+export function reportToXlsx(r: Report, clinicName: string): Uint8Array {
+  return sheetsToXlsx([{ name: r.title, title: r.title, columns: r.columns, rows: r.rows, totals: r.totals }], { ...r, clinicName });
+}
+
+/** One workbook, one tab per sheet, each with a title, filters and frozen headings. */
+export function sheetsToXlsx(sheets: Sheet[], meta: { title: string; from: string | null; to: string | null; generatedAt: string; clinicName: string }): Uint8Array {
+  const sub = `${meta.clinicName} · ${periodLabel(meta)} · generated ${formatDay(meta.generatedAt.slice(0, 10))}`;
+  const names = sheets.map((s) => xml(s.name.slice(0, 31).replace(/[\\/?*[\]:]/g, ' ')));
+  const lastRow = (s: Sheet) => 4 + s.rows.length;
   const files: Record<string, Uint8Array> = {
     '[Content_Types].xml': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`),
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`),
     '_rels/.rels': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`),
     'docProps/core.xml': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(r.title)}</dc:title><dc:creator>${xml(clinicName)}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${r.generatedAt.slice(0, 19)}Z</dcterms:created></cp:coreProperties>`),
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(meta.title)}</dc:title><dc:creator>${xml(meta.clinicName)}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${meta.generatedAt.slice(0, 19)}Z</dcterms:created></cp:coreProperties>`),
     'xl/workbook.xml': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>${r.rows.length ? `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sheetName.replace(/'/g, "''")}'!$A$4:$${colName(r.columns.length - 1)}$${last}</definedName></definedNames>` : ''}</workbook>`),
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${
+      sheets.some((s) => s.rows.length)
+        ? `<definedNames>${sheets.map((s, i) => (s.rows.length ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${names[i]!.replace(/'/g, "''")}'!$A$4:$${colName(s.columns.length - 1)}$${lastRow(s)}</definedName>` : '')).join('')}</definedNames>`
+        : ''
+    }</workbook>`),
     'xl/_rels/workbook.xml.rels': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
-    'xl/worksheets/sheet1.xml': strToU8(sheet),
-    'xl/styles.xml': strToU8(styles),
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    'xl/styles.xml': strToU8(STYLES),
   };
+  sheets.forEach((s, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(sheetXml(s, sub))));
   return zipSync(files, { level: 6 });
+}
+
+function sheetXml(r: Sheet, sub: string): string {
+  const rows: string[] = [];
+  const row = (n: number, cells: string[]) => rows.push(`<row r="${n}">${cells.join('')}</row>`);
+  row(1, [xCell('A1', r.title, null, S.title)]);
+  row(2, [xCell('A2', sub, null, S.sub)]);
+  row(4, r.columns.map((c, i) => xCell(`${colName(i)}4`, c.label, null, S.header)));
+  const style = (c: Column, v: Cell) => (String(v ?? '').includes('\n') ? S.wrap : bodyStyle(c));
+  r.rows.forEach((data, j) => row(5 + j, r.columns.map((c, i) => xCell(`${colName(i)}${5 + j}`, data[c.key], c, style(c, data[c.key])))));
+  const last = 4 + r.rows.length;
+  if (r.totals) row(last + 1, r.columns.map((c, i) => xCell(`${colName(i)}${last + 1}`, r.totals![c.key], c, totalStyle(c))));
+  const widths = r.columns.map((c) => {
+    const longest = Math.max(c.label.length, ...r.rows.slice(0, 500).map((x) => displayText(x[c.key]).length));
+    return Math.min(60, Math.max(10, c.type === 'money' ? 16 : c.type === 'date' ? 13 : longest + 2));
+  });
+  const end = `${colName(r.columns.length - 1)}${Math.max(4, last + (r.totals ? 1 : 0))}`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<dimension ref="A1:${end}"/>
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${rows.join('')}</sheetData>
+${r.rows.length ? `<autoFilter ref="A4:${colName(r.columns.length - 1)}${last}"/>` : ''}
+<pageSetup orientation="${r.columns.length > 5 ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
+</worksheet>`;
 }
 
 /* ---------- PDF ---------- */
 
-const FONT = fileURLToPath(new URL('../../assets/fonts/Carlito-Regular.ttf', import.meta.url));
-const FONT_BOLD = fileURLToPath(new URL('../../assets/fonts/Carlito-Bold.ttf', import.meta.url));
+export const FONT = fileURLToPath(new URL('../../assets/fonts/Carlito-Regular.ttf', import.meta.url));
+export const FONT_BOLD = fileURLToPath(new URL('../../assets/fonts/Carlito-Bold.ttf', import.meta.url));
 /** The clinic's logo (white background, so it suits the white page). */
-const LOGO = fileURLToPath(new URL('../../assets/logo.png', import.meta.url));
+export const LOGO = fileURLToPath(new URL('../../assets/logo.png', import.meta.url));
 const LOGO_HEIGHT = 58;
 const INK = '#2A2622';
 const MUTED = '#6B625A';

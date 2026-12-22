@@ -22,6 +22,7 @@ import {
   type InvoiceListItem,
   type Issue,
   type LowStockAlert,
+  type PaymentBrief,
   type PaymentListItem,
   type ProductListItem,
   type StockCountDetail,
@@ -278,10 +279,19 @@ export function invoiceView(db: MockDb, inv: InvoiceRow): Invoice {
   return {
     ...inv,
     supplierName: db.suppliers.find((s) => s.id === inv.supplierId)?.name ?? null,
+    enteredByName: userName(db, inv.createdBy),
     amountPaid: paid,
     balance,
     paymentState: toPesewas(paid) === 0 ? 'unpaid' : toPesewas(balance) > 0 ? 'part_paid' : 'paid',
   };
+}
+
+/** Live payments of an entry, oldest first, as the registers show them. */
+export function paymentBriefs(db: MockDb, invoiceId: string): PaymentBrief[] {
+  return db.payments
+    .filter((p) => p.invoiceId === invoiceId && (p.status === 'pending' || p.status === 'cleared'))
+    .sort((a, b) => a.paidOn.localeCompare(b.paidOn))
+    .map((p) => ({ id: p.id, method: p.method, amount: p.amount, bankName: db.banks.find((b) => b.id === p.bankId)?.name ?? null, chequeNo: p.chequeNo, momoRef: p.momoRef, transferRef: p.transferRef, status: p.status, clearedOn: p.clearedOn }));
 }
 
 export function invoiceListView(db: MockDb, inv: InvoiceRow): InvoiceListItem {
@@ -291,6 +301,7 @@ export function invoiceListView(db: MockDb, inv: InvoiceRow): InvoiceListItem {
     ...invoiceView(db, inv),
     lineCount: lines.length,
     summary: lines.length > 1 ? `${first} + ${lines.length - 1} more` : first,
+    payments: paymentBriefs(db, inv.id),
   };
 }
 

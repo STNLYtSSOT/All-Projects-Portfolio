@@ -95,7 +95,7 @@ describe('receiving an invoice', () => {
     ]);
 
     expect((await admin.call('receiveInvoice', { params: { id: inv.id }, body: { locationId: storeId } })).json.error).toMatchObject({ code: 'INVALID_STATE' });
-    expect((await admin.call('updateInvoice', { params: { id: inv.id }, body: { register: 'medication', notes: 'late edit' } })).status).toBe(409);
+    expect((await admin.call('updateInvoice', { params: { id: inv.id }, body: { register: 'medication', notes: 'late edit' } })).json).toMatchObject({ status: 'received', notes: 'late edit', total: '77.50' });
 
     const audit = (await admin.call('listAudit', { query: { entity: 'invoice', entityId: inv.id } })).json.data.map((a: { action: string }) => a.action);
     expect(audit).toEqual(expect.arrayContaining(['create', 'receive']));

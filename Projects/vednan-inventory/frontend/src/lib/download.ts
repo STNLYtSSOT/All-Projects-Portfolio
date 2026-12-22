@@ -1,13 +1,21 @@
-/** Download a report file (Excel or PDF from the API; the demo serves CSV). */
+/** Download a report or the register book (Excel or PDF from the API; the demo serves CSV). */
 import { API_PREFIX, buildPath, contract, type ReportName } from '@vednan/shared';
 import { ApiClientError } from './api.ts';
 
 const BASE = import.meta.env.VITE_API_URL ?? API_PREFIX;
 
-export async function downloadReport(name: ReportName, format: 'xlsx' | 'pdf', query: Record<string, string | undefined>) {
+type Format = 'xlsx' | 'pdf';
+type Query = Record<string, string | undefined>;
+
+export const downloadReport = (name: ReportName, format: Format, query: Query) => download(buildPath(contract.getReport.path, { name }), name, format, query);
+
+/** All three registers with their payment details, as one file. */
+export const downloadRegisters = (format: Format, query: Query) => download(contract.registerBook.path, 'purchase-register', format, query);
+
+async function download(path: string, name: string, format: Format, query: Query) {
   const sp = new URLSearchParams({ format });
   for (const [k, v] of Object.entries(query)) if (v) sp.set(k, v);
-  const res = await fetch(`${BASE}${buildPath(contract.getReport.path, { name })}?${sp}`, { credentials: 'include' });
+  const res = await fetch(`${BASE}${path}?${sp}`, { credentials: 'include' });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
     throw new ApiClientError(res.status, (body?.error?.code ?? 'INTERNAL') as never, body?.error?.message ?? `Export failed (${res.status})`);

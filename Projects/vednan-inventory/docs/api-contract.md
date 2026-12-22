@@ -4,7 +4,7 @@ Generated from `shared/src/contract.ts` by `npm run docs -w shared`. Do not edit
 
 All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and return `{ data, page, limit, total }`. Errors return `{ error: { code, message, fields? } }`. Money is a decimal string in GH₵ ("1250.50").
 
-72 endpoints.
+73 endpoints.
 
 ## /auth
 
@@ -63,9 +63,9 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
 | `listInvoices` | GET | `/invoices` | `invoices.view` | Registers: filter by register=medication|general|service. |
-| `createInvoice` | POST | `/invoices` | `invoices.receive` or `services.record` | Record an invoice or service with lines and optional payments; optionally receive into stock at once. |
+| `createInvoice` | POST | `/invoices` | `invoices.receive` or `purchases.record` or `services.record` | Record an invoice or service with lines and optional payments; optionally receive into stock at once. lumpSum records medication as one amount, with no stock. |
 | `getInvoice` | GET | `/invoices/:id` | `invoices.view` | Invoice with lines and payments. |
-| `updateInvoice` | PATCH | `/invoices/:id` | `invoices.receive` or `services.record` | Edit a draft invoice. Received invoices cannot be edited, only voided. |
+| `updateInvoice` | PATCH | `/invoices/:id` | `invoices.receive` or `purchases.record` or `services.record` | Correct an entry and its payments, saved or received. The audit log keeps the old and new values; stock already issued is protected. |
 | `receiveInvoice` | POST | `/invoices/:id/receive` | `invoices.receive` | Create batches and receive movements for every product line. |
 | `voidInvoice` | POST | `/invoices/:id/void` | `records.void` | Void with a reason; reverses its stock if none has been issued. |
 
@@ -145,6 +145,12 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
 | `getReport` | GET | `/reports/:name` | `reports.export` or `reports.export_stock_only` | A report as JSON, or as a file with format=xlsx|pdf. Storekeepers get stock reports only. |
+
+## /register-book
+
+| Name | Method | Path | Who | What |
+| --- | --- | --- | --- | --- |
+| `registerBook` | GET | `/register-book` | `reports.export` | All three registers with payment details and summaries, as JSON or one file with format=xlsx|pdf. |
 
 ## /audit
 

@@ -6,18 +6,14 @@ import { useEffect, useState } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 import { api } from '../../lib/api.ts';
+import { useCan } from '../../lib/session.tsx';
 import { applyServerErrors, Modal } from '../ui/form.tsx';
-import { PaymentFields, paymentDefaults, type PaymentDraft } from './PaymentFields.tsx';
+import { PaymentFields, paymentDefaults, paymentRequest, type PaymentDraft } from './PaymentFields.tsx';
 
 type Values = { payment: PaymentDraft };
 
-const nul = (s: string) => (s.trim() === '' ? null : s.trim());
-
-function resolverFor(invoiceId: string): Resolver<Values, unknown, Parsed> {
-  const schema = z.preprocess((v) => {
-    const p = (v as Values).payment;
-    return { invoiceId, amount: p.amount.trim(), method: p.method, paidOn: p.paidOn, bankId: nul(p.bankId), chequeNo: nul(p.chequeNo), chequeDate: nul(p.chequeDate), momoRef: nul(p.momoRef), transferRef: nul(p.transferRef) };
-  }, CreatePaymentRequest);
+function resolverFor(invoiceId: string, canClear: boolean): Resolver<Values, unknown, Parsed> {
+  const schema = z.preprocess((v) => ({ invoiceId, ...paymentRequest((v as Values).payment, canClear) }), CreatePaymentRequest);
   const base = zodResolver(schema as never) as unknown as Resolver<Values, unknown, Parsed>;
   return async (values, ctx, opts) => {
     const r = await base(values, ctx, opts);
@@ -30,8 +26,9 @@ function resolverFor(invoiceId: string): Resolver<Values, unknown, Parsed> {
 
 export function RecordPaymentModal({ open, onClose, invoice }: { open: boolean; onClose: () => void; invoice: Invoice }) {
   const qc = useQueryClient();
+  const { can } = useCan();
   const [formError, setFormError] = useState<string | null>(null);
-  const form = useForm<Values, unknown, Parsed>({ resolver: resolverFor(invoice.id), defaultValues: { payment: paymentDefaults(invoice.balance) } });
+  const form = useForm<Values, unknown, Parsed>({ resolver: resolverFor(invoice.id, can('cheques.clear')), defaultValues: { payment: paymentDefaults(invoice.balance) } });
 
   useEffect(() => {
     if (!open) return;

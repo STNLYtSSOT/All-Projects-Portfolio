@@ -29,7 +29,8 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | Ledger and audit log cannot be edited or deleted, even by Admin | Triggers → `APPEND_ONLY` |
 | Movement direction matches its type (issue is negative, receive positive) | Check constraint |
 | Invoice total equals its lines when received | Trigger → `INVALID_STATE` |
-| Received invoices can only be voided; voided ones are frozen; lines change only on drafts | Triggers |
+| Received invoices can be corrected, but at commit the total must equal the lines and cover the payments; voided ones are frozen | Triggers (deferred) |
+| A correction changes stock with a new `adjust` movement for the difference, never by editing the ledger, and cannot take back stock already issued | API, then triggers → `INSUFFICIENT_STOCK` |
 | Cheques need bank + number; MoMo needs a reference; transfers need a bank | Check constraints |
 | Live payments never exceed the invoice total; payments are never deleted | Deferred trigger; delete trigger |
 | Nobody approves their own adjustment or stock count | Check constraints |
@@ -49,4 +50,4 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | — | `/devices` endpoints | Admin approves devices for PIN sign-in (Security section) |
 | — | `POST /issues/preview` | The issue screen shows which batches FEFO will use before saving |
 | `purchase_orders` | Not created yet | Phase 3 in the plan |
-| Invoice status draft → received | Medication invoices are drafts until received into stock; general and service entries are complete when saved | They hold no stock |
+| Invoice status draft → received | Medication invoices are drafts until received into stock; general, service and amount-only medication entries are complete when saved | They hold no stock |

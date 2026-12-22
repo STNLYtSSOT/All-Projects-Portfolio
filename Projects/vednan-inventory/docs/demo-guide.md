@@ -31,6 +31,8 @@ The sign-in page has buttons that fill these in.
    - **Issue stock**: send Hydrocortisone to Ward A. The plan shows it skips expired batches and takes the earliest expiry first.
    - **Counts & adjustments → Stock counts**: start a count, type what is on the shelf, submit.
 2. **Accounts (yaw)**
+   - **Record purchase**: supplier, amount and payment only, with nothing added to stock. Then open it and use **Edit** to correct the amount.
+   - **Registers**: payment, bank, cheque number, date cleared and who entered it. Search by cheque number, and export all three registers as PDF or Excel.
    - **Payments & cheques**: the cheques not yet cleared. Mark one cleared.
    - Open an unpaid invoice from **Registers** and record a MoMo payment.
 3. **Manager (kwame)**

@@ -1,7 +1,7 @@
 /**
  * Business operations on the mock database. They follow the same rules as the
  * Postgres triggers and the planned API: no negative stock, FEFO issuing,
- * frozen received invoices, no overpayment, append-only ledger and audit log.
+ * frozen voided invoices, no overpayment, append-only ledger and audit log.
  */
 import {
   addMoney,
@@ -15,6 +15,7 @@ import {
   type MovementRefType,
   type MovementType,
   type PaymentInput,
+  type Register,
 } from '@vednan/shared';
 import type { InvoiceLineRow, InvoiceRow, MockDb, MovementRow, PaymentRow } from './store.ts';
 
@@ -219,6 +220,9 @@ export function addPayment(ctx: Ctx, invoiceId: string, p: PaymentInput): Paymen
     throw invalidState('This payment is more than the balance owed');
   if (p.method === 'cheque' && ctx.db.payments.some((x) => x.method === 'cheque' && x.bankId === p.bankId && x.chequeNo === p.chequeNo && x.status !== 'voided'))
     throw new MockApiError('CONFLICT', 409, 'That cheque number is already recorded for this bank');
+  const clearedOn = p.method === 'cheque' ? (p.clearedOn ?? null) : p.paidOn;
+  if (clearedOn && p.method === 'cheque' && clearedOn > ctx.now.slice(0, 10))
+    throw new MockApiError('VALIDATION_FAILED', 400, 'The cleared date is in the future', { clearedOn: ['Cannot be in the future'] });
   const row: PaymentRow = {
     id: mkId(ctx),
     invoiceId,
@@ -231,8 +235,8 @@ export function addPayment(ctx: Ctx, invoiceId: string, p: PaymentInput): Paymen
     momoRef: p.momoRef ?? null,
     transferRef: p.transferRef ?? null,
     notes: p.notes ?? null,
-    status: p.method === 'cheque' ? 'pending' : 'cleared',
-    clearedOn: p.method === 'cheque' ? null : p.paidOn,
+    status: clearedOn ? 'cleared' : 'pending',
+    clearedOn,
     voidedAt: null,
     voidReason: null,
     createdAt: ctx.now,
@@ -244,25 +248,28 @@ export function addPayment(ctx: Ctx, invoiceId: string, p: PaymentInput): Paymen
   return row;
 }
 
-export function writeLines(ctx: Ctx, invoiceId: string, lines: CreateInvoiceParsed['lines']): string {
-  ctx.db.invoiceLines = ctx.db.invoiceLines.filter((l) => l.invoiceId !== invoiceId);
+/** Only medication lines hold stock, so only they keep a product and batch. */
+export function stockFields(register: Register, l: CreateInvoiceParsed['lines'][number]) {
+  const stock = register === 'medication' && l.productId;
+  return { productId: stock ? l.productId! : null, batchNo: stock ? (l.batchNo ?? null) : null, expiryDate: stock ? (l.expiryDate ?? null) : null };
+}
+
+function writeLines(ctx: Ctx, invoiceId: string, register: Register, lines: CreateInvoiceParsed['lines']): string {
   const rows: InvoiceLineRow[] = lines.map((l, i) => ({
     id: mkId(ctx),
     invoiceId,
     lineNo: i + 1,
-    productId: l.productId ?? null,
     description: l.description,
     qty: l.qty,
     unitCost: l.unitCost,
     lineTotal: lineTotal(l),
-    batchNo: l.batchNo ?? null,
-    expiryDate: l.expiryDate ?? null,
+    ...stockFields(register, l),
   }));
   ctx.db.invoiceLines.push(...rows);
   return addMoney('0', ...rows.map((r) => r.lineTotal));
 }
 
-export function createInvoice(ctx: Ctx, input: CreateInvoiceParsed): InvoiceRow {
+export function createInvoice(ctx: Ctx, input: Omit<CreateInvoiceParsed, 'lumpSum'> & { lumpSum?: boolean }): InvoiceRow {
   if (input.supplierId) find(ctx.db.suppliers, input.supplierId, 'Supplier');
   if (
     input.invoiceNo &&
@@ -273,21 +280,22 @@ export function createInvoice(ctx: Ctx, input: CreateInvoiceParsed): InvoiceRow 
     throw new MockApiError('CONFLICT', 409, 'This supplier already has an invoice with that number', {
       invoiceNo: ['Already recorded'],
     });
+  // Services, general purchases and amount-only medication hold no stock, so they are complete on entry.
+  const complete = input.register !== 'medication' || input.lumpSum;
   const id = mkId(ctx);
-  const total = writeLines(ctx, id, input.lines);
+  const total = writeLines(ctx, id, input.register, input.lines);
   const row: InvoiceRow = {
     id,
     register: input.register,
     supplierId: input.supplierId ?? null,
     invoiceNo: input.invoiceNo ?? null,
     invoiceDate: input.invoiceDate,
-    // Services and general purchases hold no stock, so they are complete on entry.
-    status: input.register === 'medication' ? 'draft' : 'received',
+    status: complete ? 'received' : 'draft',
     subtotal: total,
     total,
     notes: input.notes ?? null,
-    receivedAt: input.register === 'medication' ? null : ctx.now,
-    receivedBy: input.register === 'medication' ? null : ctx.userId,
+    receivedAt: complete ? ctx.now : null,
+    receivedBy: complete ? ctx.userId : null,
     receivedIntoLocationId: null,
     voidedAt: null,
     voidReason: null,
@@ -344,7 +352,13 @@ export function voidInvoice(ctx: Ctx, invoiceId: string, reason: string): Invoic
   if (ctx.db.payments.some((p) => p.invoiceId === invoiceId && (p.status === 'pending' || p.status === 'cleared')))
     throw invalidState('Void its payments first');
   // Reverse received stock, only if all of it is still on the shelf.
-  const received = ctx.db.movements.filter((m) => m.refType === 'invoice' && m.refId === invoiceId && m.type === 'receive');
+  const net = new Map<string, { batchId: string; locationId: string; qty: number }>();
+  for (const m of ctx.db.movements) {
+    if (m.refType !== 'invoice' || m.refId !== invoiceId) continue;
+    const key = `${m.batchId}|${m.locationId}`;
+    net.set(key, { batchId: m.batchId, locationId: m.locationId, qty: (net.get(key)?.qty ?? 0) + m.qty });
+  }
+  const received = [...net.values()].filter((m) => m.qty > 0);
   for (const m of received)
     if (onHand(ctx.db, m.batchId, m.locationId) < m.qty)
       throw invalidState('Some of this stock has already been issued; record a return instead');

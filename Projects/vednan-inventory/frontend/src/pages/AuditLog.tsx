@@ -59,6 +59,16 @@ function changes(e: AuditEntry) {
 
 function show(v: unknown) {
   if (v === null || v === undefined || v === '') return <span className="text-muted">—</span>;
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string'))
+    return v.length ? (
+      <ul className="space-y-1">
+        {v.map((x, i) => (
+          <li key={i}>{x}</li>
+        ))}
+      </ul>
+    ) : (
+      <span className="text-muted">None</span>
+    );
   if (typeof v === 'object') return <span className="font-mono text-xs break-all">{JSON.stringify(v)}</span>;
   return String(v);
 }

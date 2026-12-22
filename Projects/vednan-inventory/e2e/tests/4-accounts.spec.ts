@@ -1,16 +1,16 @@
-/** Accounts: payments and cheques; no stock movements. */
+/** Accounts: purchases as amounts, payments and cheques; no stock movements. */
 import { api, expect, navLinks, stateFor, test } from '../helpers.ts';
 
 test.use({ storageState: stateFor('yaw') });
 
 test('sees money screens, not stock movements', async ({ page }) => {
   await page.goto('/app');
-  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports']);
+  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Record purchase', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports']);
   await expect(page.getByText('Spend by month')).toBeVisible();
-  // Accounts records services and allowances, but not medication or general stock.
-  await page.goto('/app/receive');
+  // Accounts records general items, services and amount-only medication, but receives no stock.
+  await page.goto('/app/receive?register=service');
   await expect(page.getByRole('heading', { name: 'What was paid for' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: /Medication/ })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: /Medication/ })).toHaveCount(0);
   expect((await api(page, 'POST', '/issues', { locationId: '00000000-0000-4000-8000-000000000000', issuedTo: 'Ward A', lines: [] })).status).toBe(403);
 });
 

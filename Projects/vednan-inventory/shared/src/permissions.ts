@@ -2,7 +2,7 @@
  * The Roles table from the product plan, as code. The server checks these on every
  * request (deny by default); the UI only uses them to hide what a role cannot use.
  */
-import type { Role } from './enums.ts';
+import type { Register, Role } from './enums.ts';
 
 export const PERMISSIONS = [
   'dashboard.view',
@@ -13,6 +13,7 @@ export const PERMISSIONS = [
   'suppliers.manage',
   'invoices.view',
   'invoices.receive', // record medication/general invoices and receive them into stock
+  'purchases.record', // record medication (amount only) and general purchases, without touching stock
   'stock.move', // issue and transfer
   'counts.record',
   'adjustments.request',
@@ -44,6 +45,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'suppliers.manage',
     'invoices.view',
     'invoices.receive',
+    'payments.record', // pays for what they buy, on the same form
     'stock.move',
     'counts.record',
     'adjustments.request',
@@ -55,6 +57,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'suppliers.view',
     'suppliers.manage',
     'invoices.view',
+    'purchases.record',
     'payments.view',
     'payments.record',
     'cheques.clear',
@@ -78,6 +81,11 @@ export function can(role: Role, permission: Permission): boolean {
 /** True if the role has at least one of the permissions. */
 export function canAny(role: Role, permissions: readonly Permission[]): boolean {
   return permissions.some((p) => can(role, p));
+}
+
+/** Who can add to, and correct, a register. Lines that move stock also need invoices.receive. */
+export function canRecordRegister(role: Role, register: Register): boolean {
+  return register === 'service' ? can(role, 'services.record') : can(role, 'invoices.receive') || can(role, 'purchases.record');
 }
 
 /** Reports a storekeeper may export (their "own area"). */

@@ -290,9 +290,9 @@ export const contract = {
   createInvoice: def({
     method: 'POST',
     path: '/invoices',
-    access: ['invoices.receive', 'services.record'],
+    access: ['invoices.receive', 'purchases.record', 'services.record'],
     summary:
-      'Record an invoice or service with lines and optional payments; optionally receive into stock at once.',
+      'Record an invoice or service with lines and optional payments; optionally receive into stock at once. lumpSum records medication as one amount, with no stock.',
     body: P.CreateInvoiceRequest,
     response: P.InvoiceDetail,
     status: 201,
@@ -308,8 +308,8 @@ export const contract = {
   updateInvoice: def({
     method: 'PATCH',
     path: '/invoices/:id',
-    access: ['invoices.receive', 'services.record'],
-    summary: 'Edit a draft invoice. Received invoices cannot be edited, only voided.',
+    access: ['invoices.receive', 'purchases.record', 'services.record'],
+    summary: 'Correct an entry and its payments, saved or received. The audit log keeps the old and new values; stock already issued is protected.',
     params: IdParam,
     body: P.UpdateInvoiceRequest,
     response: P.InvoiceDetail,
@@ -567,6 +567,14 @@ export const contract = {
     params: z.object({ name: ReportName }),
     query: I.ReportQuery,
     response: I.Report,
+  }),
+  registerBook: def({
+    method: 'GET',
+    path: '/register-book',
+    access: ['reports.export'],
+    summary: 'All three registers with payment details and summaries, as JSON or one file with format=xlsx|pdf.',
+    query: I.RegisterBookQuery,
+    response: I.RegisterBook,
   }),
   listAudit: def({
     method: 'GET',

@@ -36,6 +36,8 @@ export const router = createBrowserRouter([
       { path: 'suppliers/:id', lazy: () => import('./pages/SupplierDetail.tsx').then((m) => ({ Component: m.SupplierDetailPage })) },
       { path: 'registers', lazy: () => import('./pages/Registers.tsx').then((m) => ({ Component: m.RegistersPage })) },
       { path: 'registers/:id', lazy: () => import('./pages/InvoiceDetail.tsx').then((m) => ({ Component: m.InvoiceDetailPage })) },
+      { path: 'registers/:id/edit', lazy: () => import('./pages/EditEntry.tsx').then((m) => ({ Component: m.EditEntryPage })) },
+      { path: 'purchase', lazy: () => import('./pages/RecordPurchase.tsx').then((m) => ({ Component: m.RecordPurchasePage })) },
       { path: 'receive', lazy: () => import('./pages/ReceiveStock.tsx').then((m) => ({ Component: m.ReceiveStockPage })) },
       { path: 'issue', lazy: () => import('./pages/IssueStock.tsx').then((m) => ({ Component: m.IssueStockPage })) },
       { path: 'payments', lazy: () => import('./pages/Payments.tsx').then((m) => ({ Component: m.PaymentsPage })) },
