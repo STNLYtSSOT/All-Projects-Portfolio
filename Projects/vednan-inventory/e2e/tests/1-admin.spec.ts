@@ -106,6 +106,8 @@ test('records medication as an amount only, and warns about saving it twice', as
   await page.getByRole('radio', { name: 'Amount only' }).click();
   await expect(page.getByText('This won’t change your stock.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Receiving' })).toHaveCount(0);
+  // Everything is in the one Invoice box.
+  for (const gone of ['Items', 'Payment']) await expect(page.getByRole('main').getByRole('heading', { name: gone, exact: true })).toHaveCount(0);
   await expect(page.locator('input[name="lines.0.batchNo"]')).toHaveCount(0);
   // What was typed is still there on the way back.
   await page.getByRole('radio', { name: 'Add to stock' }).click();

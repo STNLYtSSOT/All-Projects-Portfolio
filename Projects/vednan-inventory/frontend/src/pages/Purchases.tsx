@@ -158,6 +158,11 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
   const submit = (again: boolean) => handleSubmit((body) => save.mutate({ body, again }));
 
   const e = formState.errors;
+  const notes = (
+    <Field label="Notes" error={e.notes?.message}>
+      <input className="input w-full" {...register('notes')} placeholder="Optional" />
+    </Field>
+  );
   const linesError = (e.lines as { message?: string; root?: { message?: string } } | undefined)?.root?.message ?? (e.lines as { message?: string } | undefined)?.message;
   const intoStock = reg === 'medication' && !lump;
   const submitLabel = intoStock ? (receiveNow ? 'Save and receive into stock' : 'Save as waiting to receive') : 'Save to register';
@@ -220,44 +225,48 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
             <Field label="Date" error={e.invoiceDate?.message}>
               <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
             </Field>
-            <Field label="Notes" error={e.notes?.message}>
-              <input className="input w-full" {...register('notes')} placeholder="Optional" />
-            </Field>
+            {lump ? (
+              <Field label="Total amount (GH₵)" error={e.amount?.message}>
+                <input className="input w-full tabular-nums" inputMode="decimal" {...register('amount')} placeholder="0.00" />
+              </Field>
+            ) : (
+              notes
+            )}
           </div>
-        </Panel>
-
-        <Panel title={lump ? 'Payment' : reg === 'service' ? 'What was paid for' : 'Items'} action={linesError && <span className="text-error text-sm">{linesError}</span>} bodyClass="">
-          {lump ? (
-            <Field label="Total amount (GH₵)" error={e.amount?.message} className="max-w-sm px-5 py-4">
-              <input className="input w-full tabular-nums" inputMode="decimal" {...register('amount')} placeholder="0.00" />
-            </Field>
-          ) : (
-            <>
-              <ul>
-                {lines.fields.map((f, i) => (
-                  <InvoiceLine key={f.id} flat i={i} count={lines.fields.length} form={form as never} reg={reg} products={products.data?.data ?? []} remove={() => lines.remove(i)} />
-                ))}
-              </ul>
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4">
-                <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(blankLine)}>
-                  <Plus className="size-4" /> Add another line
-                </button>
-                {/* A single line already shows it as its own total. */}
-                {lines.fields.length > 1 && (
-                  <p className="flex items-baseline gap-3">
-                    <span className="text-[13px] font-medium">Total amount</span>
-                    <span className="font-display text-xl font-semibold tabular-nums">{formatGHS(fromPesewas(total))}</span>
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-          {can('payments.record') && (
-            <div className="border-base-300 border-t p-5">
-              <ModeOfPayment form={form as never} />
+          {lump && (
+            <div className="mt-6 space-y-6">
+              {can('payments.record') && <ModeOfPayment form={form as never} />}
+              {notes}
             </div>
           )}
         </Panel>
+
+        {!lump && (
+          <Panel title={reg === 'service' ? 'What was paid for' : 'Items'} action={linesError && <span className="text-error text-sm">{linesError}</span>} bodyClass="">
+            <ul>
+              {lines.fields.map((f, i) => (
+                <InvoiceLine key={f.id} flat i={i} count={lines.fields.length} form={form as never} reg={reg} products={products.data?.data ?? []} remove={() => lines.remove(i)} />
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4">
+              <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(blankLine)}>
+                <Plus className="size-4" /> Add another line
+              </button>
+              {/* A single line already shows it as its own total. */}
+              {lines.fields.length > 1 && (
+                <p className="flex items-baseline gap-3">
+                  <span className="text-[13px] font-medium">Total amount</span>
+                  <span className="font-display text-xl font-semibold tabular-nums">{formatGHS(fromPesewas(total))}</span>
+                </p>
+              )}
+            </div>
+            {can('payments.record') && (
+              <div className="border-base-300 border-t p-5">
+                <ModeOfPayment form={form as never} />
+              </div>
+            )}
+          </Panel>
+        )}
 
         {intoStock && (
           <Panel title="Receiving">
