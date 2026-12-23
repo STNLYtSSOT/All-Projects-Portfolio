@@ -15,6 +15,7 @@ import { useCan, useLogout, useSession } from '../../lib/session.tsx';
 import { useTheme } from '../../lib/theme.ts';
 import { Modal } from '../ui/form.tsx';
 import { Logo } from '../ui/Logo.tsx';
+import { UndoToast } from '../UndoToast.tsx';
 import { NAV, type NavItem } from './nav.ts';
 
 const DRAWER_ID = 'app-drawer';
@@ -267,6 +268,7 @@ export function AppShell() {
           </AnimatePresence>
         </main>
         <BottomBar items={items} />
+        <UndoToast />
       </div>
       <div className="drawer-side z-40">
         <label htmlFor={DRAWER_ID} aria-label="Close menu" className="drawer-overlay" />

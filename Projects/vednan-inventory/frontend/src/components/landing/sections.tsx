@@ -340,7 +340,7 @@ const ROLES = [
     name: 'Manager & Admin',
     icon: ClipboardCheck,
     blurb: 'Sees everything, approves the rest.',
-    can: ['Admin: approve adjustments, counts and voids', 'A second person approves every void', 'Read the full audit log', 'Admin: users, roles, settings and backups'],
+    can: ['Admin: approve adjustments and counts', 'Admin: delete and restore records, with a reason', 'Read the full audit log', 'Admin: users, roles, settings and backups'],
   },
 ];
 

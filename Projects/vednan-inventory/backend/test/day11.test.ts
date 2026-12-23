@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
-import { Browser, adminWithMfa, pinUser, storeId, useApi, voidRecord } from './harness.ts';
+import { Browser, adminWithMfa, pinUser, storeId, useApi, deleteRecord } from './harness.ts';
 
 useApi();
 
@@ -113,7 +113,7 @@ describe('dashboard', () => {
     expect(d.json.recent.general).toEqual([]);
   });
 
-  it('keeps every month since the first entry, and leaves voided entries out of every figure', async () => {
+  it('keeps every month since the first entry, and leaves deleted entries out of every figure', async () => {
     const save = async (invoiceDate: string, amount: string) => {
       const r = await admin.call('createInvoice', { body: { register: 'service', invoiceDate, lines: [{ description: 'Allowance', qty: 1, unitCost: amount }], payments: [] } });
       expect(r.status, JSON.stringify(r.json)).toBe(201);
@@ -122,11 +122,8 @@ describe('dashboard', () => {
     const old = `${Number(TODAY.slice(0, 4)) - 2}-03-15`;
     const first = await save(old, '40.00');
     const wrong = await save(TODAY, '999.00');
-    const asked = await admin.call('requestInvoiceVoid', { params: { id: wrong }, body: { reason: 'Typed twice' } });
-    expect(asked.status, JSON.stringify(asked.json)).toBe(201);
     expect((await admin.call('dashboardSummary')).json.kpis.purchaseCount).toBe(3);
-    const ok = await admin2.call('approveVoidRequest', { params: { id: asked.json.id }, body: {} });
-    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    await deleteRecord(admin, { invoice: wrong }, 'Typed twice');
 
     const d = (await admin.call('dashboardSummary')).json;
     expect(d.kpis.combinedSpend).toBe('226.00');
@@ -137,7 +134,7 @@ describe('dashboard', () => {
     expect(d.kpis.spendThisMonth).toBe('186.00');
 
     // Leave the figures as they were for the report tests below.
-    expect((await voidRecord(admin, admin2, { invoice: first }, 'Test entry')).status).toBe(200);
+    await deleteRecord(admin, { invoice: first }, 'Test entry');
   });
 
   it('hides money from a storekeeper', async () => {

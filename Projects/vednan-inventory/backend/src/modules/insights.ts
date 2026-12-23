@@ -63,7 +63,7 @@ async function dashboardMonths(db: Db, thisMonth: string): Promise<MonthlySpend[
 async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<DashboardSummary> {
   const today = todayOf(now);
   const thisMonth = today.slice(0, 7);
-  const latest = (register: string, limit: number) => invoiceList(db, { register, limit, page: 1, excludeVoided: true });
+  const latest = (register: string, limit: number) => invoiceList(db, { register, limit, page: 1 });
   const [products, soon, batches, medication, general, service] = await Promise.all([
     productViews(db, today, eq(s.products.isActive, true)),
     expiring(db, today, 90, true),

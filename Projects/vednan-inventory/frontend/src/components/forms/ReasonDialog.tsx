@@ -1,5 +1,5 @@
-/** Confirm an action that needs a written reason (void, bounce, reject). The reason goes into the audit log. */
-import { useEffect, useState } from 'react';
+/** Confirm an action that needs a written reason (delete, bounce, reject). The reason goes into the audit log. */
+import { useEffect, useState, type ReactNode } from 'react';
 import { isApiError } from '../../lib/api.ts';
 import { Field, Modal } from '../ui/form.tsx';
 
@@ -10,14 +10,17 @@ export function ReasonDialog({
   text,
   confirm,
   danger = true,
+  careful = false,
   onConfirm,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  text: string;
+  text: ReactNode;
   confirm: string;
   danger?: boolean;
+  /** For deleting: Cancel is the main button, the other one sits apart and stays off until there is a reason. */
+  careful?: boolean;
   onConfirm: (reason: string) => Promise<unknown>;
 }) {
   const [reason, setReason] = useState('');
@@ -46,21 +49,22 @@ export function ReasonDialog({
       open={open}
       onClose={onClose}
       title={title}
+      blur
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className={`btn ${careful ? 'btn-neutral order-last' : 'btn-ghost'}`} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className={`btn ${danger ? 'btn-error' : 'btn-neutral'}`} disabled={busy} onClick={() => void submit()}>
+          <button type="button" className={`btn ${careful ? 'btn-error btn-soft mr-auto' : danger ? 'btn-error' : 'btn-neutral'}`} disabled={busy || (careful && !reason.trim())} onClick={() => void submit()}>
             {busy && <span className="loading loading-spinner loading-xs" />}
             {confirm}
           </button>
         </>
       }
     >
-      <p className="text-muted text-sm">{text}</p>
+      <div className="text-muted text-sm">{text}</div>
       <Field label="Reason" error={error ?? undefined} className="mt-4">
-        <textarea className="textarea w-full" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />
+        <textarea className="textarea w-full" rows={careful ? 2 : 3} placeholder={careful ? 'Such as “Entered twice”' : undefined} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />
       </Field>
     </Modal>
   );

@@ -5,7 +5,7 @@
  */
 import { DEFAULT_BANKS, multiplyMoney, type ProductForm, type Unit } from '@vednan/shared';
 import { addDays, at, createRandom, isoToday } from './random.ts';
-import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, requestVoid, transferStock, type Ctx } from './ops.ts';
+import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, transferStock, type Ctx } from './ops.ts';
 import type { MockDb, UserRow } from './store.ts';
 
 /** Demo sign-in details, shown on the demo sign-in screen. */
@@ -227,7 +227,6 @@ export function createSeedDb(today = isoToday()): MockDb {
     transfers: [],
     minimums: [],
     adjustments: [],
-    voidRequests: [],
     counts: [],
     audit: [],
     sessionUserId: null,
@@ -417,10 +416,6 @@ export function createSeedDb(today = isoToday()): MockDb {
   });
   transferStock(topUp(-2, 9), { fromLocationId: mainStore.id, toLocationId: counter.id, notes: 'Weekly top-up', lines: counterLines.flatMap((l) => l.allocations.map((a) => ({ batchId: a.batch.id, qty: a.qty }))) });
   issueStock(topUp(-1, 16), { locationId: counter.id, issuedTo: 'Outpatients', purpose: 'Dispensed at the counter', issuedAt: at(addDays(today, -1), 16), lines: counterLines.filter((l) => l.sold > 0).map((l) => ({ productId: l.p.id, qty: l.sold })) });
-
-  // An unpaid entry the manager says was typed in twice, waiting for an administrator.
-  const twice = db.invoices.findLast((i) => i.register === 'general' && i.status === 'received' && !db.payments.some((p) => p.invoiceId === i.id));
-  if (twice) requestVoid({ db, userId: manager.id, now: at(addDays(today, -1), 14), id }, { invoiceId: twice.id }, 'Same receipt entered twice');
 
   // One damaged-stock request waiting for an administrator.
   const someBatch = db.batches.find((b) => (onHandMap(db).get(`${b.id}|${mainStore.id}`) ?? 0) > 5);

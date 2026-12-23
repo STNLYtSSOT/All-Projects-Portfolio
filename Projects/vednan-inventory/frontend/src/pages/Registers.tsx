@@ -124,14 +124,16 @@ function RegistersScreen() {
           <span className="text-muted text-sm">to</span>
           <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined })} />
         </div>
-        {register === 'medication' && (
-          <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
-            <option value="">Any status</option>
-            <option value="draft">Waiting to receive</option>
-            <option value="received">Received</option>
-            <option value="voided">Voided</option>
-          </select>
-        )}
+        <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
+          <option value="">{register === 'medication' ? 'Any status' : 'Entries'}</option>
+          {register === 'medication' && (
+            <>
+              <option value="draft">Waiting to receive</option>
+              <option value="received">Received</option>
+            </>
+          )}
+          <option value="voided">Deleted</option>
+        </select>
       </div>
 
       <Panel bodyClass="p-0" className="overflow-hidden">

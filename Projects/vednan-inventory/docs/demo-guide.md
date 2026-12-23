@@ -43,7 +43,8 @@ The sign-in page has buttons that fill these in.
    - **Audit log**: every step above, with who did it and what changed.
 4. **Administrator (ama)**
    - **Counts & adjustments**: approve the waiting write-off and the count. Stock changes only now.
-   - **Voids**: Kwame asked to void an entry typed in twice; approve it. Then open another entry, choose **Void**, and see that Ama cannot approve her own request: sign in as Adwoa for that.
+   - **Payments & cheques**: click a payment to see it over the blurred page. **Edit** it there, or **Delete** it with a reason and press **Undo**. The **Deleted** filter keeps it for later.
+   - Open an entry from **Registers** and choose **Delete**. It lists the payments and stock that go with it, and **Restore** brings them all back.
    - **Suppliers**: medication and general suppliers are separate lists, and each form only offers its own list.
    - **Users & settings**: add a staff member and see the one-time PIN; approve a device; change the alert settings.
 

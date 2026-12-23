@@ -25,9 +25,9 @@ import { countHandlers } from './modules/counts.ts';
 import { insightHandlers } from './modules/insights.ts';
 import { referenceHandlers } from './modules/reference.ts';
 import { userHandlers } from './modules/users.ts';
-import { voidHandlers } from './modules/voids.ts';
+import { deletionHandlers } from './modules/deletions.ts';
 
-export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers, ...countHandlers, ...insightHandlers, ...voidHandlers };
+export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers, ...countHandlers, ...insightHandlers, ...deletionHandlers };
 
 /** Loopback, private and carrier-grade ranges: where a host's own proxy connects from. */
 const PRIVATE = /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^::1$|^f[cd]/i;

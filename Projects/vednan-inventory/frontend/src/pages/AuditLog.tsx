@@ -23,14 +23,14 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   create: 'Created',
   update: 'Changed',
   delete: 'Deleted',
-  void: 'Voided',
+  void: 'Deleted', // before deleting became one step
   receive: 'Received',
   approve: 'Approved',
   reject: 'Rejected',
   clear_cheque: 'Cleared cheque',
   export: 'Exported',
   backup: 'Backup',
-  restore: 'Restore',
+  restore: 'Restored',
   disable: 'Disabled',
   enable: 'Enabled',
   lockout: 'Locked out',
@@ -40,11 +40,13 @@ const ACTION_LABEL: Record<AuditAction, string> = {
 
 /** "unitCost" → "Unit cost", "locationId" → "Location". */
 const fieldLabel = (k: string) => {
+  if (k === 'voidedAt') return 'Deleted at';
+  if (k === 'voidReason') return 'Reason';
   const words = k.replace(/Id$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-const HIDDEN = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'passwordHash', 'pinHash', 'mfaSecret']);
+const HIDDEN = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'voidedBy', 'passwordHash', 'pinHash', 'mfaSecret']);
 
 /** Only the fields that changed, so a long record reads as one or two lines. */
 function changes(e: AuditEntry) {
@@ -58,6 +60,7 @@ function changes(e: AuditEntry) {
 }
 
 function show(v: unknown) {
+  if (v === 'voided') return 'deleted';
   if (v === null || v === undefined || v === '') return <span className="text-muted">—</span>;
   if (Array.isArray(v) && v.every((x) => typeof x === 'string'))
     return v.length ? (
@@ -143,7 +146,7 @@ function AuditScreen() {
         </select>
         <select className="select select-sm bg-base-100 w-44" value={action ?? ''} onChange={(e) => set({ action: e.target.value || undefined })} aria-label="Action">
           <option value="">Any action</option>
-          {AUDIT_ACTIONS.map((a) => (
+          {AUDIT_ACTIONS.filter((a) => a !== 'void').map((a) => (
             <option key={a} value={a}>
               {ACTION_LABEL[a]}
             </option>

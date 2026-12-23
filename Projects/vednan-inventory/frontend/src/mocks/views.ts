@@ -25,7 +25,6 @@ import {
   type PlaceStockAlert,
   type ProductPlace,
   type Transfer,
-  type VoidRequest,
   type PaymentBrief,
   type PaymentListItem,
   type ProductListItem,
@@ -36,7 +35,7 @@ import {
   type User,
 } from '@vednan/shared';
 import { find, onHandMap, paidAmount } from './ops.ts';
-import type { AdjustmentRow, AuditRow, CountRow, DeviceRow, InvoiceRow, IssueRow, MockDb, MovementRow, PaymentRow, TransferRow, UserRow, VoidRequestRow } from './store.ts';
+import type { AdjustmentRow, AuditRow, CountRow, DeviceRow, InvoiceRow, IssueRow, MockDb, MovementRow, PaymentRow, TransferRow, UserRow } from './store.ts';
 
 export const userName = (db: MockDb, id: string | null) => (id ? (db.users.find((u) => u.id === id)?.name ?? null) : null);
 
@@ -168,23 +167,6 @@ export function transferView(db: MockDb, t: TransferRow): Transfer {
       const b = find(db.batches, l.batchId, 'Batch');
       return { ...l, batchNo: b.batchNo, productId: b.productId, productName: find(db.products, b.productId, 'Product').name };
     }),
-  };
-}
-
-export function voidRequestView(db: MockDb, v: VoidRequestRow): VoidRequest {
-  const inv = find(db.invoices, v.invoiceId, 'Invoice');
-  const pay = v.paymentId ? find(db.payments, v.paymentId, 'Payment') : null;
-  return {
-    ...v,
-    kind: pay ? 'payment' : 'invoice',
-    register: inv.register,
-    invoiceNo: inv.invoiceNo,
-    invoiceDate: inv.invoiceDate,
-    supplierName: db.suppliers.find((s) => s.id === inv.supplierId)?.name ?? null,
-    amount: pay?.amount ?? inv.total,
-    method: pay?.method ?? null,
-    requestedByName: userName(db, v.createdBy),
-    decidedByName: userName(db, v.decidedBy),
   };
 }
 

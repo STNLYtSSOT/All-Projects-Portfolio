@@ -91,7 +91,7 @@ export const APPROVAL_LABEL: Record<'pending' | 'approved' | 'rejected', string>
 
 export const METHOD_LABEL: Record<'cheque' | 'momo' | 'cash' | 'bank_transfer', string> = { cheque: 'Cheque', momo: 'MoMo', cash: 'Cash', bank_transfer: 'Bank transfer' };
 
-export const PAYMENT_STATUS_LABEL: Record<'pending' | 'cleared' | 'bounced' | 'voided', string> = { pending: 'Pending', cleared: 'Cleared', bounced: 'Bounced', voided: 'Voided' };
+export const PAYMENT_STATUS_LABEL: Record<'pending' | 'cleared' | 'bounced' | 'voided', string> = { pending: 'Pending', cleared: 'Cleared', bounced: 'Bounced', voided: 'Deleted' };
 
 /** Today in the browser's time zone as YYYY-MM-DD. */
 export function todayIso() {

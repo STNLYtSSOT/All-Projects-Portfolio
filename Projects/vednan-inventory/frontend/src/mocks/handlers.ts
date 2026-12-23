@@ -26,7 +26,8 @@ import {
   addPayment,
   audit,
   createInvoice,
-  decideVoid,
+  deleteInvoice,
+  deletePayment,
   find,
   invalidState,
   issueStock,
@@ -36,7 +37,8 @@ import {
   planIssue,
   postMovement,
   receiveInvoice,
-  requestVoid,
+  restoreInvoice,
+  restorePayment,
   transferStock,
   type Ctx,
 } from './ops.ts';
@@ -509,7 +511,7 @@ export const handlers = {
       .filter(
         (i) =>
           (!query.register || i.register === query.register) &&
-          (!query.status || i.status === query.status) &&
+          (query.status ? i.status === query.status : i.status !== 'voided') &&
           (!query.supplierId || i.supplierId === query.supplierId) &&
           (!query.method || db.payments.some((p) => p.invoiceId === i.id && p.method === query.method)) &&
           inRange(i.invoiceDate, query.from, query.to),
@@ -536,17 +538,14 @@ export const handlers = {
     receiveInvoice(ctx, params.id, body.locationId);
     return V.invoiceDetail(db, params.id);
   }),
-  requestInvoiceVoid: route('requestInvoiceVoid', ({ db, params, body, ctx }) => V.voidRequestView(db, requestVoid(ctx, { invoiceId: params.id }, body.reason))),
-  listVoidRequests: route('listVoidRequests', ({ db, query }) =>
-    paginate(
-      db.voidRequests.filter((v) => (!query.status || v.status === query.status) && (!query.invoiceId || v.invoiceId === query.invoiceId) && inRange(v.createdAt, query.from, query.to)).map((v) => V.voidRequestView(db, v)),
-      query,
-      (v) => `${v.supplierName ?? ''} ${v.invoiceNo ?? ''} ${v.reason}`,
-      '-createdAt',
-    ),
-  ),
-  approveVoidRequest: route('approveVoidRequest', ({ db, params, body, ctx }) => V.voidRequestView(db, decideVoid(ctx, params.id, true, body.note ?? null))),
-  rejectVoidRequest: route('rejectVoidRequest', ({ db, params, body, ctx }) => V.voidRequestView(db, decideVoid(ctx, params.id, false, body.note ?? null))),
+  deleteInvoice: route('deleteInvoice', ({ db, params, body, ctx }) => {
+    deleteInvoice(ctx, params.id, body.reason);
+    return V.invoiceDetail(db, params.id);
+  }),
+  restoreInvoice: route('restoreInvoice', ({ db, params, ctx }) => {
+    restoreInvoice(ctx, params.id);
+    return V.invoiceDetail(db, params.id);
+  }),
 
   /* ---------- Payments ---------- */
   listPayments: route('listPayments', ({ db, query }) => {
@@ -555,7 +554,7 @@ export const handlers = {
       .filter(
         (p) =>
           (!query.method || p.method === query.method) &&
-          (!query.status || p.status === query.status) &&
+          (query.status ? p.status === query.status : p.status !== 'voided') &&
           (!query.register || p.register === query.register) &&
           (!query.supplierId || p.supplierId === query.supplierId) &&
           (!query.bankId || p.bankId === query.bankId) &&
@@ -586,10 +585,11 @@ export const handlers = {
     audit(ctx, 'update', 'payment', p.id, before, { ...p });
     return V.paymentView(db, p);
   }),
-  requestPaymentVoid: route('requestPaymentVoid', ({ db, params, body, ctx }) => V.voidRequestView(db, requestVoid(ctx, { paymentId: params.id }, body.reason))),
+  deletePayment: route('deletePayment', ({ db, params, body, ctx }) => V.paymentView(db, deletePayment(ctx, params.id, body.reason))),
+  restorePayment: route('restorePayment', ({ db, params, ctx }) => V.paymentView(db, restorePayment(ctx, params.id))),
   listCheques: route('listCheques', ({ db, query }) => {
     const rows = db.payments
-      .filter((p) => p.method === 'cheque' && (query.status === 'all' || p.status === query.status) && (!query.bankId || p.bankId === query.bankId) && inRange(p.paidOn, query.from, query.to))
+      .filter((p) => p.method === 'cheque' && (query.status === 'all' ? p.status !== 'voided' : p.status === query.status) && (!query.bankId || p.bankId === query.bankId) && inRange(p.paidOn, query.from, query.to))
       .map((p) => V.paymentView(db, p));
     return paginate(rows, query, (p) => `${p.chequeNo ?? ''} ${p.supplierName ?? ''} ${p.bankName ?? ''}`, '-paidOn');
   }),

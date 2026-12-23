@@ -1,7 +1,7 @@
 /**
- * Day 13, from the client's survey: only administrators approve, voiding takes two
- * people, and stock is kept at two places, each with its own minimum.
+ * Day 13, from the client's survey: only administrators approve and delete, and stock is kept at two places, each with its own minimum.
  */
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runDailyDigest, type Email } from '../src/modules/alerts.ts';
 import * as s from '../src/db/schema.ts';
@@ -55,66 +55,74 @@ beforeAll(async () => {
   counterId = ok(await ama.call('createLocation', { body: { name: 'Pharmacy counter', type: 'pharmacy' } }), 201).id;
 });
 
-describe('voiding takes two people', () => {
-  it('changes nothing until another administrator approves', async () => {
-    const inv = await delivery('V1', 40);
-    const asked = ok(await manager.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Entered twice' } }), 201);
-    expect(asked).toMatchObject({ kind: 'invoice', status: 'pending', amount: '40.00', supplierName: 'Ernest Chemists', requestedByName: 'Kwame', decidedByName: null });
-    expect(ok(await ama.call('getInvoice', { params: { id: inv.id } })).status).toBe('received');
-    expect((await at(storeId)).onHand).toBe(40);
-    // Asking twice, or approving as a manager, gets nowhere.
-    expect((await ama.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Again' } })).json.error.code).toBe('CONFLICT');
-    expect((await manager.call('approveVoidRequest', { params: { id: asked.id }, body: {} })).status).toBe(403);
+describe('deleting and restoring', () => {
+  const del = (id: string, reason = 'Entered twice') => ama.call('deleteInvoice', { params: { id }, body: { reason } });
+  const restore = (id: string) => nana.call('restoreInvoice', { params: { id } });
+  const get = async (id: string) => ok(await ama.call('getInvoice', { params: { id } }));
 
-    expect(ok(await nana.call('approveVoidRequest', { params: { id: asked.id }, body: { note: 'Checked the paper' } }))).toMatchObject({ status: 'approved', decidedByName: 'Nana', decisionNote: 'Checked the paper' });
-    expect(ok(await ama.call('getInvoice', { params: { id: inv.id } }))).toMatchObject({ status: 'voided', voidReason: 'Entered twice' });
+  it('an entry takes its payments and stock with it, and a restore brings the same ones back', async () => {
+    const inv = await delivery('V1', 40, paracetamol, [{ amount: '15.00', method: 'cash', paidOn: TODAY }, { amount: '10.00', method: 'momo', paidOn: TODAY, momoRef: 'M1' }]);
+    // One payment was deleted on its own before, so it stays deleted.
+    ok(await ama.call('deletePayment', { params: { id: inv.payments[1].id }, body: { reason: 'Never sent' } }));
+    expect(ok(await del(inv.id))).toMatchObject({ status: 'voided', voidReason: 'Entered twice', balance: '0.00', payments: [{ status: 'voided' }, { status: 'voided' }] });
     expect((await at(storeId)).onHand).toBe(0);
-    expect((await nana.call('approveVoidRequest', { params: { id: asked.id }, body: {} })).json.error.code).toBe('INVALID_STATE');
+    const listed = async (query: object) => ok(await ama.call('listInvoices', { query: { q: inv.invoiceNo, ...query } })).total;
+    expect([await listed({}), await listed({ status: 'voided' })]).toEqual([0, 1]);
+    expect((await del(inv.id)).status).toBe(409);
+    expect((await ama.call('restorePayment', { params: { id: inv.payments[0].id } })).json.error.message).toBe('The whole entry was deleted. Restore the entry instead');
 
-    const log = ok(await ama.call('listAudit', { query: { entity: 'void_request' } }));
-    expect(log.data.map((a: { userName: string; action: string }) => `${a.userName} ${a.action}`)).toEqual(['Nana approve', 'Kwame create']);
+    expect(ok(await restore(inv.id))).toMatchObject({ status: 'received', voidedAt: null, voidReason: null, amountPaid: '15.00', balance: '25.00' });
+    expect((await at(storeId)).onHand).toBe(40);
+    expect((await restore(inv.id)).json.error.message).toBe('This entry is not deleted');
+    const log = ok(await ama.call('listAudit', { query: { entity: 'invoice' } })).data.filter((a: { entityId: string }) => a.entityId === inv.id);
+    expect(log.map((a: { userName: string; action: string }) => `${a.userName} ${a.action}`).slice(0, 2)).toEqual(['Nana restore', 'Ama delete']);
+
+    // Deleting again takes out the same stock, once.
+    ok(await del(inv.id));
+    expect((await at(storeId)).onHand).toBe(0);
   });
 
-  it('an administrator cannot decide on their own request, in the API or the database', async () => {
-    const inv = await delivery('V2', 5);
-    const asked = ok(await ama.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Mistake' } }), 201);
-    expect((await ama.call('approveVoidRequest', { params: { id: asked.id }, body: {} })).json.error).toMatchObject({ code: 'FORBIDDEN', message: 'Someone else must approve your own request' });
-    expect((await ama.call('rejectVoidRequest', { params: { id: asked.id }, body: {} })).status).toBe(403);
-    const [row] = await db.select().from(s.voidRequests);
-    await expect(db.insert(s.voidRequests).values({ invoiceId: inv.id, reason: 'x', status: 'approved', createdBy: row!.createdBy, decidedBy: row!.createdBy, decidedAt: new Date().toISOString() })).rejects.toThrow();
-
-    // Rejected: the record stays, and it can be asked for again.
-    expect(ok(await nana.call('rejectVoidRequest', { params: { id: asked.id }, body: { note: 'It is right' } })).status).toBe('rejected');
-    expect(ok(await ama.call('getInvoice', { params: { id: inv.id } })).status).toBe('received');
-    ok(await ama.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Really' } }), 201);
+  it('is refused, and changes nothing, once some of the stock has moved', async () => {
+    const inv = await delivery('V2', 6, paracetamol, [{ amount: '6.00', method: 'cash', paidOn: TODAY }]);
+    ok(await move('V2', 2), 201);
+    expect((await del(inv.id)).json.error.message).toMatch(/already been issued or moved/);
+    expect(await get(inv.id)).toMatchObject({ status: 'received', paymentState: 'paid' });
+    ok(await move('V2', 2, counterId, storeId), 201);
+    ok(await del(inv.id));
   });
 
-  it('an entry and its payment can be asked for together, and are approved payment first', async () => {
-    const inv = await delivery('V3', 8, paracetamol, [{ amount: '8.00', method: 'cash', paidOn: TODAY }]);
-    expect((await ama.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Wrong' } })).json.error.message).toBe('Void its payments first');
-    const pay = ok(await ama.call('requestPaymentVoid', { params: { id: inv.payments[0].id }, body: { reason: 'Wrong' } }), 201);
-    const entry = ok(await ama.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Wrong' } }), 201);
-    expect(ok(await nana.call('listVoidRequests', { query: { status: 'pending', invoiceId: inv.id } })).total).toBe(2);
-    expect((await nana.call('approveVoidRequest', { params: { id: entry.id }, body: {} })).json.error.message).toBe('Void its payments first');
-    expect(ok(await nana.call('approveVoidRequest', { params: { id: pay.id }, body: {} }))).toMatchObject({ kind: 'payment', method: 'cash', amount: '8.00' });
-    ok(await nana.call('approveVoidRequest', { params: { id: entry.id }, body: {} }));
-    expect(ok(await ama.call('getInvoice', { params: { id: inv.id } }))).toMatchObject({ status: 'voided', payments: [{ status: 'voided' }] });
+  it('does not restore an entry that was typed in again since', async () => {
+    const inv = await delivery('V3', 3);
+    ok(await del(inv.id));
+    const body = { register: 'medication', supplierId, invoiceNo: inv.invoiceNo.toLowerCase(), invoiceDate: TODAY, lumpSum: true, payments: [], lines: [{ description: 'Medication', qty: 1, unitCost: '3.00' }] };
+    const again = ok(await ama.call('createInvoice', { body }), 201);
+    expect((await restore(inv.id)).json.error.code).toBe('CONFLICT');
+    ok(await del(again.id));
+    ok(await restore(inv.id));
+    ok(await del(inv.id));
   });
 
-  it('checks the stock again when approving, and leaves the request open if it cannot be done', async () => {
-    const inv = await delivery('V4', 6);
-    const asked = ok(await ama.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'Wrong' } }), 201);
-    ok(await move('V4', 2), 201);
-    const refused = await nana.call('approveVoidRequest', { params: { id: asked.id }, body: {} });
-    expect(refused.json.error.message).toMatch(/issued or moved/);
-    expect(ok(await nana.call('listVoidRequests', { query: { invoiceId: inv.id } })).data[0].status).toBe('pending');
-    ok(await move('V4', 2, counterId, storeId), 201);
-    ok(await nana.call('approveVoidRequest', { params: { id: asked.id }, body: {} }));
+  it('restores an entry still waiting to be received as it was', async () => {
+    const draft = ok(await ama.call('createInvoice', { body: { register: 'medication', supplierId, invoiceDate: TODAY, payments: [], lines: [{ productId: paracetamol, description: 'x', qty: 2, unitCost: '1.00', batchNo: 'V4', expiryDate: day(300) }] } }), 201);
+    ok(await del(draft.id));
+    expect((await ama.call('receiveInvoice', { params: { id: draft.id }, body: { locationId: storeId } })).json.error.message).toBe('This entry was deleted');
+    expect(ok(await restore(draft.id)).status).toBe('draft');
+    ok(await del(draft.id));
   });
 
-  it('is only for administrators and managers to ask', async () => {
+  it('the database keeps a deleted entry frozen, and refuses a restore that changes it', async () => {
+    const inv = await delivery('V6', 1);
+    ok(await del(inv.id));
+    const back = { status: 'received' as const, voidedAt: null, voidedBy: null, voidReason: null };
+    await expect(db.update(s.invoices).set({ notes: 'x' }).where(eq(s.invoices.id, inv.id))).rejects.toThrow();
+    await expect(db.update(s.invoices).set({ ...back, total: '9.00' }).where(eq(s.invoices.id, inv.id))).rejects.toThrow();
+    await expect(db.update(s.invoices).set({ ...back, status: 'draft' }).where(eq(s.invoices.id, inv.id))).rejects.toThrow();
+  });
+
+  it('is only for administrators', async () => {
     const inv = await delivery('V5', 1);
-    for (const b of [store, accounts]) expect((await b.call('requestInvoiceVoid', { params: { id: inv.id }, body: { reason: 'x' } })).status).toBe(403);
+    for (const b of [manager, store, accounts]) expect((await b.call('deleteInvoice', { params: { id: inv.id }, body: { reason: 'x' } })).status).toBe(403);
+    expect((await del(inv.id, ' ')).status).toBe(400);
   });
 });
 

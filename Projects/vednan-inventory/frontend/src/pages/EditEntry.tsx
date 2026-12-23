@@ -12,7 +12,7 @@ import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
 import { blankLine, InvoiceLine, lineAmount, lineRequest, serviceLine, type LineDraft } from '../components/forms/InvoiceLine.tsx';
-import { PaymentFields, paymentRequest, type PaymentDraft } from '../components/forms/PaymentFields.tsx';
+import { paymentDraft, PaymentFields, paymentRequest, type PaymentDraft } from '../components/forms/PaymentFields.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { applyServerErrors, Field } from '../components/ui/form.tsx';
@@ -45,18 +45,7 @@ function toValues(d: InvoiceDetail, lump: boolean): Values {
     lines: lump || !lines.length ? [{ ...blankLine, description: d.lines[0]?.description ?? 'Medication', unitCost: d.total }] : d.register === 'service' ? lines.map(serviceLine) : lines,
     payments: d.payments
       .filter((p) => p.status === 'pending' || p.status === 'cleared')
-      .map((p) => ({
-        paymentId: p.id,
-        amount: p.amount,
-        method: p.method,
-        paidOn: p.paidOn,
-        bankId: p.bankId ?? '',
-        chequeNo: p.chequeNo ?? '',
-        chequeDate: p.chequeDate ?? '',
-        momoRef: p.momoRef ?? '',
-        transferRef: p.transferRef ?? '',
-        clearedOn: p.method === 'cheque' ? (p.clearedOn ?? '') : '',
-      })),
+      .map((p) => ({ paymentId: p.id, ...paymentDraft(p) })),
   };
 }
 
@@ -245,7 +234,7 @@ function EditScreen({ id }: { id: string }) {
       ) : allowed ? (
         <EditForm d={d} suppliers={suppliers.data.data} products={products.data.data} />
       ) : (
-        <EmptyState icon={ShieldX} title="This entry cannot be edited" text={d.status === 'voided' ? 'It was voided, so it stays as it is.' : 'Your role cannot change this entry.'} />
+        <EmptyState icon={ShieldX} title="This entry cannot be edited" text={d.status === 'voided' ? 'It was deleted. Restore it first.' : 'Your role cannot change this entry.'} />
       )}
     </div>
   );

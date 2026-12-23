@@ -1,11 +1,11 @@
 /**
- * Payments after the invoice was recorded, and cheques: clear, bounce. Voiding
- * one goes through a request that a second person approves (voids.ts).
+ * Payments after the invoice was recorded, and cheques: clear, bounce. Deleting
+ * and restoring one is in deletions.ts.
  *
  * A pending cheque counts as paid (the clinic has handed it over). When it
- * bounces or is voided it stops counting, so the invoice is owed again.
+ * bounces or is deleted it stops counting, so the invoice is owed again.
  */
-import { and, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { schema as s } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
@@ -43,7 +43,7 @@ async function paymentPage(ctx: Ctx, where: SQL | undefined, query: { page: numb
   return { data, page: query.page, limit: query.limit, total: Number(total) };
 }
 
-async function onePayment(ctx: Ctx, id: string) {
+export async function onePayment(ctx: Ctx, id: string) {
   const [p] = await paymentViews(ctx.db, eq(s.payments.id, id));
   if (!p) throw notFound('Payment');
   return p;
@@ -70,7 +70,7 @@ export const paymentHandlers: Handlers = {
       ctx,
       and(
         query.method ? eq(s.payments.method, query.method) : undefined,
-        query.status ? eq(s.payments.status, query.status) : undefined,
+        query.status ? eq(s.payments.status, query.status) : ne(s.payments.status, 'voided'),
         query.register ? eq(s.invoices.register, query.register) : undefined,
         query.supplierId ? eq(s.invoices.supplierId, query.supplierId) : undefined,
         query.bankId ? eq(s.payments.bankId, query.bankId) : undefined,
@@ -86,7 +86,7 @@ export const paymentHandlers: Handlers = {
       ctx,
       and(
         eq(s.payments.method, 'cheque'),
-        query.status === 'all' ? undefined : eq(s.payments.status, query.status),
+        query.status === 'all' ? ne(s.payments.status, 'voided') : eq(s.payments.status, query.status),
         query.bankId ? eq(s.payments.bankId, query.bankId) : undefined,
         query.from ? gte(s.payments.paidOn, query.from) : undefined,
         query.to ? lte(s.payments.paidOn, query.to) : undefined,

@@ -37,8 +37,8 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
   const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, id)).for('update');
   if (!inv) throw notFound('Invoice');
   needRegister(ctx, inv.register);
-  if (inv.status === 'voided') throw invalidState('This entry was voided, so it cannot be changed');
-  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; void it and enter it again');
+  if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be changed');
+  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; delete it and enter it again');
 
   const old = await ctx.db.select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, id)).orderBy(asc(s.invoiceLines.lineNo));
   const holdsStock = inv.register === 'medication' && old.some((l) => l.productId);
@@ -48,7 +48,7 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
   const { lines } = body;
   if (lines && inv.register === 'medication') {
     if (holdsStock && lines.some((l) => !l.productId)) throw invalidState('This entry holds stock, so every line needs its product and batch');
-    if (!holdsStock && lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and record it again under Purchases');
+    if (!holdsStock && lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, delete it and record it again under Purchases');
   }
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   const invoiceNo = 'invoiceNo' in body ? (body.invoiceNo ?? null) : inv.invoiceNo;
@@ -185,7 +185,7 @@ async function correctPayment(ctx: TxCtx, invoiceId: string, p: PaymentCorrectio
   };
   if (Object.entries(next).every(([k, v]) => was[k as keyof typeof was] === v)) return;
   if (!can(role, 'payments.record')) throw forbidden('Your role cannot change payments');
-  if (was.status !== 'pending' && was.status !== 'cleared') throw invalidState(`A ${was.status} payment cannot be changed`);
+  if (was.status !== 'pending' && was.status !== 'cleared') throw invalidState(`A ${was.status === 'voided' ? 'deleted' : was.status} payment cannot be changed`);
   const chequeCleared = cheque ? clearedOn : null;
   const wasCleared = was.method === 'cheque' ? was.clearedOn : null;
   if (chequeCleared !== wasCleared && !can(role, 'cheques.clear')) throw forbidden('Your role cannot change whether a cheque has cleared');

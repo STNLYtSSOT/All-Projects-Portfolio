@@ -6,7 +6,7 @@
  * MoMo needs its reference, bank transfers need the bank.
  */
 import { useQuery } from '@tanstack/react-query';
-import { formatGHS, fromPesewas, PAYMENT_METHODS, toPesewas, type PaymentMethod } from '@vednan/shared';
+import { formatGHS, fromPesewas, PAYMENT_METHODS, toPesewas, type Payment, type PaymentMethod } from '@vednan/shared';
 import { Banknote, Clock, Landmark, ReceiptText, Smartphone, type LucideIcon } from 'lucide-react';
 import { get, useWatch, type FieldErrors, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { api } from '../../lib/api.ts';
@@ -31,6 +31,19 @@ export type PaymentDraft = {
 export function paymentDefaults(amount = ''): PaymentDraft {
   return { amount, method: 'cheque', paidOn: todayIso(), bankId: '', chequeNo: '', chequeDate: '', momoRef: '', transferRef: '', clearedOn: '' };
 }
+
+/** A saved payment, as the form boxes hold it. */
+export const paymentDraft = (p: Payment): PaymentDraft => ({
+  amount: p.amount,
+  method: p.method,
+  paidOn: p.paidOn,
+  bankId: p.bankId ?? '',
+  chequeNo: p.chequeNo ?? '',
+  chequeDate: p.chequeDate ?? '',
+  momoRef: p.momoRef ?? '',
+  transferRef: p.transferRef ?? '',
+  clearedOn: p.method === 'cheque' ? (p.clearedOn ?? '') : '',
+});
 
 const nul = (s: string) => (s.trim() === '' ? null : s.trim());
 

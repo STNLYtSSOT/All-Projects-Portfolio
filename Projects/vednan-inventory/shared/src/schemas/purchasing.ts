@@ -109,7 +109,7 @@ export const PaymentListQuery = ListQuery.extend({
 export type PaymentListQuery = z.infer<typeof PaymentListQuery>;
 
 export const ChequeListQuery = ListQuery.extend({
-  status: z.enum(['pending', 'cleared', 'bounced', 'all']).default('pending'),
+  status: z.enum(['pending', 'cleared', 'bounced', 'voided', 'all']).default('pending'),
   bankId: Id.optional(),
 });
 export type ChequeListQuery = z.infer<typeof ChequeListQuery>;
@@ -302,7 +302,7 @@ export const PaymentCorrection = z.object({ id: Id, ...PaymentFields }).superRef
 export type PaymentCorrection = z.infer<typeof PaymentCorrection>;
 
 /**
- * Corrects an entry, saved or received, together with its payments. Voided entries
+ * Corrects an entry, saved or received, together with its payments. Deleted entries
  * stay as they are. Changed quantities are posted to stock as corrections.
  */
 export const UpdateInvoiceRequest = z
@@ -319,31 +319,3 @@ export type UpdateInvoiceRequest = z.infer<typeof UpdateInvoiceRequest>;
 
 export const ReceiveInvoiceRequest = z.object({ locationId: Id });
 export type ReceiveInvoiceRequest = z.infer<typeof ReceiveInvoiceRequest>;
-
-/* ---------- Voids (one person asks, an administrator approves) ---------- */
-
-export const VoidRequest = z.object({
-  id: Id,
-  kind: z.enum(['invoice', 'payment']),
-  invoiceId: Id,
-  /** Set when only this payment is to be voided. */
-  paymentId: Id.nullable(),
-  register: Register,
-  invoiceNo: z.string().nullable(),
-  invoiceDate: IsoDate,
-  supplierName: z.string().nullable(),
-  /** The payment's amount, or the entry's total. */
-  amount: Money,
-  method: PaymentMethod.nullable(),
-  reason: z.string(),
-  status: ApprovalStatus,
-  requestedByName: z.string().nullable(),
-  decidedBy: Id.nullable(),
-  decidedByName: z.string().nullable(),
-  decidedAt: IsoDateTime.nullable(),
-  decisionNote: z.string().nullable(),
-  ...Timestamps,
-});
-export type VoidRequest = z.infer<typeof VoidRequest>;
-
-export const VoidRequestListQuery = ListQuery.extend({ status: ApprovalStatus.optional(), invoiceId: Id.optional() });

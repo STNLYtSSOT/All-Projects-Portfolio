@@ -4,12 +4,11 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runDailyDigest, type Email } from '../src/modules/alerts.ts';
-import { Browser, adminWithMfa, config, db, pinUser, storeId, useApi, voidRecord } from './harness.ts';
+import { Browser, adminWithMfa, config, db, pinUser, storeId, useApi, deleteRecord } from './harness.ts';
 
 useApi();
 
 let admin: Browser;
-let admin2: Browser;
 let store: Browser;
 let productId: string;
 let supplierId: string;
@@ -34,7 +33,6 @@ async function invoice(total: string) {
 
 beforeAll(async () => {
   ({ browser: admin } = await adminWithMfa('ama'));
-  ({ browser: admin2 } = await adminWithMfa('nana'));
   ({ browser: store } = await pinUser(admin, 'efua', 'storekeeper'));
   const cat = await admin.call('createCategory', { body: { name: 'Analgesics', kind: 'medication' } });
   productId = (await admin.call('createProduct', { body: { name: 'Paracetamol', strength: '500 mg', form: 'tablet', unit: 'tablet', categoryId: cat.json.id, reorderLevel: 100, reorderQty: 500 } })).json.id;
@@ -140,7 +138,7 @@ describe('adjustments', () => {
 });
 
 describe('payments and cheques', () => {
-  it('records, clears, bounces and voids, and the balance follows', async () => {
+  it('records, clears, bounces, deletes and restores, and the balance follows', async () => {
     const id = await invoice('300.00');
     const cheque = await admin.call('createPayment', { body: { invoiceId: id, amount: '200.00', method: 'cheque', paidOn: TODAY, bankId, chequeNo: '7001' } });
     expect(cheque.status, JSON.stringify(cheque.json)).toBe(201);
@@ -161,11 +159,28 @@ describe('payments and cheques', () => {
     expect(bounced.json).toMatchObject({ status: 'bounced', voidReason: 'Insufficient funds' });
     expect((await admin.call('getInvoice', { params: { id } })).json).toMatchObject({ paymentState: 'part_paid', balance: '100.00' });
 
-    const voided = await voidRecord(admin, admin2, { payment: cheque.json.id }, 'Wrong invoice');
-    expect(voided.json).toMatchObject({ kind: 'payment', status: 'approved', amount: '200.00', method: 'cheque', requestedByName: 'Ama', decidedByName: 'Nana' });
+    expect(await deleteRecord(admin, { payment: cheque.json.id }, 'Wrong invoice')).toMatchObject({ status: 'voided', amount: '200.00', voidReason: 'Wrong invoice' });
     expect((await admin.call('getInvoice', { params: { id } })).json).toMatchObject({ paymentState: 'unpaid', balance: '300.00' });
     expect((await admin.call('listPayments', { query: { status: 'voided' } })).json.total).toBe(1);
-    expect((await admin.call('listCheques', { query: { status: 'all', q: '700' } })).json.total).toBe(2);
+    expect((await admin.call('listPayments', { query: { q: '7001' } })).json.total).toBe(0);
+    expect((await admin.call('listCheques', { query: { status: 'all', q: '700' } })).json.total).toBe(1);
+    expect((await admin.call('listCheques', { query: { status: 'voided', q: '700' } })).json.total).toBe(1);
+
+    // It comes back as it was, cleared date and all.
+    const restored = await admin.call('restorePayment', { params: { id: cheque.json.id } });
+    expect(restored.json).toMatchObject({ status: 'cleared', clearedOn: TODAY, voidReason: null, voidedAt: null });
+    expect((await admin.call('getInvoice', { params: { id } })).json).toMatchObject({ paymentState: 'part_paid', balance: '100.00' });
+    expect((await admin.call('restorePayment', { params: { id: cheque.json.id } })).json.error.message).toBe('This payment is not deleted');
+    expect((await admin.call('deletePayment', { params: { id: second.json.id }, body: { reason: 'x' } })).status).toBe(409); // bounced
+
+    // Not if the money has been paid another way since, or the cheque entered again.
+    await deleteRecord(admin, { payment: cheque.json.id }, 'Wrong amount');
+    const again = await admin.call('createPayment', { body: { invoiceId: id, amount: '150.00', method: 'cheque', paidOn: TODAY, bankId, chequeNo: '7001' } });
+    expect((await admin.call('restorePayment', { params: { id: cheque.json.id } })).json.error.message).toMatch(/^Only GH₵ 150.00 is still owed/);
+    const other = await invoice('500.00');
+    await deleteRecord(admin, { payment: again.json.id }, 'Wrong entry');
+    await admin.call('createPayment', { body: { invoiceId: other, amount: '150.00', method: 'cheque', paidOn: TODAY, bankId, chequeNo: '7001' } });
+    expect((await admin.call('restorePayment', { params: { id: again.json.id } })).json.error.code).toBe('CONFLICT');
   });
 
   it('keeps payments to the right roles', async () => {
@@ -177,7 +192,7 @@ describe('payments and cheques', () => {
     const { browser: accounts } = await pinUser(admin, 'yaw', 'accounts');
     const p = await accounts.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'momo', paidOn: TODAY, momoRef: 'MM123' } });
     expect(p.status).toBe(201);
-    expect((await accounts.call('requestPaymentVoid', { params: { id: p.json.id }, body: { reason: 'x' } })).status).toBe(403);
+    expect((await accounts.call('deletePayment', { params: { id: p.json.id }, body: { reason: 'x' } })).status).toBe(403);
   });
 });
 

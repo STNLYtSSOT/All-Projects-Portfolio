@@ -3,7 +3,7 @@
  * colour-blind staff and on a black-and-white printout.
  */
 import type { ApprovalStatus, ExpiryStatus, InvoiceStatus, PaymentState, PaymentStatus, StockStatus } from '@vednan/shared';
-import { AlertTriangle, Ban, CalendarClock, CalendarX2, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock3, FileClock, PackageCheck, Undo2, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarClock, CalendarX2, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock3, FileClock, PackageCheck, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { APPROVAL_LABEL, EXPIRY_LABEL, PAYMENT_STATE_LABEL, PAYMENT_STATUS_LABEL, STOCK_STATUS_LABEL } from '../../lib/format.ts';
 
 function Badge({ icon: Icon, tone, children }: { icon: LucideIcon; tone: string; children: string }) {
@@ -30,7 +30,7 @@ export function ExpiryBadge({ status, label }: { status: ExpiryStatus; label?: s
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
   if (status === 'draft') return <Badge icon={FileClock} tone="badge-info">Waiting to receive</Badge>;
-  if (status === 'voided') return <Badge icon={Ban} tone="badge-ghost">Voided</Badge>;
+  if (status === 'voided') return <Badge icon={Trash2} tone="badge-ghost">Deleted</Badge>;
   return <Badge icon={PackageCheck} tone="badge-success">Received</Badge>;
 }
 
@@ -43,7 +43,7 @@ export function PaymentStateBadge({ state }: { state: PaymentState }) {
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   if (status === 'pending') return <Badge icon={Clock3} tone="badge-warning">{PAYMENT_STATUS_LABEL.pending}</Badge>;
   if (status === 'bounced') return <Badge icon={Undo2} tone="badge-error">{PAYMENT_STATUS_LABEL.bounced}</Badge>;
-  if (status === 'voided') return <Badge icon={Ban} tone="badge-ghost">{PAYMENT_STATUS_LABEL.voided}</Badge>;
+  if (status === 'voided') return <Badge icon={Trash2} tone="badge-ghost">{PAYMENT_STATUS_LABEL.voided}</Badge>;
   return <Badge icon={CheckCircle2} tone="badge-success">{PAYMENT_STATUS_LABEL.cleared}</Badge>;
 }
 

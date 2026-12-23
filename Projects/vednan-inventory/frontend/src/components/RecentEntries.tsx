@@ -1,4 +1,4 @@
-/** The dashboard's latest entries from one register, voided ones left out. */
+/** The dashboard's latest entries from one register, deleted ones left out. */
 import { formatGHS, type InvoiceListItem, type Register } from '@vednan/shared';
 import { ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';

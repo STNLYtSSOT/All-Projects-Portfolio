@@ -23,12 +23,14 @@ interface PopUpProps {
   footer?: ReactNode;
   /** Changing it scrolls the content back to the top. */
   scrollKey?: string;
+  /** Only as big as what is in it. */
+  compact?: boolean;
   /** Asks this before closing, when `needed` says something would be lost. */
   discard?: { question: string; needed: () => boolean };
   children: ReactNode;
 }
 
-export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer, scrollKey, discard, children }: PopUpProps) {
+export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer, scrollKey, compact, discard, children }: PopUpProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -87,7 +89,7 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
       }}
       aria-label={title}
     >
-      <div ref={box} className="modal-box bg-base-100 flex h-[calc(100dvh-2rem)] max-h-none w-[calc(100vw-1.5rem)] max-w-6xl flex-col overflow-hidden p-0 sm:h-[86dvh] sm:w-11/12">
+      <div ref={box} className={`modal-box bg-base-100 flex w-[calc(100vw-1.5rem)] flex-col overflow-hidden p-0 sm:w-11/12 ${compact ? 'max-h-[calc(100dvh-2rem)] max-w-2xl' : 'h-[calc(100dvh-2rem)] max-h-none max-w-6xl sm:h-[86dvh]'}`}>
         <header className="border-base-300 flex shrink-0 items-center gap-3 border-b px-4 py-3 sm:px-6">
           {onBack && (
             <button type="button" className="btn btn-sm" onClick={onBack}>

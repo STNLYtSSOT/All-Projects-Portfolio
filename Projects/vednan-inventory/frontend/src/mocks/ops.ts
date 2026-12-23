@@ -1,12 +1,14 @@
 /**
  * Business operations on the mock database. They follow the same rules as the
  * Postgres triggers and the planned API: no negative stock, FEFO issuing,
- * frozen voided invoices, no overpayment, append-only ledger and audit log.
+ * frozen deleted entries, no overpayment, append-only ledger and audit log.
  */
 import {
   addMoney,
   allocateFefo,
+  formatGHS,
   multiplyMoney,
+  subtractMoney,
   toPesewas,
   type AuditAction,
   type CreateInvoiceParsed,
@@ -215,7 +217,7 @@ export function paidAmount(db: MockDb, invoiceId: string): string {
 
 export function addPayment(ctx: Ctx, invoiceId: string, p: PaymentInput): PaymentRow {
   const inv = find(ctx.db.invoices, invoiceId, 'Invoice');
-  if (inv.status === 'voided') throw invalidState('Cannot pay a voided invoice');
+  if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be paid');
   if (toPesewas(paidAmount(ctx.db, invoiceId)) + toPesewas(p.amount) > toPesewas(inv.total))
     throw invalidState('This payment is more than the balance owed');
   if (p.method === 'cheque' && ctx.db.payments.some((x) => x.method === 'cheque' && x.bankId === p.bankId && x.chequeNo === p.chequeNo && x.status !== 'voided'))
@@ -314,7 +316,7 @@ export function createInvoice(ctx: Ctx, input: Omit<CreateInvoiceParsed, 'lumpSu
 export function receiveInvoice(ctx: Ctx, invoiceId: string, locationId: string): InvoiceRow {
   const inv = find(ctx.db.invoices, invoiceId, 'Invoice');
   find(ctx.db.locations, locationId, 'Location');
-  if (inv.status !== 'draft') throw invalidState(`This invoice is already ${inv.status}`);
+  if (inv.status !== 'draft') throw invalidState(inv.status === 'voided' ? 'This entry was deleted' : 'This invoice is already received');
   const lines = ctx.db.invoiceLines.filter((l) => l.invoiceId === invoiceId);
   for (const l of lines) {
     if (!l.productId || !l.batchNo || !l.expiryDate) continue;
@@ -346,38 +348,71 @@ export function receiveInvoice(ctx: Ctx, invoiceId: string, locationId: string):
   return inv;
 }
 
-/**
- * Check an entry can be voided, returning the stock to take back out. While it is
- * only being asked for, payments already waiting to be voided are fine.
- */
-export function checkVoidable(ctx: Ctx, invoiceId: string, asking: boolean) {
-  const inv = find(ctx.db.invoices, invoiceId, 'Invoice');
-  if (inv.status === 'voided') throw invalidState('Already voided');
-  const waiting = (paymentId: string) => asking && ctx.db.voidRequests.some((v) => v.paymentId === paymentId && v.status === 'pending');
-  if (ctx.db.payments.some((p) => p.invoiceId === invoiceId && (p.status === 'pending' || p.status === 'cleared') && !waiting(p.id)))
-    throw invalidState('Void its payments first');
-  // Reverse received stock, only if all of it is still on the shelf.
+const isLive = (p: PaymentRow) => p.status === 'pending' || p.status === 'cleared';
+
+function setStatus(ctx: Ctx, entity: 'payment' | 'invoice', row: PaymentRow | InvoiceRow, status: PaymentRow['status'] | InvoiceRow['status'], reason: string | null) {
+  const before = { ...row };
+  Object.assign(row, { status, voidedAt: reason === null ? null : ctx.now, voidReason: reason, updatedAt: ctx.now });
+  audit(ctx, reason === null ? 'restore' : 'delete', entity, row.id, before, { ...row });
+}
+
+/** The cheque number may have been used again since. */
+function checkCanReturn(ctx: Ctx, p: PaymentRow) {
+  if (p.method === 'cheque' && ctx.db.payments.some((x) => x.method === 'cheque' && x.bankId === p.bankId && x.chequeNo === p.chequeNo && x.status !== 'voided'))
+    throw new MockApiError('CONFLICT', 409, `Cheque ${p.chequeNo} has been recorded again since, so this one cannot be restored`);
+}
+
+/** Deleted records keep the status `voided`: out of every list and total, and restorable. See backend/src/modules/deletions.ts. */
+export function deletePayment(ctx: Ctx, id: string, reason: string) {
+  const p = find(ctx.db.payments, id, 'Payment');
+  if (p.status === 'voided') throw invalidState('This payment is already deleted');
+  if (p.status === 'bounced') throw invalidState('A bounced cheque already counts for nothing, and is kept as a record');
+  setStatus(ctx, 'payment', p, 'voided', reason);
+  return p;
+}
+
+export function restorePayment(ctx: Ctx, id: string) {
+  const p = find(ctx.db.payments, id, 'Payment');
+  if (p.status !== 'voided') throw invalidState('This payment is not deleted');
+  const inv = find(ctx.db.invoices, p.invoiceId, 'Invoice');
+  if (inv.status === 'voided') throw invalidState('The whole entry was deleted. Restore the entry instead');
+  const owed = subtractMoney(inv.total, paidAmount(ctx.db, inv.id));
+  if (toPesewas(p.amount) > toPesewas(owed)) throw invalidState(`Only ${formatGHS(owed)} is still owed on this entry, so this payment of ${formatGHS(p.amount)} cannot be restored`);
+  checkCanReturn(ctx, p);
+  setStatus(ctx, 'payment', p, p.clearedOn ? 'cleared' : 'pending', null);
+  return p;
+}
+
+/** An entry takes its live payments and its stock with it, all at the same time. */
+export function deleteInvoice(ctx: Ctx, id: string, reason: string) {
+  const inv = find(ctx.db.invoices, id, 'Invoice');
+  if (inv.status === 'voided') throw invalidState('This entry is already deleted');
   const net = new Map<string, { batchId: string; locationId: string; qty: number }>();
   for (const m of ctx.db.movements) {
-    if (m.refType !== 'invoice' || m.refId !== invoiceId) continue;
+    if (m.refType !== 'invoice' || m.refId !== id) continue;
     const key = `${m.batchId}|${m.locationId}`;
     net.set(key, { batchId: m.batchId, locationId: m.locationId, qty: (net.get(key)?.qty ?? 0) + m.qty });
   }
   const received = [...net.values()].filter((m) => m.qty > 0);
-  for (const m of received)
-    if (onHand(ctx.db, m.batchId, m.locationId) < m.qty)
-      throw invalidState('Some of this stock has already been issued or moved; bring it back first, or record a return instead');
-  return { inv, received };
+  if (received.some((m) => onHand(ctx.db, m.batchId, m.locationId) < m.qty))
+    throw invalidState('Some of this medicine has already been issued or moved, so deleting the entry would make your stock figures wrong. Use Edit to put a mistake right.');
+  for (const m of received) postMovement(ctx, { ...m, qty: -m.qty, type: 'adjust', refType: 'invoice', refId: id, reason: `Entry deleted: ${reason}` });
+  for (const p of ctx.db.payments) if (p.invoiceId === id && isLive(p)) setStatus(ctx, 'payment', p, 'voided', reason);
+  setStatus(ctx, 'invoice', inv, 'voided', reason);
 }
 
-export function voidInvoice(ctx: Ctx, invoiceId: string, reason: string): InvoiceRow {
-  const { inv, received } = checkVoidable(ctx, invoiceId, false);
-  for (const m of received)
-    postMovement(ctx, { batchId: m.batchId, locationId: m.locationId, qty: -m.qty, type: 'adjust', refType: 'invoice', refId: invoiceId, reason: `Invoice voided: ${reason}` });
-  const before = { ...inv };
-  Object.assign(inv, { status: 'voided', voidedAt: ctx.now, voidReason: reason, updatedAt: ctx.now });
-  audit(ctx, 'void', 'invoice', invoiceId, before, { ...inv });
-  return inv;
+export function restoreInvoice(ctx: Ctx, id: string) {
+  const inv = find(ctx.db.invoices, id, 'Invoice');
+  if (inv.status !== 'voided') throw invalidState('This entry is not deleted');
+  if (inv.invoiceNo && ctx.db.invoices.some((i) => i.supplierId === inv.supplierId && i.invoiceNo?.toLowerCase() === inv.invoiceNo?.toLowerCase() && i.status !== 'voided'))
+    throw new MockApiError('CONFLICT', 409, `Invoice ${inv.invoiceNo} has been entered again for this supplier, so this one cannot be restored`);
+  const at = inv.voidedAt;
+  const payments = ctx.db.payments.filter((p) => p.invoiceId === id && p.status === 'voided' && p.voidedAt === at);
+  for (const p of payments) checkCanReturn(ctx, p);
+  const taken = ctx.db.movements.filter((m) => m.refType === 'invoice' && m.refId === id && m.type === 'adjust' && m.movedAt === at);
+  setStatus(ctx, 'invoice', inv, inv.receivedAt ? 'received' : 'draft', null);
+  for (const m of taken) postMovement(ctx, { batchId: m.batchId, locationId: m.locationId, qty: -m.qty, type: 'adjust', refType: 'invoice', refId: id, reason: 'Entry restored' });
+  for (const p of payments) setStatus(ctx, 'payment', p, p.clearedOn ? 'cleared' : 'pending', null);
 }
 
 /** Move batches between places. */
@@ -400,36 +435,4 @@ export function transferStock(ctx: Ctx, input: { fromLocationId: string; toLocat
   ctx.db.transfers.push(row);
   audit(ctx, 'create', 'transfer', id, null, { ...row });
   return row;
-}
-
-/** Ask for an entry, or one payment on it, to be voided. Nothing changes until someone else approves. */
-export function requestVoid(ctx: Ctx, target: { invoiceId: string } | { paymentId: string }, reason: string) {
-  const payment = 'paymentId' in target ? find(ctx.db.payments, target.paymentId, 'Payment') : null;
-  if (payment?.status === 'voided') throw invalidState('Already voided');
-  const invoiceId = payment ? payment.invoiceId : (target as { invoiceId: string }).invoiceId;
-  if (!payment) checkVoidable(ctx, invoiceId, true);
-  const paymentId = payment?.id ?? null;
-  if (ctx.db.voidRequests.some((v) => v.status === 'pending' && v.invoiceId === invoiceId && v.paymentId === paymentId))
-    throw new MockApiError('CONFLICT', 409, 'Someone has already asked to void this. It is waiting for approval');
-  const row = { id: mkId(ctx), invoiceId, paymentId, reason, status: 'pending' as const, decidedBy: null, decidedAt: null, decisionNote: null, createdAt: ctx.now, updatedAt: ctx.now, createdBy: ctx.userId };
-  ctx.db.voidRequests.push(row);
-  audit(ctx, 'create', 'void_request', row.id, null, { ...row });
-  return row;
-}
-
-export function decideVoid(ctx: Ctx, id: string, approve: boolean, note: string | null) {
-  const v = find(ctx.db.voidRequests, id, 'Void request');
-  if (v.status !== 'pending') throw invalidState(`Already ${v.status}`);
-  if (v.createdBy === ctx.userId) throw new MockApiError('FORBIDDEN', 403, approve ? 'Someone else must approve your own request' : 'Someone else must decide on your own request');
-  if (approve && v.paymentId) {
-    const p = find(ctx.db.payments, v.paymentId, 'Payment');
-    if (p.status === 'voided') throw invalidState('Already voided');
-    const before = { ...p };
-    Object.assign(p, { status: 'voided', voidedAt: ctx.now, voidReason: v.reason, updatedAt: ctx.now });
-    audit(ctx, 'void', 'payment', p.id, before, { ...p });
-  } else if (approve) voidInvoice(ctx, v.invoiceId, v.reason);
-  const before = { ...v };
-  Object.assign(v, { status: approve ? 'approved' : 'rejected', decidedBy: ctx.userId, decidedAt: ctx.now, decisionNote: note, updatedAt: ctx.now });
-  audit(ctx, approve ? 'approve' : 'reject', 'void_request', v.id, before, { ...v });
-  return v;
 }

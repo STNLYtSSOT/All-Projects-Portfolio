@@ -279,24 +279,28 @@ describe('flows', () => {
     expect(approved.json.status).toBe('approved');
   });
 
-  it('voids take two administrators: nothing changes until the second approves', async () => {
+  it('deletes an entry with its payment and stock, and restores both', async () => {
     await signIn('ama');
+    const product = getDb().products[0]!;
+    const onHand = async () => (await call('getProduct', { params: { id: product.id } })).json.onHand as number;
+    const before = await onHand();
     const made = await call('createInvoice', {
-      body: { register: 'general', supplierId: getDb().suppliers.find((s) => s.kind === 'general')!.id, invoiceNo: 'V-1', invoiceDate: '2026-12-12', lines: [{ description: 'Soap', qty: 1, unitCost: '20' }], payments: [{ amount: '20', method: 'cash', paidOn: '2026-12-12' }] },
+      body: { register: 'medication', supplierId: getDb().suppliers.find((s) => s.kind === 'medical')!.id, invoiceNo: 'D-1', invoiceDate: '2026-12-12', receiveIntoLocationId: getDb().settings.defaultLocationId, lines: [{ productId: product.id, description: 'x', qty: 7, unitCost: '2', batchNo: 'DEL-1', expiryDate: '2028-12-31' }], payments: [{ amount: '4', method: 'cash', paidOn: '2026-12-12' }] },
     });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
     const id = made.json.id as string;
-    expect((await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } })).status).toBe(409); // still paid
-    const pay = await call('requestPaymentVoid', { params: { id: made.json.payments[0].id }, body: { reason: 'Twice' } });
-    expect(pay.status, JSON.stringify(pay.json)).toBe(201);
-    const entry = await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } });
-    expect(entry.status, JSON.stringify(entry.json)).toBe(201);
-    expect((await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } })).status).toBe(409); // already asked
-    expect((await call('approveVoidRequest', { params: { id: pay.json.id }, body: {} })).status).toBe(403); // own request
-    expect((await call('getInvoice', { params: { id } })).json).toMatchObject({ status: 'received', paymentState: 'paid' });
-    await signIn('adwoa');
-    expect((await call('approveVoidRequest', { params: { id: pay.json.id }, body: {} })).json.status).toBe('approved');
-    expect((await call('approveVoidRequest', { params: { id: entry.json.id }, body: {} })).json.status).toBe('approved');
-    expect((await call('getInvoice', { params: { id } })).json).toMatchObject({ status: 'voided', payments: [{ status: 'voided' }] });
+    const pay = made.json.payments[0].id as string;
+    const deleted = await call('deletePayment', { params: { id: pay }, body: { reason: 'Twice' } });
+    expect(deleted.json, JSON.stringify(deleted.json)).toMatchObject({ status: 'voided', voidReason: 'Twice' });
+    expect((await call('listPayments', { query: { status: 'voided' } })).json.total).toBe(1);
+    expect((await call('restorePayment', { params: { id: pay } })).json).toMatchObject({ status: 'cleared', voidReason: null });
+
+    expect((await call('deleteInvoice', { params: { id }, body: { reason: 'Twice' } })).json).toMatchObject({ status: 'voided', payments: [{ status: 'voided' }] });
+    expect(await onHand()).toBe(before);
+    expect((await call('restorePayment', { params: { id: pay } })).status).toBe(409);
+    expect((await call('listInvoices', { query: { q: 'D-1' } })).json.total).toBe(0);
+    expect((await call('restoreInvoice', { params: { id } })).json).toMatchObject({ status: 'received', amountPaid: '4.00' });
+    expect(await onHand()).toBe(before + 7);
   });
 
   it('keeps stock at two places, each with its own minimum', async () => {

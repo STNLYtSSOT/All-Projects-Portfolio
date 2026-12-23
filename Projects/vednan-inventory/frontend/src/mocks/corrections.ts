@@ -20,14 +20,14 @@ export function netReceived(ctx: Ctx, invoiceId: string) {
 export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInvoiceRequest) {
   const { db } = ctx;
   const inv = find(db.invoices, id, 'Invoice');
-  if (inv.status === 'voided') throw invalidState('This entry was voided, so it cannot be changed');
-  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; void it and enter it again');
+  if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be changed');
+  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; delete it and enter it again');
   const old = db.invoiceLines.filter((l) => l.invoiceId === id).sort((a, b) => a.lineNo - b.lineNo);
   const holdsStock = inv.register === 'medication' && old.some((l) => l.productId);
   if (holdsStock && !can(role, 'invoices.receive')) throw forbidden('This entry added stock, so only someone who receives stock can change it');
   if (body.lines && inv.register === 'medication') {
     if (holdsStock && body.lines.some((l) => !l.productId)) throw invalidState('This entry holds stock, so every line needs its product and batch');
-    if (!holdsStock && body.lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and record it again under Purchases');
+    if (!holdsStock && body.lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, delete it and record it again under Purchases');
   }
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   if (supplierId) find(db.suppliers, supplierId, 'Supplier');

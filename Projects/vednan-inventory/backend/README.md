@@ -30,7 +30,7 @@ authenticator app.
 | Products | list with live stock, value and first expiry; detail, create, edit; batches with stock per location; movement history |
 | Suppliers | list with invoiced, paid and owed; detail, create, edit; statement of account |
 | Invoices (all three registers) | list with filters and search, detail, create (with payments made at the same time), edit drafts, receive into stock |
-| Voids | ask with a reason, list, approve, reject; an entry or payment is voided only when an administrator other than the requester approves |
+| Deleting | an administrator deletes an entry or a payment at once, with a reason, and can restore it; nothing is erased |
 | Stock | stock levels by batch and location, movement ledger |
 | Issuing | preview and issue, earliest expiry first (expired batches are never issued), list |
 | Transfers | move batches between locations, list |
@@ -46,8 +46,8 @@ authenticator app.
 
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
 stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
-zero. Voiding an invoice takes its stock back out, but only if none of it has been issued or
-moved, and its payments were voided first.
+zero. Deleting an entry takes its payments and its stock with it, but only if none of the stock
+has been issued or moved. Restoring it brings the same ones back.
 
 A stock count compares each batch's counted quantity with what the system expected at the
 moment the count was submitted. Stock that moves between counting and approval (an issue during
