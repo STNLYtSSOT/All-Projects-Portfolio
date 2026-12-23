@@ -6,13 +6,14 @@
  * MoMo needs its reference, bank transfers need the bank.
  */
 import { useQuery } from '@tanstack/react-query';
-import { PAYMENT_METHODS, type PaymentMethod } from '@vednan/shared';
+import { formatGHS, fromPesewas, PAYMENT_METHODS, toPesewas, type PaymentMethod } from '@vednan/shared';
 import { Banknote, Clock, Landmark, ReceiptText, Smartphone, type LucideIcon } from 'lucide-react';
 import { get, useWatch, type FieldErrors, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { api } from '../../lib/api.ts';
 import { METHOD_LABEL, todayIso } from '../../lib/format.ts';
 import { useCan } from '../../lib/session.tsx';
 import { Field } from '../ui/form.tsx';
+import { Segmented } from '../ui/list.tsx';
 
 export type PaymentDraft = {
   amount: string;
@@ -171,22 +172,36 @@ export function PaymentFields({ form, prefix }: PartProps) {
 /** '' until someone chooses, so an unpaid invoice is never saved as paid by accident. */
 export type PaymentMode = '' | PaymentMethod | 'unpaid';
 /** The form fields this version uses. */
-export type ModeDraft = { mode: PaymentMode; postDated: boolean; payment: PaymentDraft };
+export type ModeDraft = { mode: PaymentMode; /** Only `payment.amount` of the total is paid now. */ partPaid: boolean; postDated: boolean; payment: PaymentDraft };
 
-export const modeDefaults = (): ModeDraft => ({ mode: '', postDated: false, payment: paymentDefaults() });
+export const modeDefaults = (): ModeDraft => ({ mode: '', partPaid: false, postDated: false, payment: paymentDefaults() });
 
-/** The payments to save: the whole total, on the invoice date. None when it is not paid yet. */
+/** A typed amount in pesewas, or null while it is not one. */
+const typedAmount = (s: string) => (/^\d{1,12}(\.\d{1,2})?$/.test(s.trim()) ? toPesewas(s.trim()) : null);
+
+/** The payments to save: the whole total or the part typed, on the invoice date. None when it is not paid yet. */
 export function modePayments(v: ModeDraft, total: string, invoiceDate: string, canClear: boolean) {
   if (v.mode === '' || v.mode === 'unpaid') return [];
-  const draft: PaymentDraft = { ...v.payment, method: v.mode, amount: total, paidOn: invoiceDate, chequeDate: v.postDated ? v.payment.chequeDate : invoiceDate };
+  const draft: PaymentDraft = { ...v.payment, method: v.mode, amount: v.partPaid ? v.payment.amount : total, paidOn: invoiceDate, chequeDate: v.postDated ? v.payment.chequeDate : invoiceDate };
   return [paymentRequest(draft, canClear)];
 }
 
-/** Checks the contract cannot make, because it never sees "nothing chosen" or the tick box. */
-export function modeErrors(v: ModeDraft, invoiceDate: string): { mode?: string; chequeDate?: string; clearedOn?: string } {
+/** What is wrong with a part payment, if anything. */
+function partError(typed: string, total: number) {
+  const paid = typedAmount(typed);
+  if (!paid) return 'Enter the amount paid now';
+  return total > 0 && paid >= total ? 'This is not less than the total. Choose Full payment if it is all paid' : undefined;
+}
+
+/** Checks the contract cannot make, because it never sees "nothing chosen", the switch or the tick box. `total` is in pesewas. */
+export function modeErrors(v: ModeDraft, invoiceDate: string, total: number): { mode?: string; amount?: string; chequeDate?: string; clearedOn?: string } {
   if (v.mode === '') return { mode: 'Choose how it was paid, or Not paid yet' };
-  if (v.mode !== 'cheque') return {};
+  if (v.mode === 'unpaid') return {};
+  const short = v.partPaid ? partError(v.payment.amount, total) : undefined;
+  const amount = short ? { amount: short } : {};
+  if (v.mode !== 'cheque') return amount;
   return {
+    ...amount,
     ...(v.postDated && !v.payment.chequeDate ? { chequeDate: 'Enter the date on the cheque' } : {}),
     ...(v.postDated && v.payment.chequeDate && v.payment.chequeDate <= invoiceDate ? { chequeDate: 'A post-dated cheque is dated after the invoice' } : {}),
     ...(v.payment.clearedOn > todayIso() ? { clearedOn: 'Cannot be in the future' } : {}),
@@ -195,10 +210,14 @@ export function modeErrors(v: ModeDraft, invoiceDate: string): { mode?: string; 
 
 const MODE_OPTIONS = [...METHOD_OPTIONS, { value: 'unpaid' as const, label: 'Not paid yet', icon: Clock }];
 
-export function ModeOfPayment({ form }: { form: UseFormReturn<FieldValues> }) {
+/** `total` is the entry's, in pesewas. */
+export function ModeOfPayment({ form, total }: { form: UseFormReturn<FieldValues>; total: number }) {
   const { register, control, formState, setValue } = form;
   const mode = useWatch({ control, name: 'mode' }) as PaymentMode;
   const postDated = useWatch({ control, name: 'postDated' }) as boolean;
+  const partPaid = useWatch({ control, name: 'partPaid' }) as boolean;
+  const paidNow = typedAmount((useWatch({ control, name: 'payment.amount' }) as string) ?? '');
+  const left = paidNow && paidNow < total ? total - paidNow : null;
   const part = { form, prefix: 'payment' };
   const modeError = (formState.errors.mode as { message?: string } | undefined)?.message;
   return (
@@ -210,7 +229,25 @@ export function ModeOfPayment({ form }: { form: UseFormReturn<FieldValues> }) {
           {modeError}
         </p>
       )}
-      {mode === 'unpaid' && <p className="text-muted mt-3 text-sm">When some or all of it is paid, open the saved entry and use “Record payment”.</p>}
+      {mode === 'unpaid' && <p className="text-muted mt-3 text-sm">When it is paid, open the saved entry and use “Record payment”.</p>}
+      {mode !== '' && mode !== 'unpaid' && (
+        <div className="mt-4 space-y-3">
+          <Segmented<'full' | 'part'>
+            label="Full or part payment"
+            value={partPaid ? 'part' : 'full'}
+            onChange={(v) => setValue('partPaid', v === 'part')}
+            options={[
+              { value: 'full', label: 'Full payment' },
+              { value: 'part', label: 'Part payment' },
+            ]}
+          />
+          {partPaid && (
+            <Field label="Amount paid now (GH₵)" hint={left === null ? undefined : `Still to pay: ${formatGHS(fromPesewas(left))}`} error={paymentErrors(part)?.amount?.message} className="max-w-xs">
+              <input className="input w-full tabular-nums" inputMode="decimal" {...register('payment.amount')} placeholder="0.00" />
+            </Field>
+          )}
+        </div>
+      )}
       {(mode === 'cheque' || mode === 'momo' || mode === 'bank_transfer') && (
         <div className={`mt-4 grid gap-4 ${mode === 'cheque' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           {mode !== 'momo' && <BankField {...part} />}

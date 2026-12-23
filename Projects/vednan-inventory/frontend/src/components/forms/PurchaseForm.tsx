@@ -39,6 +39,8 @@ const linesTotal = (lines: LineDraft[]) => lines.reduce((s, l) => s + (lineAmoun
 
 const isAmountOnly = (v: Pick<FormValues, 'register' | 'amountOnly'>) => v.register === 'medication' && v.amountOnly;
 const amountLine = (amount: string): LineDraft => ({ ...blankLine, description: 'Medication', unitCost: amount });
+/** The lines to save, whichever way it is entered. */
+const linesOf = (v: FormValues) => (isAmountOnly(v) ? [amountLine(v.amount)] : v.lines);
 
 /** Entries already saved with the same supplier, date and total. Null when there is no supplier to go by. */
 async function findSame(body: CreateInvoiceParsed): Promise<InvoiceListItem | null> {
@@ -52,7 +54,7 @@ async function findSame(body: CreateInvoiceParsed): Promise<InvoiceListItem | nu
 function toRequest(v: FormValues, canClear: boolean): unknown {
   const nul = (s: string) => (s.trim() === '' ? null : s.trim());
   const lump = isAmountOnly(v);
-  const lines = lump ? [amountLine(v.amount)] : v.lines;
+  const lines = linesOf(v);
   return {
     register: v.register,
     supplierId: nul(v.supplierId),
@@ -75,10 +77,12 @@ function resolverFor(canClear: boolean, canPay: boolean): Resolver<FormValues, u
     const errs = r.errors as Record<string, unknown>;
     if (errs.receiveIntoLocationId) errs.locationId = errs.receiveIntoLocationId;
     const pay: Record<string, unknown> = Array.isArray(errs.payments) ? { ...errs.payments[0] } : {};
-    // The amount and date have no boxes here. Their own problems show on the lines and the invoice date.
-    if (pay.amount && !errs.lines) errs.mode = { type: 'custom', message: 'There is no amount to pay. Enter the cost, or choose Not paid yet' };
+    // A full payment's amount has no box, and an amount of nothing is a problem with the mode.
+    const owed = linesTotal(linesOf(values));
+    delete pay.amount;
+    if (canPay && owed === 0 && !errs.lines && values.mode && values.mode !== 'unpaid') errs.mode = { type: 'custom', message: 'There is no amount to pay. Enter the cost, or choose Not paid yet' };
     if (canPay) {
-      const { mode, ...boxes } = modeErrors(values, values.invoiceDate);
+      const { mode, ...boxes } = modeErrors(values, values.invoiceDate, owed);
       if (mode) errs.mode = { type: 'custom', message: mode };
       for (const [k, message] of Object.entries(boxes)) pay[k] = { type: 'custom', message };
     }
@@ -141,7 +145,8 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
     if (first && !form.getValues('locationId')) setValue('locationId', first.id);
   }, [locations.data, form, setValue]);
 
-  const total = linesTotal(watchedLines ?? []);
+  const amount = useWatch({ control, name: 'amount' });
+  const total = linesTotal(lump ? [amountLine(amount)] : (watchedLines ?? []));
 
   const changeRegister = (r: Register) => {
     setValue('register', r);
@@ -259,7 +264,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
           </div>
           {lump && (
             <div className="mt-6 space-y-6">
-              {can('payments.record') && <ModeOfPayment form={form as never} />}
+              {can('payments.record') && <ModeOfPayment form={form as never} total={total} />}
               {notes}
             </div>
           )}
@@ -286,7 +291,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
             </div>
             {can('payments.record') && (
               <div className="border-base-300 border-t p-5">
-                <ModeOfPayment form={form as never} />
+                <ModeOfPayment form={form as never} total={total} />
               </div>
             )}
           </Panel>

@@ -24,8 +24,8 @@ describe('service lines', () => {
 
 describe('mode of payment', () => {
   it('needs a choice, and saves nothing as paid when it is not', () => {
-    expect(modeErrors(modeDefaults(), '2026-12-01').mode).toBeTruthy();
-    expect(modeErrors({ ...modeDefaults(), mode: 'unpaid' }, '2026-12-01')).toEqual({});
+    expect(modeErrors(modeDefaults(), '2026-12-01', 9000).mode).toBeTruthy();
+    expect(modeErrors({ ...modeDefaults(), mode: 'unpaid' }, '2026-12-01', 9000)).toEqual({});
     expect(modePayments({ ...modeDefaults(), mode: 'unpaid' }, '90.00', '2026-12-01', true)).toEqual([]);
   });
 
@@ -34,10 +34,19 @@ describe('mode of payment', () => {
     expect(modePayments(cheque({ postDated: true }, { chequeDate: '2027-01-01' }), '90.00', '2026-12-01', true)).toMatchObject([{ paidOn: '2026-12-01', chequeDate: '2027-01-01' }]);
   });
 
+  it('sends a part payment, which must be more than nothing and less than the total', () => {
+    const part = (amount: string) => cheque({ partPaid: true }, { amount });
+    expect(modePayments(part('40.00'), '90.00', '2026-12-01', true)).toMatchObject([{ amount: '40.00' }]);
+    expect(modeErrors(part('40.00'), '2026-12-01', 9000)).toEqual({});
+    for (const wrong of ['', '0', 'abc', '90.00', '90.01']) expect(modeErrors(part(wrong), '2026-12-01', 9000).amount).toBeTruthy();
+    // Left over from before switching back to a full payment.
+    expect(modePayments(cheque({}, { amount: '40.00' }), '90.00', '2026-12-01', true)).toMatchObject([{ amount: '90.00' }]);
+  });
+
   it('checks the post-dated and cleared dates', () => {
-    expect(modeErrors(cheque({ postDated: true }), '2026-12-01').chequeDate).toBeTruthy();
-    expect(modeErrors(cheque({ postDated: true }, { chequeDate: '2026-12-01' }), '2026-12-01').chequeDate).toBeTruthy();
-    expect(modeErrors(cheque({ postDated: true }, { chequeDate: '2026-12-02' }), '2026-12-01')).toEqual({});
-    expect(modeErrors(cheque({}, { clearedOn: '9999-01-01' }), todayIso()).clearedOn).toBeTruthy();
+    expect(modeErrors(cheque({ postDated: true }), '2026-12-01', 9000).chequeDate).toBeTruthy();
+    expect(modeErrors(cheque({ postDated: true }, { chequeDate: '2026-12-01' }), '2026-12-01', 9000).chequeDate).toBeTruthy();
+    expect(modeErrors(cheque({ postDated: true }, { chequeDate: '2026-12-02' }), '2026-12-01', 9000)).toEqual({});
+    expect(modeErrors(cheque({}, { clearedOn: '9999-01-01' }), todayIso(), 9000).clearedOn).toBeTruthy();
   });
 });

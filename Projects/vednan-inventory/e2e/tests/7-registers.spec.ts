@@ -58,11 +58,23 @@ test.describe('accounts', () => {
     await expect(popUp.locator('input[name="lines.0.description"]')).toHaveValue('Printer paper');
     await popUp.locator('select[name=supplierId]').selectOption({ label: 'Accra Office World' });
     await popUp.getByRole('radio', { name: 'Not paid yet' }).click();
+    await expect(popUp.getByRole('radio', { name: 'Part payment' })).toHaveCount(0);
+    await popUp.getByRole('radio', { name: 'MoMo' }).click();
+    await expect(popUp.getByRole('radio', { name: 'Full payment' })).toBeChecked();
+    await popUp.getByRole('radio', { name: 'Part payment' }).click();
+    await popUp.locator('input[name="payment.momoRef"]').fill('MM-PART');
+    await popUp.getByLabel('Amount paid now (GH₵)').fill('47.10');
+    await popUp.getByRole('button', { name: 'Save to register' }).click();
+    await expect(popUp.getByText('This is not less than the total.')).toBeVisible();
+    await popUp.getByLabel('Amount paid now (GH₵)').fill('17.10');
+    await expect(popUp.getByText('Still to pay: GH₵ 30.00')).toBeVisible();
     await popUp.getByRole('button', { name: 'Save to register' }).click();
     await expect(popUp).toBeHidden();
     await expect(page).toHaveURL(/\/app\/registers\?register=general$/);
     await expect(page.getByRole('status').filter({ hasText: 'Saved Accra Office World' })).toContainText('47.10');
     await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toHaveCount(1);
+    await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toContainText('GH₵ 30.00 to pay');
+    await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toContainText('Part paid');
 
     await page.getByRole('button', { name: 'New entry' }).click();
     await expect(popUp.locator('input[name="lines.0.description"]')).toHaveValue('');
