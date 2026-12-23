@@ -4,15 +4,16 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { formatGHS, toPesewas, type DashboardSummary, type MonthlySpend } from '@vednan/shared';
-import { ArrowDownRight, ArrowUpRight, Banknote, ReceiptText, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Banknote, Maximize2, ReceiptText, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApprovalsWaiting } from '../components/ApprovalsWaiting.tsx';
-import { SpendChart } from '../components/charts/SpendChart.tsx';
+import { SpendChart, type SpendView } from '../components/charts/SpendChart.tsx';
 import { RecentEntries } from '../components/RecentEntries.tsx';
 import { KpiTile, type Tile } from '../components/ui/KpiTile.tsx';
 import { Panel } from '../components/ui/list.tsx';
+import { PopUp } from '../components/ui/PopUp.tsx';
 import { api } from '../lib/api.ts';
 import { formatMonth } from '../lib/format.ts';
 import { ease } from '../lib/motion.ts';
@@ -120,34 +121,67 @@ function PeriodPicker({ data, period, onChange }: { data: MonthlySpend[]; period
   );
 }
 
+/** How long the pop-up takes to fade out; its content stays until then. */
+const FADE = 300;
+
 function Expenditure({ d }: { d: DashboardSummary | undefined }) {
   const [period, setPeriod] = useState<SpendPeriod>(RECENT);
+  const [view, setView] = useState<SpendView>('chart');
+  const [big, setBig] = useState(false);
+  const [bigContent, setBigContent] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (big) return setBigContent(true);
+    const t = setTimeout(() => setBigContent(false), FADE);
+    return () => clearTimeout(t);
+  }, [big]);
+
   const recent = period.year === 'recent';
   const rows = d ? spendFor(d.spendByMonth, period) : [];
+  const title = period.year === 'all' ? 'Yearly expenditure' : 'Monthly expenditure';
+  const total = d && (
+    <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
+      <span className="font-display text-xl font-semibold tabular-nums">{formatGHS(recent ? d.kpis.spendThisMonth : sumSpend(rows, '').total)}</span>
+      {recent ? <SpendDelta now={d.kpis.spendThisMonth} last={d.kpis.spendLastMonth} /> : <span className="text-muted text-sm">{period.year === 'all' ? 'spent across all years' : `spent in ${periodName(period)}`}</span>}
+    </p>
+  );
+  // The same period and view in both sizes, so nothing changes when it opens or closes.
+  const graph = (large: boolean) =>
+    d && (
+      <>
+        <PeriodPicker data={d.spendByMonth} period={period} onChange={setPeriod} />
+        <SpendChart data={rows} period={periodName(period)} view={view} onView={setView} large={large} onOpen={large ? undefined : () => setBig(true)} />
+      </>
+    );
   return (
-    <Panel
-      className="lg:col-span-2"
-      title={
-        <div>
-          <h3 className="text-[15px] font-semibold">{period.year === 'all' ? 'Yearly expenditure' : 'Monthly expenditure'}</h3>
-          {d && (
-            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
-              <span className="font-display text-xl font-semibold tabular-nums">{formatGHS(recent ? d.kpis.spendThisMonth : sumSpend(rows, '').total)}</span>
-              {recent ? <SpendDelta now={d.kpis.spendThisMonth} last={d.kpis.spendLastMonth} /> : <span className="text-muted text-sm">{period.year === 'all' ? 'spent across all years' : `spent in ${periodName(period)}`}</span>}
-            </p>
-          )}
-        </div>
-      }
-    >
-      {d ? (
-        <>
-          <PeriodPicker data={d.spendByMonth} period={period} onChange={setPeriod} />
-          <SpendChart data={rows} period={periodName(period)} />
-        </>
-      ) : (
-        <div className="skeleton h-72 rounded-xl" />
-      )}
-    </Panel>
+    <div ref={panel} className="min-w-0 lg:col-span-2">
+      <Panel
+        className="h-full"
+        title={
+          <div>
+            <h3 className="text-[15px] font-semibold">{title}</h3>
+            {total}
+          </div>
+        }
+        action={
+          d && (
+            <button type="button" className="btn btn-sm" onClick={() => setBig(true)}>
+              <Maximize2 className="size-3.5" /> Enlarge
+            </button>
+          )
+        }
+      >
+        {graph(false) ?? <div className="skeleton h-72 rounded-xl" />}
+      </Panel>
+      <PopUp open={big} onClose={() => setBig(false)} from={() => panel.current} title={title}>
+        {bigContent && (
+          <div className="p-4 sm:p-6">
+            <div className="mb-4">{total}</div>
+            {graph(true)}
+          </div>
+        )}
+      </PopUp>
+    </div>
   );
 }
 

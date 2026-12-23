@@ -8,7 +8,7 @@ import { formatGHS, REPORT_NAMES, STOCK_REPORTS, toPesewas, type MonthlySpend, t
 import { CalendarRange, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
-import { SpendChart } from '../components/charts/SpendChart.tsx';
+import { SpendChart, type SpendView } from '../components/charts/SpendChart.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { PageHeader, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
@@ -81,6 +81,7 @@ function ReportsScreen() {
   const period: Period = (['month', '90d', 'year', 'all', 'custom'] as const).find((p) => p === values.period) ?? 'year';
   const range = periodRange(period, { from: values.from, to: values.to });
   const [exporting, setExporting] = useState<string | null>(null);
+  const [spendView, setSpendView] = useState<SpendView>('chart');
   const [exportError, setExportError] = useState<string | null>(null);
 
   const report = useQuery({ queryKey: ['report', name, range], queryFn: () => api('getReport', { params: { name }, query: { ...range, format: 'json' } }) });
@@ -159,7 +160,7 @@ function ReportsScreen() {
 
           {r && name === 'monthly-spend' && r.rows.length > 0 && (
             <Panel title="Spend by month">
-              <SpendChart data={r.rows as unknown as MonthlySpend[]} />
+              <SpendChart data={r.rows as unknown as MonthlySpend[]} view={spendView} onView={setSpendView} />
             </Panel>
           )}
           {r && name === 'supplier-summary' && r.rows.length > 0 && (

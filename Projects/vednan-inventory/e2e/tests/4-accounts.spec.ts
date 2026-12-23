@@ -6,7 +6,7 @@ test.use({ storageState: stateFor('yaw') });
 test('sees money screens, not stock movements', async ({ page }) => {
   await page.goto('/app');
   expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Record purchase', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports']);
-  await expect(page.getByText('Monthly expenditure')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monthly expenditure' })).toBeVisible();
   // Accounts records general items, services and amount-only medication, but receives no stock.
   await page.goto('/app/receive?register=service');
   await expect(page.getByRole('heading', { name: 'What was paid for' })).toBeVisible();

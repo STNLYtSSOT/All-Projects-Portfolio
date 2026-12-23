@@ -25,6 +25,18 @@ test('sees the totals, picks the months to show, and the latest entries', async 
   await expect(page.getByRole('table').filter({ hasText: 'Total' }).getByRole('row')).toHaveCount(2);
   await page.getByLabel('Year', { exact: true }).selectOption('all');
   await expect(page.getByRole('heading', { name: 'Yearly expenditure' })).toBeVisible();
+
+  // Clicking it opens it bigger, with the same choices, and they carry back.
+  await page.getByRole('cell', { name: year, exact: true }).click();
+  const big = page.getByRole('dialog', { name: 'Yearly expenditure' });
+  await expect(big.getByRole('cell', { name: year, exact: true })).toBeVisible();
+  await big.getByRole('button', { name: 'Chart', exact: true }).click();
+  await expect(big.getByRole('img', { name: /^Spend for all years/ })).toBeVisible();
+  await big.getByLabel('Year', { exact: true }).selectOption(year);
+  await expect(page.getByRole('dialog', { name: 'Monthly expenditure' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Year', { exact: true })).toHaveValue(year);
 });
 
 test('receives an invoice into stock', async ({ page }) => {

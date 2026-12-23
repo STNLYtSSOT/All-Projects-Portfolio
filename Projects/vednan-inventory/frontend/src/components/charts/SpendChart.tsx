@@ -5,7 +5,6 @@
  */
 import { formatGHS, toPesewas, type MonthlySpend } from '@vednan/shared';
 import { BarChart3, Table2 } from 'lucide-react';
-import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { formatGHSShort, formatMonth } from '../../lib/format.ts';
 
@@ -57,8 +56,21 @@ function SpendTooltip({ active, payload }: TooltipContentProps) {
   );
 }
 
-export function SpendChart({ data, period }: { data: MonthlySpend[]; /** What is shown, for screen readers, e.g. "the last 12 months". */ period?: string }) {
-  const [view, setView] = useState<'chart' | 'table'>('chart');
+export type SpendView = 'chart' | 'table';
+
+interface SpendChartProps {
+  data: MonthlySpend[];
+  /** What is shown, for screen readers, e.g. "the last 12 months". */
+  period?: string;
+  view: SpendView;
+  onView: (v: SpendView) => void;
+  /** Fills a pop-up instead of a panel. */
+  large?: boolean;
+  /** Clicking the graph or the table, but not the buttons above it. */
+  onOpen?: () => void;
+}
+
+export function SpendChart({ data, period, view, onView, large, onOpen }: SpendChartProps) {
   const rows: Row[] = data.map((m) => ({
     month: m.month,
     label: isYear(m.month) ? m.month : formatMonth(m.month),
@@ -79,16 +91,16 @@ export function SpendChart({ data, period }: { data: MonthlySpend[]; /** What is
           ))}
         </ul>
         <div className="join" role="group" aria-label="View">
-          <button type="button" className={`btn btn-xs join-item ${view === 'chart' ? 'btn-active' : ''}`} onClick={() => setView('chart')} aria-pressed={view === 'chart'}>
+          <button type="button" className={`btn btn-xs join-item ${view === 'chart' ? 'btn-active' : ''}`} onClick={() => onView('chart')} aria-pressed={view === 'chart'}>
             <BarChart3 className="size-3.5" /> Chart
           </button>
-          <button type="button" className={`btn btn-xs join-item ${view === 'table' ? 'btn-active' : ''}`} onClick={() => setView('table')} aria-pressed={view === 'table'}>
+          <button type="button" className={`btn btn-xs join-item ${view === 'table' ? 'btn-active' : ''}`} onClick={() => onView('table')} aria-pressed={view === 'table'}>
             <Table2 className="size-3.5" /> Table
           </button>
         </div>
       </div>
       {view === 'chart' ? (
-        <div className="h-64" role="img" aria-label={`Spend${period ? ` for ${period}` : ''}, stacked by register. Switch to table view for exact figures.`}>
+        <div className={`${large ? 'h-[calc(86dvh-15rem)] min-h-64' : 'h-64'} ${onOpen ? 'cursor-pointer' : ''}`} onClick={onOpen} role="img" aria-label={`Spend${period ? ` for ${period}` : ''}, stacked by register. Switch to table view for exact figures.`}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
               <CartesianGrid vertical={false} stroke="var(--color-base-300)" strokeDasharray="0" />
@@ -102,7 +114,7 @@ export function SpendChart({ data, period }: { data: MonthlySpend[]; /** What is
           </ResponsiveContainer>
         </div>
       ) : (
-        <div className="max-h-64 overflow-auto">
+        <div className={`${large ? '' : 'max-h-64 overflow-auto'} ${onOpen ? 'cursor-pointer' : ''}`} onClick={onOpen}>
           <table className="table-sm table">
             <thead className="bg-base-100 sticky top-0">
               <tr>

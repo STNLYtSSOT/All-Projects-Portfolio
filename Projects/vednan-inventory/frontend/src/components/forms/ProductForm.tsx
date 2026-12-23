@@ -43,6 +43,7 @@ export function ProductFormModal({ open, onClose, product, onSaved }: { open: bo
 
   return (
     <Modal
+      blur
       open={open}
       onClose={onClose}
       title={product ? `Edit ${product.name}` : 'Add a product'}
