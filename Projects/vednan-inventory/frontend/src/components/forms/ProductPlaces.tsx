@@ -63,7 +63,7 @@ export function ProductPlaces({ productId, unit }: { productId: string; unit: Un
         can('stock.move') &&
         total > 0 &&
         (places.data?.length ?? 0) > 1 && (
-          <Link to={`/app/transfer?product=${productId}`} className="btn btn-sm">
+          <Link to={`/app/stock-flow?do=move&product=${productId}`} className="btn btn-sm">
             <ArrowLeftRight className="size-3.5" /> Move stock
           </Link>
         )

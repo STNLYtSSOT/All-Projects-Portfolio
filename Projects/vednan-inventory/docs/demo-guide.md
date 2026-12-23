@@ -29,8 +29,8 @@ The sign-in page has buttons that fill these in.
 1. **Storekeeper (efua)**
    - Dashboard: how many purchases are recorded, and the latest in each register. The bell at the top lists stock running low or expiring.
    - **Purchases**: enter a medication invoice with two lines, a batch number and expiry for each. Under Mode of Payment, choose how it was paid, or Not paid yet. Save and receive.
-   - **Issue stock**: send Hydrocortisone to Ward A. The plan shows it skips expired batches and takes the earliest expiry first.
-   - **Move stock**: the Stock tab's "Top up from another place" says the pharmacy counter has run out of Paracetamol syrup. Press Move, enter a quantity and send it from the main store.
+   - **Stock Flow → Issue**: send Hydrocortisone to Ward A. The plan shows it skips expired batches and takes the earliest expiry first.
+   - **Stock Flow → Move**: the Stock tab's "Top up from another place" says the pharmacy counter has run out of Paracetamol syrup. Press Move, enter a quantity and send it from the main store.
    - **Stock → View all stock → All places**: choose Pharmacy counter to see only what is kept there.
    - **Counts & adjustments → Stock counts**: start a count, type what is on the shelf, submit.
 2. **Accounts (yaw)**

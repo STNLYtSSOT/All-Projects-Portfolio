@@ -5,7 +5,7 @@ test.use({ storageState: stateFor('efua') });
 
 test('sees stock screens only', async ({ page }) => {
   await page.goto('/app');
-  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Purchases', 'Issue stock', 'Move stock', 'Counts & adjustments', 'Registers', 'Suppliers', 'Reports']);
+  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Purchases', 'Stock Flow', 'Counts & adjustments', 'Registers', 'Suppliers', 'Reports']);
   await expect(page.getByRole('heading', { name: 'Monthly expenditure' })).toHaveCount(0);
   await page.goto('/app/audit');
   await expect(page.getByText('Not available for your role')).toBeVisible();
@@ -16,7 +16,9 @@ test('sees stock screens only', async ({ page }) => {
 });
 
 test('issues stock, earliest expiry first', async ({ page }) => {
+  // The old address still works.
   await page.goto('/app/issue');
+  await expect(page).toHaveURL(/\/app\/stock-flow$/);
   await page.getByRole('button', { name: 'Ward A' }).click();
   const options = await page.locator('select[aria-label="Product, line 1"] option').allTextContents();
   await page.selectOption('select[aria-label="Product, line 1"]', { index: options.findIndex((t) => t.startsWith('Paracetamol')) });
@@ -24,6 +26,15 @@ test('issues stock, earliest expiry first', async ({ page }) => {
   // The preview shows which batches will go: the one expiring soonest first.
   await expect(page.getByText('PCM-SOON').filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText('PCM-LATE').filter({ visible: true }).first()).toBeVisible();
+  // Switching sides keeps the products, and shows only that side's form.
+  await page.getByRole('radio', { name: 'Move' }).click();
+  await expect(page.getByLabel('Issued to')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Recent moves' })).toBeVisible();
+  await expect(page.locator('input[aria-label="Quantity, line 1"]')).toHaveValue('120');
+  await expect(page.getByText('1 product ready to move.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Issue' }).click();
+  await expect(page.getByLabel('Issued to')).toHaveValue('Ward A');
+  await expect(page.getByText('1 product ready to issue.')).toBeVisible();
   await page.getByRole('button', { name: 'Issue stock' }).click();
   await expect(page.getByRole('status').first()).toContainText(/issued/i);
 

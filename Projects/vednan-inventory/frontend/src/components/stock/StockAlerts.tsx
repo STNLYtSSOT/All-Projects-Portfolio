@@ -140,7 +140,7 @@ export function AlertRows({ list, data, limit, onOpen }: AlertRowsProps) {
             <td className="text-muted hidden text-sm whitespace-nowrap sm:table-cell">{a.fromLocationName ? `${formatInt(a.elsewhere)} in ${a.fromLocationName}` : 'None elsewhere, reorder'}</td>
             <td className="text-right">
               {can('stock.move') && a.fromLocationId && (
-                <Link to={`/app/transfer?from=${a.fromLocationId}&to=${a.locationId}&product=${a.productId}`} className="btn btn-xs" aria-label={`Move ${a.productName} to ${a.locationName}`} onClick={(e) => e.stopPropagation()}>
+                <Link to={`/app/stock-flow?do=move&from=${a.fromLocationId}&to=${a.locationId}&product=${a.productId}`} className="btn btn-xs" aria-label={`Move ${a.productName} to ${a.locationName}`} onClick={(e) => e.stopPropagation()}>
                   Move
                 </Link>
               )}

@@ -19,6 +19,13 @@ function ToPurchases() {
   return <Navigate to={`/app/purchases${useLocation().search}`} replace />;
 }
 
+/** The old Move stock address, keeping the places and product it was opened with. */
+function ToMove() {
+  const sp = new URLSearchParams(useLocation().search);
+  sp.set('do', 'move');
+  return <Navigate to={`/app/stock-flow?${sp}`} replace />;
+}
+
 export const router = createBrowserRouter([
   {
     HydrateFallback: Loading,
@@ -46,8 +53,10 @@ export const router = createBrowserRouter([
       // The two screens it replaced, for bookmarks and old links.
       { path: 'purchase', element: <Navigate to="/app/purchases?as=amount" replace /> },
       { path: 'receive', element: <ToPurchases /> },
-      { path: 'issue', lazy: () => import('./pages/IssueStock.tsx').then((m) => ({ Component: m.IssueStockPage })) },
-      { path: 'transfer', lazy: () => import('./pages/MoveStock.tsx').then((m) => ({ Component: m.MoveStockPage })) },
+      { path: 'stock-flow', lazy: () => import('./pages/StockFlow.tsx').then((m) => ({ Component: m.StockFlowPage })) },
+      // The two screens it replaced.
+      { path: 'issue', element: <Navigate to="/app/stock-flow" replace /> },
+      { path: 'transfer', element: <ToMove /> },
       { path: 'payments', lazy: () => import('./pages/Payments.tsx').then((m) => ({ Component: m.PaymentsPage })) },
       { path: 'counts', lazy: () => import('./pages/Counts.tsx').then((m) => ({ Component: m.CountsPage })) },
       { path: 'counts/:id', lazy: () => import('./pages/CountDetail.tsx').then((m) => ({ Component: m.CountDetailPage })) },

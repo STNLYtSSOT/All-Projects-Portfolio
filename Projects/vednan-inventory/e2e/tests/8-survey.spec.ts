@@ -79,6 +79,7 @@ test.describe('storekeeper', () => {
     await page.goto('/app/stock');
     await page.getByRole('radio', { name: /^Top up from another place/ }).click();
     await page.getByRole('link', { name: /^Move Paracetamol.* to Pharmacy counter$/ }).click();
+    await expect(page.getByRole('radio', { name: 'Move' })).toBeChecked();
     await expect(page.getByLabel('Product, line 1')).toContainText('Paracetamol');
     await page.getByLabel('Quantity, line 1').fill('80');
     await expect(page.getByText('1 product ready to move.')).toBeVisible();
