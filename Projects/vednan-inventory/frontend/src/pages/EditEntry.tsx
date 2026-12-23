@@ -7,12 +7,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatGHS, fromPesewas, toPesewas, UpdateInvoiceRequest, type InvoiceDetail, type ProductListItem, type SupplierListItem } from '@vednan/shared';
 import { ArrowLeft, Info, Plus, Save, ShieldX } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
-import { blankLine, InvoiceLine, lineAmount, lineRequest, type LineDraft } from '../components/forms/InvoiceLine.tsx';
+import { blankLine, InvoiceLine, lineAmount, lineRequest, serviceLine, type LineDraft } from '../components/forms/InvoiceLine.tsx';
 import { PaymentFields, paymentRequest, type PaymentDraft } from '../components/forms/PaymentFields.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
@@ -43,7 +42,7 @@ function toValues(d: InvoiceDetail, lump: boolean): Values {
     invoiceNo: d.invoiceNo ?? '',
     invoiceDate: d.invoiceDate,
     notes: d.notes ?? '',
-    lines: lump || !lines.length ? [{ ...blankLine, description: d.lines[0]?.description ?? 'Medication', unitCost: d.total }] : lines,
+    lines: lump || !lines.length ? [{ ...blankLine, description: d.lines[0]?.description ?? 'Medication', unitCost: d.total }] : d.register === 'service' ? lines.map(serviceLine) : lines,
     payments: d.payments
       .filter((p) => p.status === 'pending' || p.status === 'cleared')
       .map((p) => ({
@@ -181,11 +180,9 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
         <section>
           <h3 className="mb-3 text-[15px] font-semibold">{d.register === 'service' ? 'What was paid for' : 'Items'}</h3>
           <ul className="space-y-3">
-            <AnimatePresence initial={false}>
-              {lines.fields.map((f, i) => (
-                <InvoiceLine key={f.id} i={i} form={form as never} reg={d.register} products={products} remove={() => lines.remove(i)} canRemove={lines.fields.length > 1} />
-              ))}
-            </AnimatePresence>
+            {lines.fields.map((f, i) => (
+              <InvoiceLine key={f.id} i={i} count={lines.fields.length} form={form as never} reg={d.register} products={products} remove={() => lines.remove(i)} />
+            ))}
           </ul>
           <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => lines.append(blankLine)}>
             <Plus className="size-4" /> Add another line

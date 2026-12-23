@@ -33,7 +33,7 @@ const PaymentFields = {
   paidOn: IsoDate,
   bankId: Id.nullable().optional(),
   chequeNo: OptionalText(30),
-  /** Cheque date, if post-dated. */
+  /** The date written on the cheque. Later than the payment date when it is post-dated. */
   chequeDate: IsoDate.nullable().optional(),
   momoRef: OptionalText(40),
   /** Bank transfer reference. */
@@ -45,6 +45,7 @@ const PaymentFields = {
 
 type PaymentShape = {
   paidOn: string;
+  chequeDate?: string | null;
   clearedOn?: string | null;
   method: z.infer<typeof PaymentMethod>;
   bankId?: string | null;
@@ -60,6 +61,8 @@ function checkPaymentDetails(v: PaymentShape, ctx: z.RefinementCtx, prefix: (str
       ctx.addIssue({ code: 'custom', path: [...prefix, 'chequeNo'], message: 'Enter the cheque number' });
     if (v.clearedOn && v.clearedOn < v.paidOn)
       ctx.addIssue({ code: 'custom', path: [...prefix, 'clearedOn'], message: 'This is before the cheque was paid' });
+    else if (v.clearedOn && v.chequeDate && v.clearedOn < v.chequeDate)
+      ctx.addIssue({ code: 'custom', path: [...prefix, 'clearedOn'], message: 'This is before the date on the cheque' });
   }
   if (v.method === 'momo' && !v.momoRef)
     ctx.addIssue({ code: 'custom', path: [...prefix, 'momoRef'], message: 'Enter the MoMo reference' });

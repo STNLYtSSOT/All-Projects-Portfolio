@@ -7,13 +7,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CreateInvoiceRequest, formatGHS, fromPesewas, REGISTERS, type CreateInvoiceParsed, type Register } from '@vednan/shared';
 import { ArrowLeft, PackagePlus, Plus } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { blankLine, InvoiceLine, lineAmount, lineRequest, type LineDraft } from '../components/forms/InvoiceLine.tsx';
-import { PaymentFields, paymentDefaults, paymentRequest, type PaymentDraft } from '../components/forms/PaymentFields.tsx';
+import { blankLine, InvoiceLine, lineAmount, lineRequest, serviceLine, type LineDraft } from '../components/forms/InvoiceLine.tsx';
+import { modeDefaults, modeErrors, ModeOfPayment, modePayments, type ModeDraft } from '../components/forms/PaymentFields.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { applyServerErrors, Field } from '../components/ui/form.tsx';
 import { PageHeader, Panel, Segmented } from '../components/ui/list.tsx';
@@ -23,7 +22,7 @@ import { useCan } from '../lib/session.tsx';
 import { ShieldX } from 'lucide-react';
 import { SUPPLIER_LIST_HINT, useSupplierPicker } from '../lib/suppliers.ts';
 
-type FormValues = {
+type FormValues = ModeDraft & {
   register: Register;
   supplierId: string;
   invoiceNo: string;
@@ -32,9 +31,9 @@ type FormValues = {
   lines: LineDraft[];
   receiveNow: boolean;
   locationId: string;
-  payNow: boolean;
-  payment: PaymentDraft;
 };
+
+const linesTotal = (lines: LineDraft[]) => lines.reduce((s, l) => s + (lineAmount(l) ?? 0), 0);
 
 /** Form boxes hold '' for "nothing"; the contract wants null or a missing key. */
 function toRequest(v: FormValues, canClear: boolean): unknown {
@@ -47,21 +46,28 @@ function toRequest(v: FormValues, canClear: boolean): unknown {
     notes: nul(v.notes),
     lines: v.lines.map((l) => lineRequest(l, v.register)),
     receiveIntoLocationId: v.register === 'medication' && v.receiveNow ? nul(v.locationId) : null,
-    payments: v.payNow ? [paymentRequest(v.payment, canClear)] : [],
+    payments: modePayments(v, fromPesewas(linesTotal(v.lines)), v.invoiceDate, canClear),
   };
 }
 
 /** Validate with the shared contract, then map its error paths onto the form's names. */
-function resolverFor(canClear: boolean): Resolver<FormValues, unknown, CreateInvoiceParsed> {
+function resolverFor(canClear: boolean, canPay: boolean): Resolver<FormValues, unknown, CreateInvoiceParsed> {
   const schema = z.preprocess((v) => toRequest(v as FormValues, canClear), CreateInvoiceRequest);
   const base = zodResolver(schema as never) as unknown as Resolver<FormValues, unknown, CreateInvoiceParsed>;
   return async (values, ctx, opts) => {
     const r = await base(values, ctx, opts);
     const errs = r.errors as Record<string, unknown>;
     if (errs.receiveIntoLocationId) errs.locationId = errs.receiveIntoLocationId;
-    if (Array.isArray(errs.payments) && errs.payments[0]) errs.payment = errs.payments[0];
-    else if (errs.payments && !Array.isArray(errs.payments)) errs.payment = { amount: errs.payments };
-    return r;
+    const pay: Record<string, unknown> = Array.isArray(errs.payments) ? { ...errs.payments[0] } : {};
+    // The amount and date have no boxes here. Their own problems show on the lines and the invoice date.
+    if (pay.amount && !errs.lines) errs.mode = { type: 'custom', message: 'There is no amount to pay. Enter the cost, or choose Not paid yet' };
+    if (canPay) {
+      const { mode, ...boxes } = modeErrors(values, values.invoiceDate);
+      if (mode) errs.mode = { type: 'custom', message: mode };
+      for (const [k, message] of Object.entries(boxes)) pay[k] = { type: 'custom', message };
+    }
+    if (Object.keys(pay).length) errs.payment = pay;
+    return Object.keys(errs).length ? { values: {}, errors: r.errors } : r;
   };
 }
 
@@ -74,14 +80,13 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useForm<FormValues, unknown, CreateInvoiceParsed>({
-    resolver: resolverFor(can('cheques.clear')),
-    defaultValues: { register: startRegister, supplierId: sp.get('supplier') ?? '', invoiceNo: '', invoiceDate: todayIso(), notes: '', lines: [blankLine], receiveNow: true, locationId: '', payNow: false, payment: paymentDefaults() },
+    resolver: resolverFor(can('cheques.clear'), can('payments.record')),
+    defaultValues: { register: startRegister, supplierId: sp.get('supplier') ?? '', invoiceNo: '', invoiceDate: todayIso(), notes: '', lines: [blankLine], receiveNow: true, locationId: '', ...modeDefaults() },
   });
-  const { register, control, handleSubmit, setValue, setError, formState } = form;
+  const { register, control, handleSubmit, setValue, setError, getValues, formState } = form;
   const lines = useFieldArray({ control, name: 'lines' });
   const reg = useWatch({ control, name: 'register' });
   const receiveNow = useWatch({ control, name: 'receiveNow' });
-  const payNow = useWatch({ control, name: 'payNow' });
   const watchedLines = useWatch({ control, name: 'lines' });
 
   const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => api('listProducts', { query: { limit: 100, active: 'true' } }) });
@@ -93,10 +98,14 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
     if (first && !form.getValues('locationId')) setValue('locationId', first.id);
   }, [locations.data, form, setValue]);
 
-  const total = (watchedLines ?? []).reduce((s, l) => s + (lineAmount(l) ?? 0), 0);
-  useEffect(() => {
-    if (payNow && !form.getFieldState('payment.amount').isDirty) setValue('payment.amount', total ? fromPesewas(total) : '');
-  }, [payNow, total, form, setValue]);
+  const total = linesTotal(watchedLines ?? []);
+
+  const changeRegister = (r: Register) => {
+    setValue('register', r);
+    setValue('supplierId', '');
+    // Services show only a total, so a hidden quantity must not multiply it.
+    if (r === 'service') setValue('lines', getValues('lines').map(serviceLine));
+  };
 
   const save = useMutation({
     mutationFn: (body: CreateInvoiceParsed) => api('createInvoice', { body }),
@@ -105,7 +114,7 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
       navigate(`/app/registers/${inv.id}`, { state: { created: true } });
     },
     onError: (err) => {
-      setFormError(applyServerErrors(err, setError as never));
+      setFormError(applyServerErrors(err, (name, e) => setError((name in getValues('payment') ? `payment.${String(name)}` : name) as never, e)));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
   });
@@ -121,9 +130,9 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
       <Panel title="Invoice">
         <div className="grid gap-4 sm:grid-cols-2">
           {registers.length > 1 && (
-            <div className="sm:col-span-2">
+            <div className="min-w-0 overflow-x-auto sm:col-span-2">
               <span className="fieldset-legend pb-1 text-[13px] font-medium">Register</span>
-              <Segmented<Register> label="Register" value={reg} onChange={(r) => r && r !== reg && (setValue('register', r), setValue('supplierId', ''))} options={registers.map((r) => ({ value: r, label: REGISTER_LABEL[r] }))} />
+              <Segmented<Register> label="Register" value={reg} onChange={(r) => r && r !== reg && changeRegister(r)} options={registers.map((r) => ({ value: r, label: REGISTER_LABEL[r] }))} />
             </div>
           )}
           <Field label={reg === 'service' ? 'Paid to (optional)' : 'Supplier'} hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
@@ -148,28 +157,36 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
         </div>
       </Panel>
 
-      <section>
-        <div className="mb-3 flex items-end justify-between">
-          <h3 className="text-[15px] font-semibold">{reg === 'service' ? 'What was paid for' : 'Items'}</h3>
-          {linesError && <span className="text-error text-sm">{linesError}</span>}
-        </div>
-        <ul className="space-y-3">
-          <AnimatePresence initial={false}>
-            {lines.fields.map((f, i) => (
-              <InvoiceLine key={f.id} i={i} form={form as never} reg={reg} products={products.data?.data ?? []} remove={() => lines.remove(i)} canRemove={lines.fields.length > 1} />
-            ))}
-          </AnimatePresence>
+      <Panel title={reg === 'service' ? 'What was paid for' : 'Items'} action={linesError && <span className="text-error text-sm">{linesError}</span>} bodyClass="">
+        <ul>
+          {lines.fields.map((f, i) => (
+            <InvoiceLine key={f.id} flat i={i} count={lines.fields.length} form={form as never} reg={reg} products={products.data?.data ?? []} remove={() => lines.remove(i)} />
+          ))}
         </ul>
-        <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => lines.append(blankLine)}>
-          <Plus className="size-4" /> Add another line
-        </button>
-      </section>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4">
+          <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(blankLine)}>
+            <Plus className="size-4" /> Add another line
+          </button>
+          {/* A single line already shows it as its own total. */}
+          {lines.fields.length > 1 && (
+            <p className="flex items-baseline gap-3">
+              <span className="text-[13px] font-medium">Total amount</span>
+              <span className="font-display text-xl font-semibold tabular-nums">{formatGHS(fromPesewas(total))}</span>
+            </p>
+          )}
+        </div>
+        {can('payments.record') && (
+          <div className="border-base-300 border-t p-5">
+            <ModeOfPayment form={form as never} />
+          </div>
+        )}
+      </Panel>
 
       {reg === 'medication' && (
         <Panel title="Receiving">
           <label className="label cursor-pointer gap-3">
             <input type="checkbox" className="toggle toggle-sm" {...register('receiveNow')} />
-            <span className="text-base-content">The delivery is here: put it into stock now</span>
+            <span className="text-base-content whitespace-normal">The delivery is here: put it into stock now</span>
           </label>
           {receiveNow ? (
             <Field label="Into" error={e.locationId?.message} className="mt-3 max-w-sm">
@@ -189,25 +206,7 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
         </Panel>
       )}
 
-      {can('payments.record') && (
-        <Panel title="Payment">
-          <label className="label cursor-pointer gap-3">
-            <input type="checkbox" className="toggle toggle-sm" {...register('payNow')} />
-            <span className="text-base-content">Paid (or part paid) now</span>
-          </label>
-          {payNow && (
-            <div className="mt-4">
-              <PaymentFields form={form as never} prefix="payment" />
-            </div>
-          )}
-        </Panel>
-      )}
-
-      <div className="border-base-300 bg-base-100/90 sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-lg backdrop-blur lg:bottom-4">
-        <div>
-          <p className="text-muted text-xs">Total</p>
-          <p className="font-display text-2xl font-semibold tabular-nums">{formatGHS(fromPesewas(total))}</p>
-        </div>
+      <div className="flex justify-end">
         <button type="submit" className="btn btn-neutral" disabled={save.isPending}>
           {save.isPending ? <span className="loading loading-spinner loading-xs" /> : <PackagePlus className="size-4" />}
           {submitLabel}

@@ -79,7 +79,7 @@ export function PaymentActions({ payment: p, voidAsked }: { payment: PaymentList
         <p className="text-muted text-sm">{what}</p>
         {clear.isError && <div className="alert alert-error alert-soft mt-3">{clear.error.message}</div>}
         <Field label="Cleared on" className="mt-4 max-w-xs">
-          <input className="input w-full" type="date" value={clearedOn} max={todayIso()} min={p.paidOn} onChange={(e) => setClearedOn(e.target.value)} />
+          <input className="input w-full" type="date" value={clearedOn} max={todayIso()} min={p.chequeDate && p.chequeDate > p.paidOn ? p.chequeDate : p.paidOn} onChange={(e) => setClearedOn(e.target.value)} />
         </Field>
       </Modal>
       <ReasonDialog

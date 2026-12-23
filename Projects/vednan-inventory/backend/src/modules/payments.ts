@@ -109,6 +109,7 @@ export const paymentHandlers: Handlers = {
       (p) => {
         if (p.method !== 'cheque' || p.status !== 'pending') throw invalidState('Only pending cheques can be cleared');
         if (body.clearedOn < p.paidOn) throw new AppError('VALIDATION_FAILED', 400, 'Cleared date is before the cheque was paid', { clearedOn: ['Too early'] });
+        if (p.chequeDate && body.clearedOn < p.chequeDate) throw new AppError('VALIDATION_FAILED', 400, `This cheque is dated ${p.chequeDate}, so it cannot clear before then`, { clearedOn: ['Too early'] });
         if (body.clearedOn > ctx.now.toISOString().slice(0, 10)) throw new AppError('VALIDATION_FAILED', 400, 'Cleared date is in the future', { clearedOn: ['Cannot be in the future'] });
       },
       { status: 'cleared', clearedOn: body.clearedOn, clearedBy: ctx.auth!.user.id },

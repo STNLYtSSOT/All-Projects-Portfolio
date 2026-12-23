@@ -100,6 +100,7 @@ function InvoiceScreen({ id }: { id: string }) {
   const owing = toPesewas(d.balance) > 0 && d.status !== 'voided';
   const canReceive = d.status === 'draft' && can('invoices.receive');
   const canPay = owing && can('payments.record');
+  const service = d.register === 'service';
   const holdsStock = d.register === 'medication' && d.lines.some((l) => l.productId);
   const canEdit = d.status !== 'voided' && canRecord(d.register) && (!holdsStock || can('invoices.receive'));
   const canVoid = d.status !== 'voided' && can('voids.request') && !pendingVoids.some((v) => v.kind === 'invoice');
@@ -187,8 +188,8 @@ function InvoiceScreen({ id }: { id: string }) {
               <tr>
                 <th>Item</th>
                 {holdsStock && <th>Batch</th>}
-                <th className="text-right">Qty</th>
-                <th className="text-right">Unit cost</th>
+                {!service && <th className="text-right">Qty</th>}
+                {!service && <th className="text-right">Unit cost</th>}
                 <th className="text-right">Total</th>
               </tr>
             </thead>
@@ -210,15 +211,15 @@ function InvoiceScreen({ id }: { id: string }) {
                       <span className="text-muted block text-xs">{l.expiryDate ? `Expires ${formatDate(l.expiryDate)}` : ''}</span>
                     </td>
                   )}
-                  <td className="text-right">{formatInt(l.qty)}</td>
-                  <td className="text-right">{formatGHS(l.unitCost)}</td>
+                  {!service && <td className="text-right">{formatInt(l.qty)}</td>}
+                  {!service && <td className="text-right">{formatGHS(l.unitCost)}</td>}
                   <td className="text-right font-medium">{formatGHS(l.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={holdsStock ? 4 : 3}>Total</td>
+                <td colSpan={service ? 1 : holdsStock ? 4 : 3}>Total</td>
                 <td className="text-right tabular-nums">{formatGHS(d.total)}</td>
               </tr>
             </tfoot>

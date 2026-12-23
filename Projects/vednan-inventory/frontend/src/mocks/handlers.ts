@@ -572,6 +572,7 @@ export const handlers = {
     const p = find(db.payments, params.id, 'Payment');
     if (p.method !== 'cheque' || p.status !== 'pending') throw invalidState('Only pending cheques can be cleared');
     if (body.clearedOn < p.paidOn) throw new MockApiError('VALIDATION_FAILED', 400, 'Cleared date is before the cheque was paid', { clearedOn: ['Too early'] });
+    if (p.chequeDate && body.clearedOn < p.chequeDate) throw new MockApiError('VALIDATION_FAILED', 400, `This cheque is dated ${p.chequeDate}, so it cannot clear before then`, { clearedOn: ['Too early'] });
     const before = { ...p };
     Object.assign(p, { status: 'cleared', clearedOn: body.clearedOn, updatedAt: ctx.now });
     audit(ctx, 'clear_cheque', 'payment', p.id, before, { ...p });
