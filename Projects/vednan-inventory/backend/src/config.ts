@@ -36,10 +36,12 @@ const Env = z.object({
   LOGIN_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
   /** API requests allowed per minute for one signed-in session (or one address when signed out). */
   REQUEST_LIMIT_PER_MINUTE: z.coerce.number().int().min(60).default(600),
-  /** Optional. Sends the daily alert email through Resend (resend.com, free for 100 a day). */
+  /** Optional. Sends the account-lock and daily alert emails through Resend (resend.com, free for 100 a day). */
   RESEND_API_KEY: z.string().optional(),
   /** The sender, on a domain verified with Resend. */
   MAIL_FROM: z.string().default('Vednan Stock <alerts@example.com>'),
+  /** Optional. Secret key of the Cloudflare Turnstile widget on the sign-in page; the web app is built with its site key. */
+  TURNSTILE_SECRET_KEY: z.string().optional(),
   /** Hour of the day (UTC, which is Ghana time) after which the daily alert email goes out. */
   DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
   /** Nightly backups: hour (UTC) after which the day's backup is taken. Set to "off" to stop them. */
@@ -70,6 +72,7 @@ export type Config = {
   requestLimitPerMinute: number;
   resendApiKey: string | null;
   mailFrom: string;
+  turnstileSecret: string | null;
   digestHour: number;
   backup: {
     hour: number | null;
@@ -90,6 +93,11 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   const webOrigins = e.WEB_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean);
   if (e.NODE_ENV === 'production' && (!webOrigins.length || webOrigins.some((o) => !o.startsWith('https://'))))
     throw new Error("Server settings are not valid:\n  WEB_ORIGIN must be the web app's https:// address in production");
+  if (e.NODE_ENV === 'production' && e.RESEND_API_KEY && e.MAIL_FROM.includes('@example.com'))
+    throw new Error('Server settings are not valid:\n  MAIL_FROM must be an address on your own domain when RESEND_API_KEY is set');
+  // Cloudflare's published test keys let everyone, or no one, through.
+  if (e.NODE_ENV === 'production' && /^[123]x0{10,}/.test(e.TURNSTILE_SECRET_KEY?.trim() ?? ''))
+    throw new Error('Server settings are not valid:\n  TURNSTILE_SECRET_KEY is a test key; use the real one from Cloudflare');
   return {
     env: e.NODE_ENV,
     port: e.PORT,
@@ -104,6 +112,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     requestLimitPerMinute: e.REQUEST_LIMIT_PER_MINUTE,
     resendApiKey: e.RESEND_API_KEY || null,
     mailFrom: e.MAIL_FROM,
+    turnstileSecret: e.TURNSTILE_SECRET_KEY?.trim() || null,
     digestHour: e.DIGEST_HOUR,
     backup: {
       hour: e.BACKUP_HOUR === 'off' ? null : e.BACKUP_HOUR,

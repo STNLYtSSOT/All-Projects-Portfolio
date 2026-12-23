@@ -14,11 +14,13 @@ import { z } from 'zod';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
 import { AppError, forbidden } from '../lib/errors.ts';
+import type { Mailer } from '../lib/mail.ts';
 import type { Auth } from './session.ts';
 
 export interface Ctx {
   db: Db;
   config: Config;
+  mail: Mailer;
   auth: Auth | null;
   req: FastifyRequest;
   reply: FastifyReply;
@@ -64,7 +66,7 @@ export function describeDevice(ua: string | undefined): string | null {
   return `${browser} on ${os}`;
 }
 
-export function registerContract(app: FastifyInstance, deps: { db: Db; config: Config; handlers: Handlers }) {
+export function registerContract(app: FastifyInstance, deps: { db: Db; config: Config; mail: Mailer; handlers: Handlers }) {
   for (const name of Object.keys(contract) as EndpointName[]) {
     const e = contract[name] as E[EndpointName];
     const handler = deps.handlers[name] as Handler<EndpointName> | undefined;
@@ -90,6 +92,7 @@ export function registerContract(app: FastifyInstance, deps: { db: Db; config: C
           ctx: {
             db: deps.db,
             config: deps.config,
+            mail: deps.mail,
             auth,
             req,
             reply,

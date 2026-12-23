@@ -118,6 +118,7 @@ export const ERROR_CODES = [
   'INSUFFICIENT_STOCK',
   'INVALID_STATE',
   'RATE_LIMITED',
+  'BOT_CHECK',
   'INTERNAL',
 ] as const;
 export const ErrorCode = z.enum(ERROR_CODES);

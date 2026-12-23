@@ -30,6 +30,9 @@ export const User = z.object({
 });
 export type User = z.infer<typeof User>;
 
+/** The one-time token of the bot check on the sign-in page. Needed when the server has the check switched on. */
+const botToken = z.string().max(2048).optional();
+
 export const LoginRequest = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('password'),
@@ -38,11 +41,13 @@ export const LoginRequest = z.discriminatedUnion('method', [
     /** Required for Admin and Manager; the API answers MFA_REQUIRED without it. */
     totp: TotpCode.optional(),
     recoveryCode: RecoveryCode.optional(),
+    botToken,
   }),
   z.object({
     method: z.literal('pin'),
     username: Username,
     pin: Pin,
+    botToken,
   }),
 ]);
 export type LoginRequest = z.infer<typeof LoginRequest>;

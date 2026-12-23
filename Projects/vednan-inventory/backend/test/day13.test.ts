@@ -3,7 +3,8 @@
  */
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { runDailyDigest, type Email } from '../src/modules/alerts.ts';
+import type { Email } from '../src/lib/mail.ts';
+import { runDailyDigest } from '../src/modules/alerts.ts';
 import * as s from '../src/db/schema.ts';
 import { Browser, adminWithMfa, config, db, pinUser, storeId, useApi } from './harness.ts';
 
