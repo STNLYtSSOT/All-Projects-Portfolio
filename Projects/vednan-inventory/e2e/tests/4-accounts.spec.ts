@@ -5,12 +5,14 @@ test.use({ storageState: stateFor('yaw') });
 
 test('sees money screens, not stock movements', async ({ page }) => {
   await page.goto('/app');
-  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Record purchase', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports']);
+  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Purchases', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports']);
   await expect(page.getByRole('heading', { name: 'Monthly expenditure' })).toBeVisible();
   // Accounts records general items, services and amount-only medication, but receives no stock.
-  await page.goto('/app/receive?register=service');
+  await page.goto('/app/purchases?register=service');
   await expect(page.getByRole('heading', { name: 'What was paid for' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Medication/ })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Medication' }).click();
+  await expect(page.getByText('This won’t change your stock.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Add to stock' })).toHaveCount(0);
   expect((await api(page, 'POST', '/issues', { locationId: '00000000-0000-4000-8000-000000000000', issuedTo: 'Ward A', lines: [] })).status).toBe(403);
 });
 

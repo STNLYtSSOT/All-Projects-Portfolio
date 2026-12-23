@@ -1,4 +1,4 @@
-/** What the Receive stock form sends: services as totals, and payments from the chosen mode. */
+/** What the Purchases form sends: services as totals, and payments from the chosen mode. */
 import { describe, expect, it } from 'vitest';
 import { blankLine, lineRequest, serviceLine } from '../src/components/forms/InvoiceLine.tsx';
 import { modeDefaults, modeErrors, modePayments, type ModeDraft } from '../src/components/forms/PaymentFields.tsx';

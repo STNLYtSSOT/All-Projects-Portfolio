@@ -6,16 +6,11 @@ test.describe('accounts', () => {
   test.use({ storageState: stateFor('yaw') });
 
   test('records a purchase with its payment, then corrects both', async ({ page }) => {
-    await page.goto('/app/purchase');
+    await page.goto('/app/purchases');
     await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
     await page.fill('input[name=amount]', '750.00');
     await page.getByRole('radio', { name: 'Cash' }).click();
-    // The payment follows the amount until someone types over it.
-    await expect(page.locator('input[name="payment.amount"]')).toHaveValue('750.00');
-    await page.getByRole('button', { name: 'Save and add another' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Saved Ernest Chemists Ltd' })).toContainText('750.00');
-    await expect(page.locator('input[name=amount]')).toHaveValue('');
-    await page.getByRole('link', { name: 'Open it' }).click();
+    await page.getByRole('button', { name: 'Save to register' }).click();
     await page.waitForURL(/\/app\/registers\/[0-9a-f-]{36}$/);
 
     await page.getByRole('link', { name: 'Edit' }).click();

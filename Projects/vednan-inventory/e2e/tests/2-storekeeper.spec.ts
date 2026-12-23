@@ -5,7 +5,7 @@ test.use({ storageState: stateFor('efua') });
 
 test('sees stock screens only', async ({ page }) => {
   await page.goto('/app');
-  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Receive stock', 'Record purchase', 'Issue stock', 'Move stock', 'Counts & adjustments', 'Registers', 'Suppliers', 'Reports']);
+  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Purchases', 'Issue stock', 'Move stock', 'Counts & adjustments', 'Registers', 'Suppliers', 'Reports']);
   await expect(page.getByRole('heading', { name: 'Monthly expenditure' })).toHaveCount(0);
   await page.goto('/app/audit');
   await expect(page.getByText('Not available for your role')).toBeVisible();

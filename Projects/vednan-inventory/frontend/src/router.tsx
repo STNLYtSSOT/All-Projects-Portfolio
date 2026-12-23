@@ -2,7 +2,7 @@
  * Routes. Each area loads on demand so the public landing page stays light
  * and staff devices only download the app once they sign in.
  */
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, Navigate, useLocation } from 'react-router';
 import { NotFoundInApp, RouteError } from './pages/RouteError.tsx';
 
 /** Shown for the moment a screen's code is loading on first visit (the page's own skeletons follow). */
@@ -12,6 +12,11 @@ function Loading() {
       <span className="loading loading-spinner loading-md text-base-content/40" />
     </div>
   );
+}
+
+/** The old Receive stock address, keeping its register and supplier. */
+function ToPurchases() {
+  return <Navigate to={`/app/purchases${useLocation().search}`} replace />;
 }
 
 export const router = createBrowserRouter([
@@ -37,8 +42,10 @@ export const router = createBrowserRouter([
       { path: 'registers', lazy: () => import('./pages/Registers.tsx').then((m) => ({ Component: m.RegistersPage })) },
       { path: 'registers/:id', lazy: () => import('./pages/InvoiceDetail.tsx').then((m) => ({ Component: m.InvoiceDetailPage })) },
       { path: 'registers/:id/edit', lazy: () => import('./pages/EditEntry.tsx').then((m) => ({ Component: m.EditEntryPage })) },
-      { path: 'purchase', lazy: () => import('./pages/RecordPurchase.tsx').then((m) => ({ Component: m.RecordPurchasePage })) },
-      { path: 'receive', lazy: () => import('./pages/ReceiveStock.tsx').then((m) => ({ Component: m.ReceiveStockPage })) },
+      { path: 'purchases', lazy: () => import('./pages/Purchases.tsx').then((m) => ({ Component: m.PurchasesPage })) },
+      // The two screens it replaced, for bookmarks and old links.
+      { path: 'purchase', element: <Navigate to="/app/purchases?as=amount" replace /> },
+      { path: 'receive', element: <ToPurchases /> },
       { path: 'issue', lazy: () => import('./pages/IssueStock.tsx').then((m) => ({ Component: m.IssueStockPage })) },
       { path: 'transfer', lazy: () => import('./pages/MoveStock.tsx').then((m) => ({ Component: m.MoveStockPage })) },
       { path: 'payments', lazy: () => import('./pages/Payments.tsx').then((m) => ({ Component: m.PaymentsPage })) },

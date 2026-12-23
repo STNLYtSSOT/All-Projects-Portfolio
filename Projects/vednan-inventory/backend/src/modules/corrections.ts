@@ -48,7 +48,7 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
   const { lines } = body;
   if (lines && inv.register === 'medication') {
     if (holdsStock && lines.some((l) => !l.productId)) throw invalidState('This entry holds stock, so every line needs its product and batch');
-    if (!holdsStock && lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and use Receive stock');
+    if (!holdsStock && lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and record it again under Purchases');
   }
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   const invoiceNo = 'invoiceNo' in body ? (body.invoiceNo ?? null) : inv.invoiceNo;

@@ -1,6 +1,6 @@
 /**
  * Payment details for every form that takes one. `PaymentFields` is the full set, with its own
- * amount and date; `ModeOfPayment` is the short one on Receive stock, where the total and the
+ * amount and date; `ModeOfPayment` is the short one on Purchases, where the total and the
  * invoice date are used.
  * Asks only for what the chosen method needs: cheques need a bank and number,
  * MoMo needs its reference, bank transfers need the bank.
@@ -166,7 +166,7 @@ export function PaymentFields({ form, prefix }: PartProps) {
   );
 }
 
-/* ---------- Mode of Payment: the short version on the Receive stock tab ---------- */
+/* ---------- Mode of Payment: the short version on the Purchases tab ---------- */
 
 /** '' until someone chooses, so an unpaid invoice is never saved as paid by accident. */
 export type PaymentMode = '' | PaymentMethod | 'unpaid';

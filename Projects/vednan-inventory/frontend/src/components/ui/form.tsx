@@ -29,7 +29,7 @@ export function Modal({ open, onClose, title, children, footer, wide, blur }: { 
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className={`modal modal-bottom sm:modal-middle ${blur ? 'open:backdrop-blur-md' : ''}`} onClose={onClose} onCancel={onClose}>
+    <dialog ref={ref} aria-label={title} className={`modal modal-bottom sm:modal-middle ${blur ? 'open:backdrop-blur-md' : ''}`} onClose={onClose} onCancel={onClose}>
       <div className={`modal-box bg-base-100 p-0 ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}>
         <header className="border-base-300 flex items-center justify-between border-b px-6 py-4">
           <h3 className="text-lg font-semibold">{title}</h3>

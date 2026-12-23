@@ -60,7 +60,7 @@ test.describe('administrator', () => {
     await expect(page.getByRole('row').filter({ hasText: 'Accra Office World' })).toBeVisible();
     await expect(page.getByText('Ernest Chemists Ltd')).toHaveCount(0);
 
-    await page.goto('/app/receive');
+    await page.goto('/app/purchases');
     const select = page.locator('select[name=supplierId]');
     await expect(select).toContainText('Ernest Chemists Ltd');
     await expect(select).not.toContainText('Accra Office World');

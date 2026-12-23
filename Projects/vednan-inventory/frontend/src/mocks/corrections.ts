@@ -27,7 +27,7 @@ export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInv
   if (holdsStock && !can(role, 'invoices.receive')) throw forbidden('This entry added stock, so only someone who receives stock can change it');
   if (body.lines && inv.register === 'medication') {
     if (holdsStock && body.lines.some((l) => !l.productId)) throw invalidState('This entry holds stock, so every line needs its product and batch');
-    if (!holdsStock && body.lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and use Receive stock');
+    if (!holdsStock && body.lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and record it again under Purchases');
   }
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   if (supplierId) find(db.suppliers, supplierId, 'Supplier');

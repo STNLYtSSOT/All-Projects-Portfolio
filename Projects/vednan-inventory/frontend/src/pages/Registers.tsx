@@ -4,7 +4,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatGHS, REGISTERS, toPesewas, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
-import { BookOpenText, ChevronRight, FileSpreadsheet, FileText, PackagePlus, Plus } from 'lucide-react';
+import { BookOpenText, ChevronRight, FileSpreadsheet, FileText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
@@ -82,13 +82,8 @@ function RegistersScreen() {
         actions={
           <>
             {can('reports.export') && <ExportButtons from={values.from} to={values.to} />}
-            {register === 'medication' && can('invoices.receive') && (
-              <Link to="/app/receive" className="btn btn-sm">
-                <PackagePlus className="size-4" /> Receive stock
-              </Link>
-            )}
             {canRecord(register) && (
-              <Link to={register === 'medication' ? '/app/purchase' : `/app/receive?register=${register}`} className="btn btn-neutral btn-sm">
+              <Link to={`/app/purchases?register=${register}`} className="btn btn-neutral btn-sm">
                 <Plus className="size-4" /> {register === 'service' ? 'Record a service' : register === 'general' ? 'Record general items' : 'Record purchase'}
               </Link>
             )}

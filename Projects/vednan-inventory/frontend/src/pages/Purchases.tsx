@@ -1,0 +1,326 @@
+/**
+ * The one place to record what was bought, for every register. Medication either goes
+ * into stock (each item with its batch and expiry, received now or when it arrives), or
+ * is entered as an amount only, which leaves stock alone.
+ */
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CreateInvoiceRequest, formatGHS, fromPesewas, REGISTERS, toPesewas, type CreateInvoiceParsed, type InvoiceListItem, type Register } from '@vednan/shared';
+import { ArrowLeft, PackagePlus, Plus, Save, ShieldX } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { z } from 'zod';
+import { blankLine, InvoiceLine, lineAmount, lineRequest, serviceLine, type LineDraft } from '../components/forms/InvoiceLine.tsx';
+import { modeDefaults, modeErrors, ModeOfPayment, modePayments, type ModeDraft } from '../components/forms/PaymentFields.tsx';
+import { EmptyState } from '../components/ui/EmptyState.tsx';
+import { applyServerErrors, Field, Modal } from '../components/ui/form.tsx';
+import { PageHeader, Panel, Segmented } from '../components/ui/list.tsx';
+import { api } from '../lib/api.ts';
+import { formatDate, REGISTER_LABEL, todayIso } from '../lib/format.ts';
+import { useCan } from '../lib/session.tsx';
+import { SUPPLIER_LIST_HINT, useSupplierPicker } from '../lib/suppliers.ts';
+
+type FormValues = ModeDraft & {
+  register: Register;
+  supplierId: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  notes: string;
+  /** Medication without items: only `amount` is used, and `lines` wait in case they switch back. */
+  amountOnly: boolean;
+  amount: string;
+  lines: LineDraft[];
+  receiveNow: boolean;
+  locationId: string;
+};
+
+const linesTotal = (lines: LineDraft[]) => lines.reduce((s, l) => s + (lineAmount(l) ?? 0), 0);
+
+const isAmountOnly = (v: Pick<FormValues, 'register' | 'amountOnly'>) => v.register === 'medication' && v.amountOnly;
+const amountLine = (amount: string): LineDraft => ({ ...blankLine, description: 'Medication', unitCost: amount });
+
+/** Entries already saved with the same supplier, date and total. Null when there is no supplier to go by. */
+async function findSame(body: CreateInvoiceParsed): Promise<InvoiceListItem | null> {
+  if (!body.supplierId) return null;
+  const total = body.lines.reduce((s, l) => s + Math.round(toPesewas(l.unitCost) * l.qty), 0);
+  const { data } = await api('listInvoices', { query: { supplierId: body.supplierId, from: body.invoiceDate, to: body.invoiceDate, limit: 100 } });
+  return data.find((i) => i.status !== 'voided' && toPesewas(i.total) === total) ?? null;
+}
+
+/** Form boxes hold '' for "nothing"; the contract wants null or a missing key. */
+function toRequest(v: FormValues, canClear: boolean): unknown {
+  const nul = (s: string) => (s.trim() === '' ? null : s.trim());
+  const lump = isAmountOnly(v);
+  const lines = lump ? [amountLine(v.amount)] : v.lines;
+  return {
+    register: v.register,
+    supplierId: nul(v.supplierId),
+    invoiceNo: nul(v.invoiceNo),
+    invoiceDate: v.invoiceDate,
+    notes: nul(v.notes),
+    lumpSum: lump,
+    lines: lines.map((l) => lineRequest(l, v.register)),
+    receiveIntoLocationId: v.register === 'medication' && !lump && v.receiveNow ? nul(v.locationId) : null,
+    payments: modePayments(v, fromPesewas(linesTotal(lines)), v.invoiceDate, canClear),
+  };
+}
+
+/** Validate with the shared contract, then map its error paths onto the form's names. */
+function resolverFor(canClear: boolean, canPay: boolean): Resolver<FormValues, unknown, CreateInvoiceParsed> {
+  const schema = z.preprocess((v) => toRequest(v as FormValues, canClear), CreateInvoiceRequest);
+  const base = zodResolver(schema as never) as unknown as Resolver<FormValues, unknown, CreateInvoiceParsed>;
+  return async (values, ctx, opts) => {
+    const r = await base(values, ctx, opts);
+    const errs = r.errors as Record<string, unknown>;
+    if (errs.receiveIntoLocationId) errs.locationId = errs.receiveIntoLocationId;
+    const pay: Record<string, unknown> = Array.isArray(errs.payments) ? { ...errs.payments[0] } : {};
+    // The amount and date have no boxes here. Their own problems show on the lines and the invoice date.
+    if (pay.amount && !errs.lines) errs.mode = { type: 'custom', message: 'There is no amount to pay. Enter the cost, or choose Not paid yet' };
+    if (canPay) {
+      const { mode, ...boxes } = modeErrors(values, values.invoiceDate);
+      if (mode) errs.mode = { type: 'custom', message: mode };
+      for (const [k, message] of Object.entries(boxes)) pay[k] = { type: 'custom', message };
+    }
+    if (Object.keys(pay).length) errs.payment = pay;
+    if (isAmountOnly(values) && errs.lines) {
+      errs.amount = (errs.lines as { unitCost?: unknown }[])[0]?.unitCost;
+      delete errs.lines;
+    }
+    return Object.keys(errs).length ? { values: {}, errors: r.errors } : r;
+  };
+}
+
+function PurchaseForm({ registers }: { registers: Register[] }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { can } = useCan();
+  const [sp] = useSearchParams();
+  const startRegister = registers.find((r) => r === sp.get('register')) ?? registers[0]!;
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const form = useForm<FormValues, unknown, CreateInvoiceParsed>({
+    resolver: resolverFor(can('cheques.clear'), can('payments.record')),
+    defaultValues: { register: startRegister, supplierId: sp.get('supplier') ?? '', invoiceNo: '', invoiceDate: todayIso(), notes: '', amountOnly: !can('invoices.receive') || sp.get('as') === 'amount', amount: '', lines: [blankLine], receiveNow: true, locationId: '', ...modeDefaults() },
+  });
+  const { register, control, handleSubmit, setValue, setError, getValues, formState } = form;
+  const lines = useFieldArray({ control, name: 'lines' });
+  const reg = useWatch({ control, name: 'register' });
+  const lump = isAmountOnly({ register: reg, amountOnly: useWatch({ control, name: 'amountOnly' }) });
+  const receiveNow = useWatch({ control, name: 'receiveNow' });
+  const watchedLines = useWatch({ control, name: 'lines' });
+
+  const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => api('listProducts', { query: { limit: 100, active: 'true' } }) });
+  const suppliers = useSupplierPicker(reg);
+  const locations = useQuery({ queryKey: ['locations'], queryFn: () => api('listLocations') });
+
+  useEffect(() => {
+    const first = locations.data?.find((l) => l.isActive);
+    if (first && !form.getValues('locationId')) setValue('locationId', first.id);
+  }, [locations.data, form, setValue]);
+
+  const total = linesTotal(watchedLines ?? []);
+
+  const changeRegister = (r: Register) => {
+    setValue('register', r);
+    setValue('supplierId', '');
+    // Services show only a total, so a hidden quantity must not multiply it.
+    if (r === 'service') setValue('lines', getValues('lines').map(serviceLine));
+  };
+
+  const [same, setSame] = useState<{ entry: InvoiceListItem; body: CreateInvoiceParsed } | null>(null);
+  const save = useMutation({
+    mutationFn: async ({ body, sure }: { body: CreateInvoiceParsed; sure?: boolean }) => {
+      // Only a warning: if the check itself fails, the entry still saves.
+      const entry = sure ? null : await findSame(body).catch(() => null);
+      return entry ? { entry, body } : api('createInvoice', { body });
+    },
+    onSuccess: (inv) => {
+      if ('entry' in inv) return setSame(inv);
+      for (const k of ['invoices', 'products', 'product', 'alerts', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
+      navigate(`/app/registers/${inv.id}`, { state: { created: true } });
+    },
+    onError: (err) => {
+      setSame(null);
+      setFormError(applyServerErrors(err, (name, e) => setError((name in getValues('payment') ? `payment.${String(name)}` : name) as never, e)));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+  });
+
+  const e = formState.errors;
+  const linesError = (e.lines as { message?: string; root?: { message?: string } } | undefined)?.root?.message ?? (e.lines as { message?: string } | undefined)?.message;
+  const intoStock = reg === 'medication' && !lump;
+  const submitLabel = intoStock ? (receiveNow ? 'Save and receive into stock' : 'Save as waiting to receive') : 'Save to register';
+
+  return (
+    <>
+      <form noValidate onSubmit={handleSubmit((body) => save.mutate({ body }))} className="space-y-6">
+        {formError && <div className="alert alert-error alert-soft">{formError}</div>}
+
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+          {registers.length > 1 && (
+            <div className="max-w-full min-w-0">
+              <span className="fieldset-legend pt-0 pb-1.5 text-[13px] font-medium">Type</span>
+              <Segmented<Register> label="Type" value={reg} onChange={(r) => r && r !== reg && changeRegister(r)} options={registers.map((r) => ({ value: r, label: REGISTER_LABEL[r] }))} />
+            </div>
+          )}
+          {reg === 'medication' && can('invoices.receive') && (
+            <div>
+              <span className="fieldset-legend pt-0 pb-1.5 text-[13px] font-medium">Stock</span>
+              <Segmented<'stock' | 'amount'>
+                label="Stock"
+                value={lump ? 'amount' : 'stock'}
+                onChange={(v) => setValue('amountOnly', v === 'amount', { shouldValidate: formState.isSubmitted })}
+                options={[
+                  { value: 'stock', label: 'Add to stock' },
+                  { value: 'amount', label: 'Amount only' },
+                ]}
+              />
+            </div>
+          )}
+          {lump && <p className="text-muted w-full text-sm">This won’t change your stock.</p>}
+        </div>
+
+        <Panel title="Invoice">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={reg === 'service' ? 'Paid to (optional)' : 'Supplier'} hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
+              <select className="select w-full" {...register('supplierId')}>
+                <option value="">{reg === 'service' ? 'Staff or other' : 'Choose…'}</option>
+                {suppliers.data?.data.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={reg === 'service' ? 'Reference (optional)' : 'Invoice number'} error={e.invoiceNo?.message}>
+              <input className="input w-full font-mono" {...register('invoiceNo')} placeholder={reg === 'service' ? 'Voucher no.' : 'INV-1234'} />
+            </Field>
+            <Field label="Date" error={e.invoiceDate?.message}>
+              <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
+            </Field>
+            <Field label="Notes" error={e.notes?.message}>
+              <input className="input w-full" {...register('notes')} placeholder="Optional" />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title={lump ? 'Payment' : reg === 'service' ? 'What was paid for' : 'Items'} action={linesError && <span className="text-error text-sm">{linesError}</span>} bodyClass="">
+          {lump ? (
+            <Field label="Total amount (GH₵)" error={e.amount?.message} className="max-w-sm px-5 py-4">
+              <input className="input w-full tabular-nums" inputMode="decimal" {...register('amount')} placeholder="0.00" />
+            </Field>
+          ) : (
+            <>
+              <ul>
+                {lines.fields.map((f, i) => (
+                  <InvoiceLine key={f.id} flat i={i} count={lines.fields.length} form={form as never} reg={reg} products={products.data?.data ?? []} remove={() => lines.remove(i)} />
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4">
+                <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(blankLine)}>
+                  <Plus className="size-4" /> Add another line
+                </button>
+                {/* A single line already shows it as its own total. */}
+                {lines.fields.length > 1 && (
+                  <p className="flex items-baseline gap-3">
+                    <span className="text-[13px] font-medium">Total amount</span>
+                    <span className="font-display text-xl font-semibold tabular-nums">{formatGHS(fromPesewas(total))}</span>
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+          {can('payments.record') && (
+            <div className="border-base-300 border-t p-5">
+              <ModeOfPayment form={form as never} />
+            </div>
+          )}
+        </Panel>
+
+        {intoStock && (
+          <Panel title="Receiving">
+            <label className="label cursor-pointer gap-3">
+              <input type="checkbox" className="toggle toggle-sm" {...register('receiveNow')} />
+              <span className="text-base-content whitespace-normal">The delivery is here: put it into stock now</span>
+            </label>
+            {receiveNow ? (
+              <Field label="Into" error={e.locationId?.message} className="mt-3 max-w-sm">
+                <select className="select w-full" {...register('locationId')}>
+                  {locations.data
+                    ?.filter((l) => l.isActive)
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+            ) : (
+              <p className="text-muted mt-2 text-sm">It will wait under Registers as “Waiting to receive” until the goods arrive.</p>
+            )}
+          </Panel>
+        )}
+
+        <div className="flex justify-end">
+          <button type="submit" className="btn btn-neutral" disabled={save.isPending}>
+            {save.isPending ? <span className="loading loading-spinner loading-xs" /> : intoStock ? <PackagePlus className="size-4" /> : <Save className="size-4" />}
+            {submitLabel}
+          </button>
+        </div>
+      </form>
+
+      {/* Outside the form, so its buttons cannot submit it. */}
+      <Modal
+        blur
+        open={!!same}
+        onClose={() => setSame(null)}
+        title="Already saved?"
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setSame(null)}>
+              Go back
+            </button>
+            <button type="button" className="btn btn-neutral" disabled={save.isPending} onClick={() => same && save.mutate({ body: same.body, sure: true })}>
+              {save.isPending && <span className="loading loading-spinner loading-xs" />}
+              Save anyway
+            </button>
+          </>
+        }
+      >
+        {same && (
+          <>
+            <p>This looks like one you’ve already saved. Save anyway?</p>
+            <p className="bg-base-200 mt-4 rounded-xl px-4 py-3 text-sm">
+              <span className="block font-medium">
+                {same.entry.supplierName}, {formatGHS(same.entry.total)}
+              </span>
+              <span className="text-muted">
+                {formatDate(same.entry.invoiceDate)} · {same.entry.invoiceNo ? `Invoice ${same.entry.invoiceNo}` : 'No invoice number'} · {same.entry.summary}
+              </span>
+            </p>
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+export function PurchasesPage() {
+  const { canRecord } = useCan();
+  const registers = REGISTERS.filter(canRecord);
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        back={
+          <Link to="/app/registers" className="text-muted hover:text-base-content mb-2 inline-flex items-center gap-1 text-sm">
+            <ArrowLeft className="size-4" /> Registers
+          </Link>
+        }
+        title="Purchases"
+        sub="Record what was bought and how it was paid."
+      />
+      {registers.length ? <PurchaseForm registers={registers} /> : <EmptyState icon={ShieldX} title="Not available for your role" text="Ask an administrator if you need to record purchases." />}
+    </div>
+  );
+}

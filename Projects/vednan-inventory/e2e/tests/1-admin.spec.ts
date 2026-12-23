@@ -6,7 +6,7 @@ test.use({ storageState: stateFor('ama') });
 
 test('sees every screen', async ({ page }) => {
   await page.goto('/app');
-  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Receive stock', 'Record purchase', 'Issue stock', 'Move stock', 'Counts & adjustments', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports', 'Audit log', 'Users & settings']);
+  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Purchases', 'Issue stock', 'Move stock', 'Counts & adjustments', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports', 'Audit log', 'Users & settings']);
 });
 
 test('sees the totals, picks the months to show, and the latest entries', async ({ page }) => {
@@ -40,7 +40,7 @@ test('sees the totals, picks the months to show, and the latest entries', async 
 });
 
 test('receives an invoice into stock', async ({ page }) => {
-  await page.goto('/app/receive');
+  await page.goto('/app/purchases');
   await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
   await page.fill('input[name=invoiceNo]', 'EC-200');
   const options = await page.locator('select[name="lines.0.productId"] option').allTextContents();
@@ -71,7 +71,7 @@ test('receives an invoice into stock', async ({ page }) => {
 });
 
 test('pays a service with a post-dated cheque, by its total alone', async ({ page }) => {
-  await page.goto('/app/receive?register=service');
+  await page.goto('/app/purchases?register=service');
   await expect(page.locator('input[name="lines.0.qty"]')).toHaveCount(0);
   await page.fill('input[name="lines.0.description"]', 'Generator repair');
   await page.getByRole('button', { name: 'Add another line' }).click();
@@ -95,6 +95,45 @@ test('pays a service with a post-dated cheque, by its total alone', async ({ pag
   expect((await api(page, 'POST', `/payments/${cheque.id}/clear`, { clearedOn: day(0) })).status).toBe(400);
   await page.goto('/app/payments');
   await expect(page.getByRole('row').filter({ hasText: '880231' })).toContainText('Post-dated');
+});
+
+test('records medication as an amount only, and warns about saving it twice', async ({ page }) => {
+  // The old Receive stock address still works.
+  await page.goto('/app/receive');
+  await expect(page).toHaveURL(/\/app\/purchases$/);
+  await expect(page.getByRole('radio', { name: 'Add to stock' })).toBeChecked();
+  await page.fill('input[name="lines.0.batchNo"]', 'KEEP-1');
+  await page.getByRole('radio', { name: 'Amount only' }).click();
+  await expect(page.getByText('This won’t change your stock.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Receiving' })).toHaveCount(0);
+  await expect(page.locator('input[name="lines.0.batchNo"]')).toHaveCount(0);
+  // What was typed is still there on the way back.
+  await page.getByRole('radio', { name: 'Add to stock' }).click();
+  await expect(page.locator('input[name="lines.0.batchNo"]')).toHaveValue('KEEP-1');
+
+  const record = async () => {
+    await page.goto('/app/purchase');
+    await expect(page.getByRole('radio', { name: 'Amount only' })).toBeChecked();
+    await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
+    await page.getByRole('radio', { name: 'Cash' }).click();
+    await page.getByRole('button', { name: 'Save to register' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.fill('input[name=amount]', '61.30');
+    await page.getByRole('button', { name: 'Save to register' }).click();
+  };
+  await record();
+  await page.waitForURL(/\/app\/registers\/[0-9a-f-]{36}/);
+  await record();
+  const warning = page.getByRole('dialog', { name: 'Already saved?' });
+  await expect(warning).toContainText('GH₵ 61.30');
+  await warning.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.locator('input[name=amount]')).toHaveValue('61.30');
+  const count = async () => (await api(page, 'GET', `/invoices?from=${day(0)}&to=${day(0)}&limit=100`)).json.data.filter((i: { total: string }) => i.total === '61.30').length;
+  expect(await count()).toBe(1);
+  await page.getByRole('button', { name: 'Save to register' }).click();
+  await warning.getByRole('button', { name: 'Save anyway' }).click();
+  await page.waitForURL(/\/app\/registers\/[0-9a-f-]{36}/);
+  expect(await count()).toBe(2);
 });
 
 test('works through the stock pop-up and comes back to the same place', async ({ page }) => {
