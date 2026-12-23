@@ -17,7 +17,7 @@ export function ApprovalsWaiting() {
   ].filter((i) => i.n > 0);
   if (!enabled || !items.length) return null;
   return (
-    <div className="border-base-300 bg-base-100 mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border px-5 py-3 text-sm">
+    <div className="border-base-300 bg-base-100 mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border px-4 sm:mt-6 sm:px-5 py-3 text-sm">
       <span className="flex items-center gap-2 font-medium">
         <ClipboardCheck className="text-accent size-4.5" strokeWidth={1.7} /> Waiting for approval
       </span>

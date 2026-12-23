@@ -172,3 +172,14 @@ describe('server settings', () => {
     expect(h['x-content-type-options']).toBe('nosniff');
   });
 });
+
+describe('copies left on a device', () => {
+  it('tells browsers never to keep an answer, whether it worked or not', async () => {
+    const { browser: admin } = await adminWithMfa('copies');
+    for (const url of ['/auth/me', '/suppliers', '/dashboard/summary', '/no-such-thing']) {
+      const res = await app.inject({ method: 'GET', url: `${API_PREFIX}${url}` });
+      expect([url, res.headers['cache-control']]).toEqual([url, 'no-store']);
+    }
+    expect((await admin.call('listSuppliers')).headers['cache-control']).toBe('no-store');
+  });
+});

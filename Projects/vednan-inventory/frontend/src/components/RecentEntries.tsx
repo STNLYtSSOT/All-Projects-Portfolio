@@ -37,7 +37,7 @@ function CompactList({ rows, className = '' }: { rows: InvoiceListItem[]; classN
     <ul className={`divide-base-300 divide-y ${className}`}>
       {rows.map((i) => (
         <li key={i.id}>
-          <Link to={`/app/registers/${i.id}`} className="hover:bg-base-200/60 flex items-start justify-between gap-4 px-5 py-3 text-sm">
+          <Link to={`/app/registers/${i.id}`} className="hover:bg-base-200/60 flex items-start justify-between gap-4 px-4 py-3 text-sm sm:px-5">
             <div className="min-w-0">
               <p className="truncate font-medium">{i.supplierName ?? i.summary}</p>
               <p className="text-muted truncate text-xs">

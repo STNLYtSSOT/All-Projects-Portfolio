@@ -78,6 +78,11 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
     if (origin && !config.webOrigins.includes(origin)) throw new AppError('FORBIDDEN', 403, 'Request from an unknown site');
   });
 
+  // Nobody's browser or phone may keep a copy of the clinic's records or of a sign-in.
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+
   sessionPlugin(app, { db, config, liveSessions });
 
   registerContract(app, { db, config, handlers: { ...handlers, ...opts.extraHandlers } });

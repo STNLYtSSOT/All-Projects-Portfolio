@@ -64,9 +64,9 @@ export function SupplierFormModal({ open, onClose, supplier, kind = 'medical', o
         </>
       }
     >
-      <form id="supplier-form" noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-        {formError && <div className="alert alert-error alert-soft sm:col-span-2">{formError}</div>}
-        <Field label="Name" error={e.name?.message} className="sm:col-span-2">
+      <form id="supplier-form" noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid grid-cols-2 gap-4 max-sm:gap-3">
+        {formError && <div className="alert alert-error alert-soft col-span-2">{formError}</div>}
+        <Field label="Name" error={e.name?.message} className="col-span-2">
           <input className="input w-full" {...register('name')} placeholder="e.g. Ernest Chemists" autoFocus />
         </Field>
         <Field label="Supplier list" error={e.kind?.message}>
@@ -93,7 +93,7 @@ export function SupplierFormModal({ open, onClose, supplier, kind = 'medical', o
         <Field label="Address" error={e.address?.message}>
           <input className="input w-full" {...register('address')} placeholder="Optional" />
         </Field>
-        <Field label="Notes" error={e.notes?.message} className="sm:col-span-2">
+        <Field label="Notes" error={e.notes?.message} className="col-span-2">
           <textarea className="textarea w-full" rows={2} {...register('notes')} placeholder="Payment terms, delivery days…" />
         </Field>
       </form>

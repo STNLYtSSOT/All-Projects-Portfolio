@@ -196,7 +196,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
 
   return (
     <>
-      <form ref={box} noValidate onSubmit={submit(false)} className="space-y-6">
+      <form ref={box} noValidate onSubmit={submit(false)} className="space-y-4 sm:space-y-6">
         {formError && <div className="alert alert-error alert-soft">{formError}</div>}
         {saved && (
           <div role="status" className="alert alert-success alert-soft">
@@ -237,7 +237,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
         )}
 
         <Panel title="Invoice">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:[&>:first-child]:col-span-2 max-sm:[&>:last-child]:col-span-2">
             <Field label={reg === 'service' ? 'Paid to (optional)' : 'Supplier'} hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
               <select className="select w-full" {...register('supplierId')}>
                 <option value="">{reg === 'service' ? 'Staff or other' : 'Choose…'}</option>
@@ -277,7 +277,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
                 <InvoiceLine key={f.id} flat i={i} count={lines.fields.length} form={form as never} reg={reg} products={products.data?.data ?? []} remove={() => lines.remove(i)} />
               ))}
             </ul>
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-5">
               <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(blankLine)}>
                 <Plus className="size-4" /> Add another line
               </button>
@@ -290,7 +290,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
               )}
             </div>
             {can('payments.record') && (
-              <div className="border-base-300 border-t p-5">
+              <div className="border-base-300 border-t p-4 sm:p-5">
                 <ModeOfPayment form={form as never} total={total} />
               </div>
             )}
@@ -321,7 +321,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
           </Panel>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 max-sm:[&>.btn]:flex-1">
           {lump && (
             <button type="button" className="btn" disabled={save.isPending} onClick={() => void submit(true)()}>
               Save and add another

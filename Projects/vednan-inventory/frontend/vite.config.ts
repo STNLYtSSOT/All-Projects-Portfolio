@@ -65,7 +65,7 @@ function securityHeaders(): Plugin {
       ].join('; ');
       await writeFile(
         join(outDir, '_headers'),
-        ['/*', `  Content-Security-Policy: ${csp}`, '  X-Frame-Options: DENY', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '  Permissions-Policy: camera=(), microphone=(), geolocation=()', '  Strict-Transport-Security: max-age=31536000', ''].join('\n'),
+        ['/*', `  Content-Security-Policy: ${csp}`, '  X-Frame-Options: DENY', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '  Permissions-Policy: camera=(), microphone=(), geolocation=()', '  Strict-Transport-Security: max-age=31536000', '/sw.js', '  Cache-Control: no-cache', ''].join('\n'),
       );
     },
   };

@@ -82,7 +82,7 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
   const totalLabel = several ? `Line ${i + 1} total` : 'Total amount';
   const service = reg === 'service';
   return (
-    <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease }} className={flat ? 'border-base-300 px-5 py-4 not-last:border-b' : 'border-base-300 bg-base-100 rounded-2xl border p-4'}>
+    <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease }} className={flat ? 'border-base-300 px-5 py-4 not-last:border-b max-sm:px-4' : 'border-base-300 bg-base-100 rounded-2xl border p-4'}>
       {several && (
         <div className="mb-3 flex items-center justify-between">
           <span className="text-muted font-mono text-[11px] tracking-wider uppercase">Line {i + 1}</span>
@@ -91,9 +91,9 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
           </button>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
         {reg === 'medication' && (
-          <Field label="Product" error={e?.productId?.message} className="sm:col-span-3">
+          <Field label="Product" error={e?.productId?.message} className="col-span-2 sm:col-span-3">
             <select
               className="select w-full"
               {...register(`lines.${i}.productId`, {
@@ -113,22 +113,22 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
             </select>
           </Field>
         )}
-        <Field label="Description" error={e?.description?.message} className={reg === 'medication' ? 'sm:col-span-3' : service ? 'sm:col-span-4' : 'sm:col-span-6'}>
+        <Field label="Description" error={e?.description?.message} className={`col-span-2 ${reg === 'medication' ? 'sm:col-span-3' : service ? 'sm:col-span-4' : 'sm:col-span-6'}`}>
           <input className="input w-full" {...register(`lines.${i}.description`)} placeholder={service ? 'e.g. Night duty allowance, December' : 'As on the invoice'} />
         </Field>
         {service ? (
-          <Field label={`${totalLabel} (GH₵)`} error={e?.unitCost?.message} className="sm:col-span-2">
+          <Field label={`${totalLabel} (GH₵)`} error={e?.unitCost?.message} className="col-span-2">
             <input className="input w-full tabular-nums" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
           </Field>
         ) : (
           <>
-            <Field label={product ? `Quantity (${unitLabel(product.unit)})` : 'Quantity'} error={e?.qty?.message} className="sm:col-span-2">
+            <Field label={product ? `Quantity (${unitLabel(product.unit)})` : 'Quantity'} error={e?.qty?.message} className="max-sm:self-end sm:col-span-2">
               <input className="input w-full" type="number" min={1} inputMode="numeric" {...register(`lines.${i}.qty`, { valueAsNumber: true })} />
             </Field>
-            <Field label={product ? `Cost per ${product.unit} (GH₵)` : 'Unit cost (GH₵)'} error={e?.unitCost?.message} className="sm:col-span-2">
+            <Field label={product ? `Cost per ${product.unit} (GH₵)` : 'Unit cost (GH₵)'} error={e?.unitCost?.message} className="max-sm:self-end sm:col-span-2">
               <input className="input w-full" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
             </Field>
-            <div className="fieldset py-0 sm:col-span-2">
+            <div className="fieldset col-span-2 py-0">
               <span className="fieldset-legend pb-1 text-[13px] font-medium">{totalLabel}</span>
               <p className="bg-base-200 flex h-10 items-center rounded-[var(--radius-field)] px-3 text-sm font-medium tabular-nums">{total ? formatGHS(total) : '—'}</p>
             </div>

@@ -57,7 +57,7 @@ export function ProductPlaces({ productId, unit }: { productId: string; unit: Un
   return (
     <Panel
       title="Where it is"
-      className="mt-6"
+      className="mt-4 sm:mt-6"
       bodyClass="px-5 py-1"
       action={
         can('stock.move') &&
@@ -77,12 +77,16 @@ export function ProductPlaces({ productId, unit }: { productId: string; unit: Un
         <ul className="divide-base-300 divide-y">
           {places.data.map((p) => (
             <li key={p.locationId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-              <span className="min-w-36 flex-1 font-medium">{p.locationName}</span>
-              {(p.minLevel || p.onHand > 0) && <StockBadge status={p.status} />}
-              <span className="min-w-24 text-right tabular-nums">
+              <span className="min-w-36 flex-1 font-medium max-sm:order-1">{p.locationName}</span>
+              {(p.minLevel || p.onHand > 0) && (
+                <span className="contents max-sm:order-3 max-sm:block">
+                  <StockBadge status={p.status} />
+                </span>
+              )}
+              <span className="min-w-24 text-right tabular-nums max-sm:order-2">
                 {formatInt(p.onHand)} <span className="text-muted text-xs">{unitLabel(unit, p.onHand)}</span>
               </span>
-              <span className="text-muted flex min-w-32 items-center justify-end gap-1 text-sm">
+              <span className="text-muted flex min-w-32 items-center justify-end gap-1 text-sm max-sm:order-4 max-sm:ml-auto">
                 {p.minLevel === null ? 'No minimum' : p.minLevel === 0 ? 'No warnings' : `Minimum ${formatInt(p.minLevel)}`}
                 {can('catalogue.manage') && (
                   <button type="button" className="btn btn-ghost btn-xs btn-square" onClick={() => setEditing(p)} aria-label={`Change the minimum at ${p.locationName}`}>

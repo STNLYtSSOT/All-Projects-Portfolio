@@ -78,7 +78,7 @@ function ChoiceButtons<T extends string>({ label, value, options, onPick, classN
             role="radio"
             aria-checked={active}
             onClick={() => onPick(v)}
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${active ? 'border-neutral bg-neutral text-neutral-content' : 'border-base-300 bg-base-100 hover:border-base-content/30'}`}
+            className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors max-sm:last:odd:col-span-2 ${active ? 'border-neutral bg-neutral text-neutral-content' : 'border-base-300 bg-base-100 hover:border-base-content/30'}`}
           >
             <Icon className="size-4 shrink-0" strokeWidth={1.6} /> {text}
           </button>
@@ -154,8 +154,8 @@ export function PaymentFields({ form, prefix }: PartProps) {
   const method = useWatch({ control, name: `${prefix}.method` }) as PaymentMethod;
   const e = paymentErrors({ form, prefix });
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="sm:col-span-2">
+    <div className="grid grid-cols-2 gap-4 max-sm:gap-3">
+      <div className="col-span-2">
         <span className="fieldset-legend pb-1 text-[13px] font-medium">How was it paid?</span>
         <ChoiceButtons label="Payment method" value={method} options={METHOD_OPTIONS} onPick={(m) => setValue(`${prefix}.method`, m, { shouldValidate: formState.isSubmitted })} className="sm:grid-cols-4" />
       </div>
@@ -262,7 +262,7 @@ export function ModeOfPayment({ form, total }: { form: UseFormReturn<FieldValues
         </div>
       )}
       {(mode === 'cheque' || mode === 'momo' || mode === 'bank_transfer') && (
-        <div className={`mt-4 grid gap-4 ${mode === 'cheque' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+        <div className={`mt-4 grid grid-cols-2 gap-4 max-sm:gap-3 ${mode === 'cheque' ? 'sm:grid-cols-3' : ''}`}>
           {mode !== 'momo' && <BankField {...part} />}
           {mode === 'cheque' && (
             <>

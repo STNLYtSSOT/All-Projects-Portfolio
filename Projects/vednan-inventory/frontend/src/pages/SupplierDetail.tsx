@@ -69,7 +69,7 @@ function SupplierScreen({ id }: { id: string }) {
         />
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
         <Panel title="Contact">
           {!s ? (
             <div className="skeleton h-32 rounded-xl" />
@@ -106,25 +106,25 @@ function SupplierScreen({ id }: { id: string }) {
             Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-28 rounded-2xl" />)
           ) : (
             <>
-              <div className={`col-span-2 rounded-2xl border p-5 ${owed ? 'border-warning/50 bg-warning/10' : 'border-base-300 bg-base-200/60'}`}>
+              <div className={`col-span-2 rounded-2xl border p-4 sm:p-5 ${owed ? 'border-warning/50 bg-warning/10' : 'border-base-300 bg-base-200/60'}`}>
                 <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">Owed now</p>
-                <p className="font-display mt-1 text-3xl font-semibold tabular-nums">{owed ? formatGHS(s.balance) : 'Nothing owed'}</p>
+                <p className="font-display mt-1 text-2xl sm:text-3xl font-semibold tabular-nums">{owed ? formatGHS(s.balance) : 'Nothing owed'}</p>
                 <p className="text-muted mt-1 text-sm">Includes cheques written but not yet cleared.</p>
               </div>
-              <div className="border-base-300 bg-base-200/60 rounded-2xl border p-4">
+              <div className="border-base-300 bg-base-200/60 rounded-2xl border p-3.5 sm:p-4">
                 <p className="text-muted flex items-center gap-1.5 font-mono text-[10.5px] tracking-wider uppercase">
                   <ReceiptText className="size-3.5" /> Invoiced
                 </p>
-                <p className="font-display mt-1 text-xl font-semibold tabular-nums">{formatGHS(s.totalInvoiced)}</p>
+                <p className="font-display mt-1 text-lg font-semibold tabular-nums sm:text-xl">{formatGHS(s.totalInvoiced)}</p>
                 <p className="text-muted text-xs">
                   {formatInt(s.invoiceCount)} invoices · last {formatDate(s.lastInvoiceDate)}
                 </p>
               </div>
-              <div className="border-base-300 bg-base-200/60 rounded-2xl border p-4">
+              <div className="border-base-300 bg-base-200/60 rounded-2xl border p-3.5 sm:p-4">
                 <p className="text-muted flex items-center gap-1.5 font-mono text-[10.5px] tracking-wider uppercase">
                   <Wallet className="size-3.5" /> Paid
                 </p>
-                <p className="font-display mt-1 text-xl font-semibold tabular-nums">{formatGHS(s.totalPaid)}</p>
+                <p className="font-display mt-1 text-lg font-semibold tabular-nums sm:text-xl">{formatGHS(s.totalPaid)}</p>
               </div>
             </>
           )}
@@ -145,7 +145,7 @@ function SupplierScreen({ id }: { id: string }) {
             ]}
           />
         }
-        className="mt-6"
+        className="mt-4 sm:mt-6"
         bodyClass="p-0"
       >
         {statement.isPending ? (
@@ -154,7 +154,7 @@ function SupplierScreen({ id }: { id: string }) {
           <div className="alert alert-error alert-soft m-4">{statement.error.message}</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-sm table">
+            <table className="table-sm phone-rows table">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -169,31 +169,34 @@ function SupplierScreen({ id }: { id: string }) {
                 {statement.data.from && (
                   <tr className="text-muted">
                     <td>{formatDate(statement.data.from)}</td>
-                    <td colSpan={4}>Opening balance</td>
-                    <td className="text-right">{formatGHS(statement.data.openingBalance)}</td>
+                    <td colSpan={4} className="max-sm:-order-1 max-sm:col-span-2">Opening balance</td>
+                    <td className="text-right max-sm:-order-1">{formatGHS(statement.data.openingBalance)}</td>
                   </tr>
                 )}
                 {statement.data.entries.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-muted py-6 text-center">
+                    <td colSpan={6} className="max-sm:col-span-3 text-muted py-6 text-center">
                       No invoices or payments in this period.
                     </td>
                   </tr>
                 )}
                 {statement.data.entries.map((e) => (
                   <tr key={`${e.kind}-${e.refId}`}>
-                    <td className="whitespace-nowrap">{formatDate(e.date)}</td>
-                    <td className="font-mono text-xs">{e.reference}</td>
-                    <td className="max-w-xs truncate">{capitalise(e.description)}</td>
-                    <td className="text-right">{toPesewas(e.debit) ? formatGHS(e.debit) : ''}</td>
-                    <td className="text-success text-right">{toPesewas(e.credit) ? formatGHS(e.credit) : ''}</td>
-                    <td className="text-right font-medium">{formatGHS(e.balance)}</td>
+                    <td className="max-sm:text-muted whitespace-nowrap max-sm:order-1 max-sm:text-xs">{formatDate(e.date)}</td>
+                    <td className="max-sm:text-muted font-mono text-xs max-sm:order-1 max-sm:truncate">{e.reference}</td>
+                    <td className="max-w-xs truncate max-sm:col-span-2 max-sm:font-medium">{capitalise(e.description)}</td>
+                    <td className="text-right max-sm:font-medium">{toPesewas(e.debit) ? formatGHS(e.debit) : ''}</td>
+                    <td className="text-success text-right max-sm:font-medium">{toPesewas(e.credit) ? formatGHS(e.credit) : ''}</td>
+                    <td className="max-sm:text-muted text-right font-medium max-sm:order-1 max-sm:text-xs max-sm:font-normal">
+                      <span className="sm:hidden">Balance </span>
+                      {formatGHS(e.balance)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={5}>Closing balance</td>
+                  <td colSpan={5} className="max-sm:col-span-2">Closing balance</td>
                   <td className="text-right tabular-nums">{formatGHS(statement.data.closingBalance)}</td>
                 </tr>
               </tfoot>

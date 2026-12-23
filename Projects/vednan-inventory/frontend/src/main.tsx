@@ -12,6 +12,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { isApiError } from './lib/api.ts';
+import { listenForInstall } from './lib/install.ts';
 import { sessionKey } from './lib/session.tsx';
 import { router } from './router.tsx';
 
@@ -31,10 +32,15 @@ queryClient.getQueryCache().subscribe((event) => {
     queryClient.setQueryData(sessionKey, null);
 });
 
+listenForInstall();
+
 async function boot() {
   if (import.meta.env.VITE_USE_MOCKS === 'true') {
     const { startMockApi } = await import('./mocks/browser.ts');
     await startMockApi();
+  } else if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    // Only makes the app open quickly and explain itself offline; see public/sw.js. The demo has its own.
+    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

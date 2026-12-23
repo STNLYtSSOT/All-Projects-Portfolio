@@ -4,7 +4,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { PASSWORD_ROLES, ROLE_LABELS } from '@vednan/shared';
-import { Bell, ChevronsUpDown, FlaskConical, KeyRound, LogOut, Menu, Moon, MoreHorizontal, RotateCcw, Search, Sun } from 'lucide-react';
+import { Bell, ChevronsUpDown, FlaskConical, KeyRound, LogOut, Menu, Moon, MoreHorizontal, RotateCcw, Search, Smartphone, Sun, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -13,9 +13,11 @@ import { IS_DEMO, resetDemoData } from '../../lib/demo.ts';
 import { app, ease } from '../../lib/motion.ts';
 import { useCan, useLogout, useSession } from '../../lib/session.tsx';
 import { useTheme } from '../../lib/theme.ts';
+import { InstallDialog } from '../InstallDialog.tsx';
+import { useInstall } from '../../lib/install.ts';
 import { ChangePasswordDialog } from '../forms/PasswordDialogs.tsx';
 import { Modal } from '../ui/form.tsx';
-import { Logo } from '../ui/Logo.tsx';
+import { Logo, LogoMark } from '../ui/Logo.tsx';
 import { UndoToast } from '../UndoToast.tsx';
 import { NAV, type NavItem } from './nav.ts';
 
@@ -46,6 +48,8 @@ function Sidebar({ items }: { items: NavItem[] }) {
   const navigate = useNavigate();
   const [resetOpen, setResetOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const install = useInstall();
+  const [installOpen, setInstallOpen] = useState(false);
   const groups = [...new Set(items.map((i) => i.group))];
   return (
     <aside className="bg-base-200 border-base-300 flex min-h-full w-72 flex-col border-r lg:w-64">
@@ -77,7 +81,12 @@ function Sidebar({ items }: { items: NavItem[] }) {
         ))}
       </nav>
       {data && (
-        <div className="border-base-300 border-t p-3">
+        <div className="border-base-300 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {install.can && (
+            <button type="button" className="btn btn-sm mb-2 w-full lg:hidden" onClick={() => setInstallOpen(true)}>
+              <Smartphone className="size-4" /> Install app
+            </button>
+          )}
           <div className="dropdown dropdown-top w-full">
             <button type="button" tabIndex={0} className="hover:bg-base-300/60 flex w-full items-center gap-3 rounded-xl p-2 text-left">
               <span className="bg-neutral text-neutral-content grid size-9 place-items-center rounded-full text-xs font-semibold">{initials(data.user.name)}</span>
@@ -92,6 +101,13 @@ function Sidebar({ items }: { items: NavItem[] }) {
                 <li>
                   <button type="button" onClick={() => setPasswordOpen(true)}>
                     <KeyRound className="size-4" /> Change password
+                  </button>
+                </li>
+              )}
+              {install.can && (
+                <li>
+                  <button type="button" onClick={() => setInstallOpen(true)}>
+                    <Smartphone className="size-4" /> Install app
                   </button>
                 </li>
               )}
@@ -121,6 +137,7 @@ function Sidebar({ items }: { items: NavItem[] }) {
               <FlaskConical className="size-3" /> Demo · sample data
             </p>
           )}
+          <InstallDialog open={installOpen} onClose={() => setInstallOpen(false)} />
           {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
           <Modal
             open={resetOpen}
@@ -173,7 +190,7 @@ function AlertsBell() {
           </motion.span>
         )}
       </button>
-      <div tabIndex={0} className="dropdown-content border-base-300 bg-base-100 z-30 mt-3 w-80 rounded-2xl border p-2 shadow-xl">
+      <div tabIndex={0} className="dropdown-content border-base-300 bg-base-100 z-30 mt-3 w-80 rounded-2xl max-sm:-right-10 max-sm:w-[calc(100vw-2rem)] border p-2 shadow-xl">
         <p className="text-muted px-2 pt-1 pb-2 font-mono text-[10px] tracking-widest uppercase">Needs attention</p>
         {items.length === 0 ? (
           <p className="text-muted px-2 pb-3 text-sm">Nothing to act on. Stock and expiry dates look fine.</p>
@@ -196,6 +213,8 @@ function TopBar({ title }: { title: string }) {
   const { isDark, toggle } = useTheme();
   const navigate = useNavigate();
   const search = useRef<HTMLInputElement>(null);
+  /** The search box over the bar, on phones and tablets. */
+  const [searching, setSearching] = useState(false);
   // "/" jumps to search from anywhere except while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -208,16 +227,20 @@ function TopBar({ title }: { title: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const onSearch = (e: FormEvent) => {
+  const onSearch = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const q = search.current?.value.trim();
-    if (q) navigate(`/app/stock?view=all&q=${encodeURIComponent(q)}`);
+    const q = e.currentTarget.querySelector('input')?.value.trim();
+    if (!q) return;
+    setSearching(false);
+    navigate(`/app/stock?view=all&q=${encodeURIComponent(q)}`);
   };
   return (
-    <header className="border-base-300 bg-base-100/85 sticky top-0 z-20 flex h-16 items-center gap-2 border-b px-4 backdrop-blur-md sm:px-6">
-      <label htmlFor={DRAWER_ID} className="btn btn-ghost btn-circle btn-sm lg:hidden" aria-label="Open menu">
+    <header className="border-base-300 bg-base-100/85 sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-4 backdrop-blur-md sm:h-16 sm:px-6">
+      <label htmlFor={DRAWER_ID} className="btn btn-ghost btn-circle btn-sm max-sm:hidden lg:hidden" aria-label="Open menu">
         <Menu className="size-5" strokeWidth={1.6} />
       </label>
+      {/* A phone opens the menu from More, at the bottom. */}
+      <LogoMark className="size-8 sm:hidden" />
       <h1 className="font-display truncate text-lg font-semibold">{title}</h1>
       <form onSubmit={onSearch} className="ml-auto hidden md:block" role="search">
         <label className="input input-sm bg-base-200 w-72 rounded-full border-transparent">
@@ -227,11 +250,25 @@ function TopBar({ title }: { title: string }) {
         </label>
       </form>
       <div className="ml-auto flex items-center gap-1 md:ml-2">
+        <button type="button" onClick={() => setSearching(true)} className="btn btn-ghost btn-circle btn-sm md:hidden" aria-label="Search">
+          <Search className="size-4.5" strokeWidth={1.6} />
+        </button>
         <AlertsBell />
         <button type="button" onClick={toggle} className="btn btn-ghost btn-circle btn-sm" aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
           {isDark ? <Sun className="size-4.5" strokeWidth={1.6} /> : <Moon className="size-4.5" strokeWidth={1.6} />}
         </button>
       </div>
+      {searching && (
+        <form onSubmit={onSearch} className="bg-base-100 absolute inset-0 flex items-center gap-2 px-4 md:hidden" role="search">
+          <label className="input bg-base-200 min-w-0 flex-1 rounded-full border-transparent">
+            <Search className="text-muted size-4" strokeWidth={1.6} />
+            <input type="search" autoFocus enterKeyHint="search" placeholder="Search products and batches" aria-label="Search products and batches" onKeyDown={(e) => e.key === 'Escape' && setSearching(false)} />
+          </label>
+          <button type="button" className="btn btn-ghost btn-circle btn-sm" onClick={() => setSearching(false)} aria-label="Close search">
+            <X className="size-4" />
+          </button>
+        </form>
+      )}
     </header>
   );
 }
@@ -262,9 +299,9 @@ export function AppShell() {
   return (
     <div className="drawer lg:drawer-open">
       <input id={DRAWER_ID} type="checkbox" className="drawer-toggle" aria-label="Menu" />
-      <div className="drawer-content flex min-h-dvh flex-col">
+      <div className="drawer-content flex min-h-dvh min-w-0 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
         <TopBar title={current?.label ?? 'Vednan'} />
-        <main className="flex-1 px-4 pt-6 pb-28 sm:px-6 lg:pb-10">
+        <main className="flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 lg:pb-10">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}

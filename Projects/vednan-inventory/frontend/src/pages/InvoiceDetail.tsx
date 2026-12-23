@@ -187,22 +187,22 @@ function InvoiceScreen({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="mb-6 grid grid-cols-3 gap-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:first-child]:col-span-2 sm:mb-6 sm:grid-cols-3">
         {[
           { label: 'Total', value: formatGHS(d.total) },
           { label: 'Paid', value: formatGHS(d.amountPaid) },
           { label: 'Still to pay', value: formatGHS(d.balance), strong: owing },
         ].map((s) => (
-          <div key={s.label} className={`rounded-2xl border p-4 ${s.strong ? 'border-warning/50 bg-warning/10' : 'border-base-300 bg-base-200/60'}`}>
+          <div key={s.label} className={`rounded-2xl border p-3.5 sm:p-4 ${s.strong ? 'border-warning/50 bg-warning/10' : 'border-base-300 bg-base-200/60'}`}>
             <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">{s.label}</p>
-            <p className="font-display mt-1 text-xl font-semibold tabular-nums">{s.value}</p>
+            <p className="font-display mt-1 text-lg font-semibold whitespace-nowrap tabular-nums sm:text-xl sm:whitespace-normal">{s.value}</p>
           </div>
         ))}
       </div>
 
       <Panel title="Lines" bodyClass="p-0" action={d.receivedAt && <span className="text-muted text-xs">Received {formatDateTime(d.receivedAt)}</span>}>
         <div className="overflow-x-auto">
-          <table className="table">
+          <table className="phone-rows table">
             <thead>
               <tr>
                 <th>Item</th>
@@ -215,7 +215,7 @@ function InvoiceScreen({ id }: { id: string }) {
             <tbody className="tabular-nums">
               {d.lines.map((l) => (
                 <tr key={l.id}>
-                  <td>
+                  <td className="max-sm:col-span-2">
                     {l.productId ? (
                       <Link to={`/app/stock/${l.productId}`} className="font-medium hover:underline">
                         {l.description}
@@ -225,34 +225,39 @@ function InvoiceScreen({ id }: { id: string }) {
                     )}
                   </td>
                   {holdsStock && (
-                    <td>
-                      <span className="font-mono text-sm">{l.batchNo ?? '—'}</span>
-                      <span className="text-muted block text-xs">{l.expiryDate ? `Expires ${formatDate(l.expiryDate)}` : ''}</span>
+                    <td className="max-sm:order-1 max-sm:col-span-2">
+                      <span className="font-mono text-sm max-sm:text-xs">{l.batchNo ?? '—'}</span>
+                      <span className="text-muted block text-xs max-sm:ml-2 max-sm:inline">{l.expiryDate ? `Expires ${formatDate(l.expiryDate)}` : ''}</span>
                     </td>
                   )}
-                  {!service && <td className="text-right">{formatInt(l.qty)}</td>}
-                  {!service && <td className="text-right">{formatGHS(l.unitCost)}</td>}
+                  {!service && (
+                    <td className="max-sm:text-muted text-right max-sm:order-1 max-sm:col-start-3 max-sm:text-xs">
+                      {formatInt(l.qty)}
+                      <span className="sm:hidden"> × {formatGHS(l.unitCost)}</span>
+                    </td>
+                  )}
+                  {!service && <td className="text-right max-sm:hidden">{formatGHS(l.unitCost)}</td>}
                   <td className="text-right font-medium">{formatGHS(l.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={service ? 1 : holdsStock ? 4 : 3}>Total</td>
+                <td colSpan={service ? 1 : holdsStock ? 4 : 3} className="max-sm:col-span-2">Total</td>
                 <td className="text-right tabular-nums">{formatGHS(d.total)}</td>
               </tr>
             </tfoot>
           </table>
         </div>
-        {d.notes && <p className="border-base-300 text-muted border-t px-5 py-3 text-sm">Notes: {d.notes}</p>}
+        {d.notes && <p className="border-base-300 text-muted border-t px-4 py-3 text-sm sm:px-5">Notes: {d.notes}</p>}
       </Panel>
 
-      <Panel title="Payments" className="mt-6" bodyClass="p-0">
+      <Panel title="Payments" className="mt-4 sm:mt-6" bodyClass="p-0">
         {payments.length === 0 ? (
           <p className="text-muted p-5 text-sm">No payments yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table">
+            <table className="phone-rows table">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -265,19 +270,19 @@ function InvoiceScreen({ id }: { id: string }) {
               </thead>
               <tbody>
                 {payments.map((p) => (
-                  <tr key={p.id} className={p.status === 'voided' || p.status === 'bounced' ? 'text-muted' : undefined}>
-                    <td className="whitespace-nowrap tabular-nums">{formatDate(p.paidOn)}</td>
-                    <td>
+                  <tr key={p.id} className={`max-sm:!grid-cols-[auto_minmax(0,1fr)_auto_auto] ${p.status === 'voided' || p.status === 'bounced' ? 'text-muted' : ''}`}>
+                    <td className="max-sm:text-muted whitespace-nowrap tabular-nums max-sm:order-1 max-sm:text-xs">{formatDate(p.paidOn)}</td>
+                    <td className="max-sm:col-span-2">
                       {METHOD_LABEL[p.method]}
-                      {p.bankName && <span className="text-muted block text-xs">{p.bankName}</span>}
+                      {p.bankName && <span className="text-muted block text-xs max-sm:ml-2 max-sm:inline">{p.bankName}</span>}
                     </td>
-                    <td className="font-mono text-xs">{p.chequeNo ?? p.momoRef ?? p.transferRef ?? '—'}</td>
-                    <td className="text-right tabular-nums">{formatGHS(p.amount)}</td>
-                    <td>
+                    <td className="font-mono text-xs max-sm:order-1">{p.chequeNo ?? p.momoRef ?? p.transferRef ?? '—'}</td>
+                    <td className="text-right tabular-nums max-sm:font-medium">{formatGHS(p.amount)}</td>
+                    <td className="max-sm:order-1 max-sm:text-right">
                       <PaymentStatusBadge status={p.status} />
                       {p.clearedOn && <span className="text-muted block text-xs">on {formatDate(p.clearedOn)}</span>}
                     </td>
-                    <td className="text-right">
+                    <td className="text-right max-sm:col-start-4 max-sm:row-span-2 max-sm:row-start-1 max-sm:-mr-2 max-sm:self-center">
                       {!deleted && <PaymentActions payment={p} />}
                     </td>
                   </tr>

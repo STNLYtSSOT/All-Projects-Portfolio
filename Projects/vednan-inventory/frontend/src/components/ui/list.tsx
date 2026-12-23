@@ -2,10 +2,11 @@
  * Building blocks for list screens. Filters live in the URL, so a filtered
  * list can be bookmarked, shared, and survives the back button.
  */
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatInt } from '../../lib/format.ts';
+import { NAV } from '../shell/nav.ts';
 
 /** Read and write list filters in the query string. Changing a filter goes back to page 1. */
 export function useListParams<K extends string>(keys: readonly K[]) {
@@ -30,7 +31,7 @@ export function useListParams<K extends string>(keys: readonly K[]) {
 }
 
 /** Search box that waits for a pause in typing before filtering. */
-export function SearchField({ value, onChange, placeholder }: { value: string | undefined; onChange: (v: string | undefined) => void; placeholder: string }) {
+export function SearchField({ value, onChange, placeholder, beside }: { /** Leaves room on a phone for the Filters button. */ beside?: boolean; value: string | undefined; onChange: (v: string | undefined) => void; placeholder: string }) {
   const [text, setText] = useState(value ?? '');
   useEffect(() => setText(value ?? ''), [value]);
   useEffect(() => {
@@ -41,7 +42,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
   return (
-    <label className="input input-sm bg-base-100 w-full sm:w-72">
+    <label className={`input input-sm bg-base-100 sm:w-72 ${beside ? 'max-sm:-order-2 max-sm:min-w-0 max-sm:flex-1' : 'w-full'}`}>
       <Search className="text-muted size-4" strokeWidth={1.6} />
       <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
       {text && (
@@ -53,10 +54,26 @@ export function SearchField({ value, onChange, placeholder }: { value: string | 
   );
 }
 
+/**
+ * Filters that a phone keeps behind a button, which says how many are on. On wider
+ * screens they are simply part of the row. Goes last, after a `beside` search box.
+ */
+export function PhoneFilters({ on, children }: { /** How many of them are in use. */ on: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={`btn btn-sm max-sm:-order-1 sm:hidden ${on || open ? 'btn-neutral' : ''}`} style={{ height: '2.5rem' }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <SlidersHorizontal className="size-4" /> Filters{on > 0 && ` (${on})`}
+      </button>
+      <div className={open ? 'bg-base-200/60 border-base-300 max-sm:grid max-sm:w-full max-sm:gap-3 max-sm:rounded-2xl max-sm:border max-sm:p-3 sm:contents' : 'hidden sm:contents'}>{children}</div>
+    </>
+  );
+}
+
 /** Segmented filter (All / Running low / Out of stock). */
 export function Segmented<V extends string>({ value, options, onChange, label, wrap }: { /** On phones, stack the options over more lines instead of scrolling sideways. */ wrap?: boolean; value: V | undefined; options: { value: V | undefined; label: string; count?: number }[]; onChange: (v: V | undefined) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`bg-base-200 border-base-300 inline-flex max-w-full border p-0.5 ${wrap ? 'flex-wrap rounded-2xl sm:rounded-full' : 'overflow-x-auto rounded-full'}`}>
+    <div role="radiogroup" aria-label={label} className={`bg-base-200 border-base-300 inline-flex max-w-full border p-0.5 ${wrap ? 'flex-wrap rounded-2xl sm:rounded-full' : 'overflow-x-auto rounded-full max-sm:[scrollbar-width:none]'}`}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -66,7 +83,7 @@ export function Segmented<V extends string>({ value, options, onChange, label, w
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${active ? 'bg-base-100 shadow-sm' : 'text-muted hover:text-base-content'}`}
+            className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap max-sm:py-1.5 transition-colors ${active ? 'bg-base-100 shadow-sm' : 'text-muted hover:text-base-content'}`}
           >
             {o.label}
             {o.count !== undefined && <span className="text-muted ml-1 tabular-nums">{o.count}</span>}
@@ -127,11 +144,11 @@ export function TableSkeleton({ rows = 8 }: { rows?: number }) {
 }
 
 /** Rounded bordered panel used for every block inside the app. */
-export function Panel({ title, action, children, className = '', bodyClass = 'p-5' }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
+export function Panel({ title, action, children, className = '', bodyClass = 'p-4 sm:p-5' }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
   return (
     <section className={`border-base-300 bg-base-100 rounded-2xl border ${className}`}>
       {(title || action) && (
-        <header className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
+        <header className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5 sm:py-3.5">
           {typeof title === 'string' ? <h3 className="text-[15px] font-semibold">{title}</h3> : title}
           {action}
         </header>
@@ -143,14 +160,16 @@ export function Panel({ title, action, children, className = '', bodyClass = 'p-
 
 /** Page heading with an optional line underneath and actions on the right. */
 export function PageHeader({ title, sub, actions, back }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
+  // A phone already has the tab's name in the bar at the top.
+  const named = NAV.some((n) => n.label === title);
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
       <div className="min-w-0">
         {back}
-        <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
-        {sub && <p className="text-muted mt-1">{sub}</p>}
+        <h2 className={`${named ? 'max-sm:sr-only' : ''} text-2xl font-semibold tracking-tight sm:text-3xl`}>{title}</h2>
+        {sub && <p className={`text-muted max-sm:text-sm ${named ? 'sm:mt-1' : 'mt-1'}`}>{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className={`flex flex-wrap gap-2 ${named ? 'max-sm:w-full max-sm:[&>.btn-neutral]:flex-1' : ''}`}>{actions}</div>}
     </div>
   );
 }

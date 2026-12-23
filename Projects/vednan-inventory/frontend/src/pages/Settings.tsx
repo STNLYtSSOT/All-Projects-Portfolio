@@ -215,7 +215,7 @@ function ListEditor({ title, items, kinds, onAdd, onToggle }: { title: string; i
           }
         }}
       >
-        <input className="input input-sm flex-1" value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${title.toLowerCase().replace(/s$/, '')}`} aria-label={`New ${title}`} />
+        <input className="input input-sm min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${title.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')}`} aria-label={`New ${title}`} />
         {kinds && (
           <select className="select select-sm w-32" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">
             {kinds.map((k) => (
@@ -298,7 +298,7 @@ function SettingsScreen() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Users & settings" sub="Who can sign in, and how the clinic is set up." />
-      <div role="tablist" className="tabs tabs-border mb-6">
+      <div role="tablist" className="tabs tabs-border mb-4 max-sm:scroll-row max-sm:-mx-4 max-sm:flex-nowrap max-sm:px-2 max-sm:whitespace-nowrap max-sm:[&>.tab]:px-2.5 sm:mb-6">
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={`tab ${t.id === tab ? 'tab-active' : ''}`} onClick={() => set({ tab: t.id === tabs[0]?.id ? undefined : t.id })}>
             {t.label}

@@ -92,8 +92,8 @@ function PeriodPicker({ data, period, onChange }: { data: MonthlySpend[]; period
   const inYear = data.filter((m) => m.month.startsWith(period.year)).map((m) => monthNumber(m.month));
   const toggle = (n: number) => onChange({ ...period, months: period.months.includes(n) ? period.months.filter((m) => m !== n) : [...period.months, n].sort((a, b) => a - b) });
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <select className="select select-sm bg-base-100 w-40" aria-label="Year" value={period.year} onChange={(e) => onChange({ year: e.target.value, months: [] })}>
+    <div className="mb-4 flex flex-wrap items-center gap-2 max-sm:contents">
+      <select className="select select-sm bg-base-100 w-40 max-sm:w-full" aria-label="Year" value={period.year} onChange={(e) => onChange({ year: e.target.value, months: [] })}>
         <option value="recent">Last 12 months</option>
         {yearsIn(data).map((y) => (
           <option key={y} value={y}>
@@ -103,7 +103,7 @@ function PeriodPicker({ data, period, onChange }: { data: MonthlySpend[]; period
         <option value="all">All years</option>
       </select>
       {inYear.length > 0 && (
-        <div className="flex flex-wrap gap-1" role="group" aria-label={`Months of ${period.year}`}>
+        <div className="flex flex-wrap gap-1 max-sm:scroll-row max-sm:order-2 max-sm:col-span-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:px-4 max-sm:*:shrink-0" role="group" aria-label={`Months of ${period.year}`}>
           <button type="button" className={`btn btn-xs ${period.months.length ? 'btn-ghost' : 'btn-neutral'}`} aria-pressed={!period.months.length} onClick={() => onChange({ ...period, months: [] })}>
             All months
           </button>
@@ -148,15 +148,20 @@ function Expenditure({ d }: { d: DashboardSummary | undefined }) {
   // The same period and view in both sizes, so nothing changes when it opens or closes.
   const graph = (large: boolean) =>
     d && (
-      <>
-        <PeriodPicker data={d.spendByMonth} period={period} onChange={setPeriod} />
-        <SpendChart data={rows} period={periodName(period)} view={view} onView={setView} large={large} onOpen={large ? undefined : () => setBig(true)} />
-      </>
+      <SpendChart
+        picker={<PeriodPicker data={d.spendByMonth} period={period} onChange={setPeriod} />}
+        data={rows}
+        period={periodName(period)}
+        view={view}
+        onView={setView}
+        large={large}
+        onOpen={large ? undefined : () => setBig(true)}
+      />
     );
   return (
     <div ref={panel} className="min-w-0 lg:col-span-2">
       <Panel
-        className="h-full"
+        className="h-full max-sm:[&>header]:flex-nowrap max-sm:[&>header]:items-start"
         title={
           <div>
             <h3 className="text-[15px] font-semibold">{title}</h3>
@@ -165,8 +170,8 @@ function Expenditure({ d }: { d: DashboardSummary | undefined }) {
         }
         action={
           d && (
-            <button type="button" className="btn btn-sm" onClick={() => setBig(true)}>
-              <Maximize2 className="size-3.5" /> Enlarge
+            <button type="button" className="btn btn-sm max-sm:btn-square" onClick={() => setBig(true)}>
+              <Maximize2 className="size-3.5" /> <span className="max-sm:sr-only">Enlarge</span>
             </button>
           )
         }
@@ -195,7 +200,7 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <p className="text-muted font-mono text-[11px] tracking-[0.18em] uppercase">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      <h2 className="mt-1 text-3xl font-semibold tracking-tight">
+      <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
         {greeting()}, <span className="font-serif font-normal italic">{session?.user.name.split(' ')[0]}</span>
       </h2>
 
@@ -203,13 +208,13 @@ export function DashboardPage() {
 
       <ApprovalsWaiting />
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        {!d ? Array.from({ length: canMoney ? 3 : 1 }, (_, i) => <div key={i} className="skeleton h-32 rounded-2xl" />) : tiles(d.kpis, canMoney).map((t, i) => <KpiTile key={t.label} t={t} i={i} />)}
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-6 sm:grid-cols-3 sm:gap-4">
+        {!d ? Array.from({ length: canMoney ? 3 : 1 }, (_, i) => <div key={i} className="skeleton h-28 rounded-2xl max-sm:first:col-span-2 sm:h-32" />) : tiles(d.kpis, canMoney).map((t, i) => <KpiTile key={t.label} t={t} i={i} />)}
       </div>
 
       {/* Spend and suppliers are money figures: the server sends them only to roles that see payments. */}
       {canMoney && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-3">
           <Expenditure d={d} />
           <Panel title="Top suppliers" action={<span className="text-muted text-xs">Last 12 months</span>}>
             {d ? <TopSuppliers rows={d.topSuppliers} /> : <div className="skeleton h-56 rounded-xl" />}
@@ -223,8 +228,8 @@ export function DashboardPage() {
         </div>
       )}
 
-      <RecentEntries title="Recent medical purchases" register="medication" rows={d?.recent.medication} wide className="mt-6" />
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+      <RecentEntries title="Recent medical purchases" register="medication" rows={d?.recent.medication} wide className="mt-4 sm:mt-6" />
+      <div className="mt-4 grid items-start gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
         <RecentEntries title="Recent services and allowances" register="service" rows={d?.recent.service} />
         <RecentEntries title="Recent general items" register="general" rows={d?.recent.general} />
       </div>

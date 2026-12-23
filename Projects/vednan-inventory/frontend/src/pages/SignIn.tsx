@@ -2,10 +2,12 @@
  * Sign-in: password + authenticator code for Admin and Manager (opens first, as only
  * administrators use the app), or a 6-digit PIN for desk roles on approved devices.
  */
+import { InstallDialog } from '../components/InstallDialog.tsx';
+import { useInstall } from '../lib/install.ts';
 import { useLightOnly } from '../lib/theme.ts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Username, type LoginRequest } from '@vednan/shared';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, Smartphone } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
@@ -41,6 +43,8 @@ function messageFor(err: unknown, method: Method): string {
 }
 
 export function SignInPage() {
+  const install = useInstall();
+  const [installOpen, setInstallOpen] = useState(false);
   useLightOnly();
   const { data: session } = useSession();
   const location = useLocation();
@@ -236,6 +240,13 @@ export function SignInPage() {
               </button>
             )}
           </form>
+
+          {install.can && (
+            <button type="button" className="btn btn-ghost btn-sm mt-4 w-full lg:hidden" onClick={() => setInstallOpen(true)}>
+              <Smartphone className="size-4" /> Install app
+            </button>
+          )}
+          <InstallDialog open={installOpen} onClose={() => setInstallOpen(false)} />
 
           {import.meta.env.VITE_USE_MOCKS === 'true' && (
             <div className="border-base-300 mt-8 rounded-2xl border border-dashed p-4">

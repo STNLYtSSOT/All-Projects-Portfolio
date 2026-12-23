@@ -31,14 +31,14 @@ export function Modal({ open, onClose, title, children, footer, wide, blur }: { 
   return (
     <dialog ref={ref} aria-label={title} className={`modal modal-bottom sm:modal-middle ${blur ? 'open:backdrop-blur-md' : ''}`} onClose={onClose} onCancel={onClose}>
       <div className={`modal-box bg-base-100 p-0 ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}>
-        <header className="border-base-300 flex items-center justify-between border-b px-6 py-4">
+        <header className="border-base-300 flex items-center justify-between border-b px-4 py-3 sm:px-6 sm:py-4">
           <h3 className="text-lg font-semibold">{title}</h3>
           <button type="button" className="btn btn-ghost btn-circle btn-sm" onClick={onClose} aria-label="Close">
             <X className="size-4" />
           </button>
         </header>
-        <div className="max-h-[70dvh] overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <footer className="border-base-300 flex justify-end gap-2 border-t px-6 py-4">{footer}</footer>}
+        <div className="max-h-[70dvh] overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        {footer && <footer className="border-base-300 flex justify-end gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:[&>.btn]:flex-1 sm:px-6 sm:py-4">{footer}</footer>}
       </div>
       <form method="dialog" className="modal-backdrop">
         <button type="submit" onClick={onClose}>

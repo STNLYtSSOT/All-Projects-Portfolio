@@ -104,7 +104,8 @@ export function CountDetailPage() {
         actions={
           <>
             {editable && (
-              <>
+              // On a phone they stay in reach at the bottom while counting down the shelf.
+              <div className="border-base-300 bg-base-100/90 flex flex-wrap gap-2 max-sm:fixed max-sm:inset-x-4 max-sm:bottom-20 max-sm:z-10 max-sm:flex-nowrap max-sm:rounded-2xl max-sm:border max-sm:p-2.5 max-sm:shadow-lg max-sm:backdrop-blur max-sm:*:flex-1 max-sm:*:px-2 max-sm:[&_svg]:hidden sm:contents">
                 <button type="button" className="btn btn-sm" disabled={!changed.length || save.isPending} onClick={() => (setMessage(null), save.mutate())}>
                   <Save className="size-4" /> Save progress
                 </button>
@@ -117,7 +118,7 @@ export function CountDetailPage() {
                 >
                   <Send className="size-4" /> Submit for approval
                 </button>
-              </>
+              </div>
             )}
             {c.status === 'submitted' && can('adjustments.approve') && (
               <>
@@ -140,21 +141,21 @@ export function CountDetailPage() {
       />
       {message && <p className={`alert alert-soft mb-4 text-sm ${message.tone === 'success' ? 'alert-success' : 'alert-error'}`}>{message.text}</p>}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="card bg-base-100 border-base-300 border p-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:first-child]:col-span-2 sm:grid-cols-3">
+        <div className="card bg-base-100 border-base-300 border p-3.5 sm:p-4">
           <p className="text-muted text-xs">Counted</p>
-          <p className="text-2xl font-semibold tabular-nums">
+          <p className="text-xl font-semibold tabular-nums sm:text-2xl">
             {filled} <span className="text-muted text-base font-normal">of {c.lines.length}</span>
           </p>
           <progress className="progress progress-primary mt-2" value={filled} max={Math.max(c.lines.length, 1)} />
         </div>
-        <div className="card bg-base-100 border-base-300 border p-4">
+        <div className="card bg-base-100 border-base-300 border p-3.5 sm:p-4">
           <p className="text-muted text-xs">Lines that differ</p>
-          <p className="text-2xl font-semibold tabular-nums">{off}</p>
+          <p className="text-xl font-semibold tabular-nums sm:text-2xl">{off}</p>
         </div>
-        <div className="card bg-base-100 border-base-300 border p-4">
+        <div className="card bg-base-100 border-base-300 border p-3.5 sm:p-4">
           <p className="text-muted text-xs">Difference in value (saved lines)</p>
-          <p className={`text-2xl font-semibold tabular-nums ${toPesewas(c.varianceValue) < 0 ? 'text-error' : ''}`}>{formatGHS(c.varianceValue)}</p>
+          <p className={`text-xl font-semibold tabular-nums sm:text-2xl ${toPesewas(c.varianceValue) < 0 ? 'text-error' : ''}`}>{formatGHS(c.varianceValue)}</p>
         </div>
       </div>
 
@@ -170,7 +171,7 @@ export function CountDetailPage() {
         }
       >
         <div className="overflow-x-auto">
-          <table className="table">
+          <table className="phone-rows table">
             <thead>
               <tr>
                 <th>Product</th>
@@ -186,17 +187,20 @@ export function CountDetailPage() {
                 const diff = v === null ? null : v - l.expected;
                 return (
                   <tr key={l.id}>
-                    <td>
+                    <td className="max-sm:col-span-2">
                       <Link className="link-hover font-medium" to={`/app/stock/${l.productId}`}>
                         {l.productName}
                       </Link>
                     </td>
-                    <td>
+                    <td className="max-sm:order-1 max-sm:col-span-2">
                       <span className="font-mono text-xs">{l.batchNo}</span>
-                      <div className="text-muted text-xs">expires {formatDate(l.expiryDate)}</div>
+                      <div className="text-muted text-xs max-sm:ml-2 max-sm:inline">expires {formatDate(l.expiryDate)}</div>
                     </td>
-                    <td className="text-right tabular-nums">{formatInt(l.expected)}</td>
-                    <td className="text-right">
+                    <td className="max-sm:text-muted text-right tabular-nums max-sm:order-2 max-sm:text-xs">
+                      <span className="sm:hidden">Expected </span>
+                      {formatInt(l.expected)}
+                    </td>
+                    <td className="text-right max-sm:row-span-2 max-sm:self-center">
                       {editable ? (
                         <input
                           aria-label={`Counted ${l.productName} ${l.batchNo}`}
@@ -209,7 +213,7 @@ export function CountDetailPage() {
                         <span className="tabular-nums">{v === null ? '–' : formatInt(v)}</span>
                       )}
                     </td>
-                    <td className={`text-right font-medium tabular-nums ${diff === null || diff === 0 ? 'text-muted' : diff < 0 ? 'text-error' : 'text-success'}`}>
+                    <td className={`text-right font-medium tabular-nums max-sm:order-2 max-sm:col-start-3 max-sm:text-xs ${diff === null || diff === 0 ? 'text-muted' : diff < 0 ? 'text-error' : 'text-success'}`}>
                       {diff === null ? '' : diff === 0 ? 'Matches' : signed(diff)}
                     </td>
                   </tr>
@@ -217,7 +221,7 @@ export function CountDetailPage() {
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="text-muted py-10 text-center text-sm">
+                  <td colSpan={5} className="text-muted max-sm:col-span-3 py-10 text-center text-sm">
                     {c.lines.length === 0 ? 'There was no stock at this place when the count started.' : 'Nothing matches.'}
                   </td>
                 </tr>

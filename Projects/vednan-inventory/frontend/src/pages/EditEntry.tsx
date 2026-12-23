@@ -116,7 +116,7 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
 
   const e = formState.errors;
   return (
-    <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-6">
+    <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-4 sm:space-y-6">
       {formError && (
         <div role="alert" className="alert alert-error alert-soft">
           {formError}
@@ -130,11 +130,11 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
       )}
 
       <Panel title="Details">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:[&>:last-child]:col-span-2">
           <Field label="Date" error={e.invoiceDate?.message}>
             <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
           </Field>
-          <Field label={d.register === 'service' ? 'Paid to (optional)' : 'Supplier'} error={e.supplierId?.message}>
+          <Field label={d.register === 'service' ? 'Paid to (optional)' : 'Supplier'} error={e.supplierId?.message} className="max-sm:-order-1 max-sm:col-span-2">
             <select className="select w-full" {...register('supplierId')}>
               <option value="">{d.register === 'service' ? 'Staff or other' : 'Choose…'}</option>
               {/* The one already on the entry stays, even if it is on another list. */}
@@ -186,12 +186,12 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
           </Panel>
         ))}
 
-      <div className="border-base-300 bg-base-100/90 sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-lg backdrop-blur lg:bottom-4">
+      <div className="border-base-300 bg-base-100/90 sticky bottom-20 z-10 flex items-center justify-between gap-2 rounded-2xl border py-2.5 pr-2.5 pl-4 shadow-lg sm:flex-wrap sm:gap-3 sm:p-4 backdrop-blur lg:bottom-4">
         <div>
           <p className="text-muted text-xs">Total{total !== toPesewas(d.total) && `, was ${formatGHS(d.total)}`}</p>
-          <p className="font-display text-2xl font-semibold tabular-nums">{formatGHS(fromPesewas(total))}</p>
+          <p className="font-display text-lg font-semibold whitespace-nowrap tabular-nums sm:text-2xl">{formatGHS(fromPesewas(total))}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 shrink-0 max-sm:gap-0 max-sm:*:px-3 max-sm:[&_svg]:hidden">
           <Link to={`/app/registers/${d.id}`} className="btn btn-ghost">
             Cancel
           </Link>
