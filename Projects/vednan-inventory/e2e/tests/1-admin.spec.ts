@@ -134,6 +134,29 @@ test('records medication as an amount only, and warns about saving it twice', as
   await warning.getByRole('button', { name: 'Save anyway' }).click();
   await page.waitForURL(/\/app\/registers\/[0-9a-f-]{36}/);
   expect(await count()).toBe(2);
+
+  // Save and add another asks the same question, then starts a blank one on the same day.
+  await page.goto('/app/purchase');
+  await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
+  await page.fill('input[name=invoiceDate]', day(-1));
+  await page.fill('input[name=amount]', '61.30');
+  await page.getByRole('radio', { name: 'Cash' }).click();
+  await page.getByRole('button', { name: 'Save and add another' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved Ernest Chemists Ltd' })).toContainText('61.30');
+  await expect(page.locator('input[name=amount]')).toHaveValue('');
+  await expect(page.locator('select[name=supplierId]')).toHaveValue('');
+  await expect(page.locator('input[name=invoiceDate]')).toHaveValue(day(-1));
+  await expect(page.getByRole('radio', { name: 'Amount only' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Cash' })).not.toBeChecked();
+  await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
+  await page.fill('input[name=amount]', '61.30');
+  await page.getByRole('radio', { name: 'Not paid yet' }).click();
+  await page.getByRole('button', { name: 'Save and add another' }).click();
+  await warning.getByRole('button', { name: 'Save anyway' }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(page.locator('input[name=amount]')).toHaveValue('');
+  await page.getByRole('radio', { name: 'Add to stock' }).click();
+  await expect(page.getByRole('button', { name: 'Save and add another' })).toHaveCount(0);
 });
 
 test('works through the stock pop-up and comes back to the same place', async ({ page }) => {

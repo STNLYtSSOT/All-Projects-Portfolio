@@ -5,8 +5,8 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreateInvoiceRequest, formatGHS, fromPesewas, REGISTERS, toPesewas, type CreateInvoiceParsed, type InvoiceListItem, type Register } from '@vednan/shared';
-import { ArrowLeft, PackagePlus, Plus, Save, ShieldX } from 'lucide-react';
+import { CreateInvoiceRequest, formatGHS, fromPesewas, REGISTERS, toPesewas, type CreateInvoiceParsed, type InvoiceDetail, type InvoiceListItem, type Register } from '@vednan/shared';
+import { ArrowLeft, CheckCircle2, PackagePlus, Plus, Save, ShieldX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -103,7 +103,7 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
     resolver: resolverFor(can('cheques.clear'), can('payments.record')),
     defaultValues: { register: startRegister, supplierId: sp.get('supplier') ?? '', invoiceNo: '', invoiceDate: todayIso(), notes: '', amountOnly: !can('invoices.receive') || sp.get('as') === 'amount', amount: '', lines: [blankLine], receiveNow: true, locationId: '', ...modeDefaults() },
   });
-  const { register, control, handleSubmit, setValue, setError, getValues, formState } = form;
+  const { register, control, handleSubmit, setValue, setError, getValues, reset, formState } = form;
   const lines = useFieldArray({ control, name: 'lines' });
   const reg = useWatch({ control, name: 'register' });
   const lump = isAmountOnly({ register: reg, amountOnly: useWatch({ control, name: 'amountOnly' }) });
@@ -128,24 +128,34 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
     if (r === 'service') setValue('lines', getValues('lines').map(serviceLine));
   };
 
-  const [same, setSame] = useState<{ entry: InvoiceListItem; body: CreateInvoiceParsed } | null>(null);
+  const [same, setSame] = useState<{ entry: InvoiceListItem; body: CreateInvoiceParsed; again: boolean } | null>(null);
+  const [saved, setSaved] = useState<InvoiceDetail | null>(null);
   const save = useMutation({
-    mutationFn: async ({ body, sure }: { body: CreateInvoiceParsed; sure?: boolean }) => {
+    mutationFn: async ({ body, sure }: { body: CreateInvoiceParsed; /** Stay here with a blank form. */ again: boolean; sure?: boolean }) => {
       // Only a warning: if the check itself fails, the entry still saves.
       const entry = sure ? null : await findSame(body).catch(() => null);
       return entry ? { entry, body } : api('createInvoice', { body });
     },
-    onSuccess: (inv) => {
-      if ('entry' in inv) return setSame(inv);
+    onSuccess: (inv, { again }) => {
+      if ('entry' in inv) return setSame({ ...inv, again });
       for (const k of ['invoices', 'products', 'product', 'alerts', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
-      navigate(`/app/registers/${inv.id}`, { state: { created: true } });
+      if (!again) return navigate(`/app/registers/${inv.id}`, { state: { created: true } });
+      setSame(null);
+      setFormError(null);
+      setSaved(inv);
+      // The next receipt is usually from the same day.
+      reset({ ...form.formState.defaultValues, register: inv.register, supplierId: '', invoiceDate: inv.invoiceDate, amountOnly: true, locationId: getValues('locationId') } as FormValues);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     onError: (err) => {
       setSame(null);
+      setSaved(null);
       setFormError(applyServerErrors(err, (name, e) => setError((name in getValues('payment') ? `payment.${String(name)}` : name) as never, e)));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
   });
+
+  const submit = (again: boolean) => handleSubmit((body) => save.mutate({ body, again }));
 
   const e = formState.errors;
   const linesError = (e.lines as { message?: string; root?: { message?: string } } | undefined)?.root?.message ?? (e.lines as { message?: string } | undefined)?.message;
@@ -154,8 +164,19 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
 
   return (
     <>
-      <form noValidate onSubmit={handleSubmit((body) => save.mutate({ body }))} className="space-y-6">
+      <form noValidate onSubmit={submit(false)} className="space-y-6">
         {formError && <div className="alert alert-error alert-soft">{formError}</div>}
+        {saved && (
+          <div role="status" className="alert alert-success alert-soft">
+            <CheckCircle2 className="size-5" />
+            <span>
+              Saved {saved.supplierName}, {formatGHS(saved.total)}.{' '}
+              <Link to={`/app/registers/${saved.id}`} className="underline">
+                Open it
+              </Link>
+            </span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
           {registers.length > 1 && (
@@ -262,7 +283,12 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
           </Panel>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          {lump && (
+            <button type="button" className="btn" disabled={save.isPending} onClick={() => void submit(true)()}>
+              Save and add another
+            </button>
+          )}
           <button type="submit" className="btn btn-neutral" disabled={save.isPending}>
             {save.isPending ? <span className="loading loading-spinner loading-xs" /> : intoStock ? <PackagePlus className="size-4" /> : <Save className="size-4" />}
             {submitLabel}
@@ -281,7 +307,7 @@ function PurchaseForm({ registers }: { registers: Register[] }) {
             <button type="button" className="btn btn-ghost" onClick={() => setSame(null)}>
               Go back
             </button>
-            <button type="button" className="btn btn-neutral" disabled={save.isPending} onClick={() => same && save.mutate({ body: same.body, sure: true })}>
+            <button type="button" className="btn btn-neutral" disabled={save.isPending} onClick={() => same && save.mutate({ body: same.body, again: same.again, sure: true })}>
               {save.isPending && <span className="loading loading-spinner loading-xs" />}
               Save anyway
             </button>
