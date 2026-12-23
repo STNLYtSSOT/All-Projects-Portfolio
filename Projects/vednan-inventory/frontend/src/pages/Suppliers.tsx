@@ -1,6 +1,6 @@
 /**
  * Suppliers with what has been invoiced, what has been paid and what is still owed.
- * Medication and general suppliers are separate lists, one tab each, as are services.
+ * Medication and general suppliers are separate lists, one tab each.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatGHS, toPesewas, type SupplierKind } from '@vednan/shared';
@@ -20,7 +20,6 @@ const LIMIT = 25;
 const LISTS: { kind: SupplierKind; label: string; empty: string }[] = [
   { kind: 'medical', label: 'Medication suppliers', empty: 'Add your first medication supplier to start recording invoices.' },
   { kind: 'general', label: 'General suppliers', empty: 'Add who you buy stationery, cleaning items and other goods from.' },
-  { kind: 'service', label: 'Service providers', empty: 'Add who you pay for security, repairs and other services.' },
 ];
 
 function Balance({ amount }: { amount: string }) {

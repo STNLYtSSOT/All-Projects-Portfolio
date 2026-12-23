@@ -107,7 +107,8 @@ test.describe('storekeeper', () => {
     await page.fill('input[name="lines.0.qty"]', '260');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
-    await expect(page.getByText('GH₵ 104.00').first()).toBeVisible();
+    // The total is what the invoice says, so a corrected quantity leaves it alone.
+    await expect(page.getByText('GH₵ 100.00').first()).toBeVisible();
     expect((await api(page, 'GET', '/products?q=Amoxicillin')).json.data[0].onHand).toBe(before + 10);
   });
 });

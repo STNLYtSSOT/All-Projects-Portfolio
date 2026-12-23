@@ -12,6 +12,8 @@ export type LineDraft = {
   description: string;
   qty: number;
   unitCost: string;
+  /** Medication: the total as typed. Null where the line is priced by `unitCost`. */
+  lineTotal: string | null;
   batchNo: string;
   expiryDate: string;
   /**
@@ -28,12 +30,27 @@ export function serviceLine(l: LineDraft): LineDraft {
     return { ...l, qty: 1, unitCost: lineTotal, saved: { qty: 1, unitCost: lineTotal, lineTotal, sent: { qty, unitCost } } };
   }
   const amount = lineAmount(l);
-  return { ...l, qty: 1, unitCost: amount === null ? l.unitCost : fromPesewas(amount) };
+  return { ...l, qty: 1, lineTotal: null, unitCost: amount === null ? l.unitCost : fromPesewas(amount) };
 }
+
+/** Medication is entered by its total: the form never shows or sends a unit cost. */
+export function medicationLine(l: LineDraft): LineDraft {
+  const amount = lineAmount(l);
+  return { ...l, unitCost: '', lineTotal: amount === null ? '' : fromPesewas(amount) };
+}
+
+/** General items are entered by unit cost. A total that does not divide exactly leaves it to be typed. */
+function generalLine(l: LineDraft): LineDraft {
+  const amount = lineAmount(l);
+  return { ...l, lineTotal: null, unitCost: amount !== null && amount % l.qty === 0 ? fromPesewas(amount / l.qty) : l.unitCost };
+}
+
+/** A line the way its register is entered, keeping what was typed when the type changes. */
+export const lineFor = (reg: Register, l: LineDraft = blankLine) => (reg === 'medication' ? medicationLine(l) : reg === 'service' ? serviceLine(l) : generalLine(l));
 
 export type LinesForm = { lines: LineDraft[] };
 
-export const blankLine: LineDraft = { productId: '', description: '', qty: 1, unitCost: '', batchNo: '', expiryDate: '' };
+export const blankLine: LineDraft = { productId: '', description: '', qty: 1, unitCost: '', lineTotal: null, batchNo: '', expiryDate: '' };
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 
 /** The recorded total, while the line still has the quantity and cost it was saved with. */
@@ -41,6 +58,7 @@ export const savedTotal = (l: LineDraft) => (l.saved && l.saved.qty === l.qty &&
 
 /** A line's total in pesewas, or null while it is incomplete. */
 export function lineAmount(l: LineDraft): number | null {
+  if (l.lineTotal !== null) return MONEY.test(l.lineTotal.trim()) ? toPesewas(l.lineTotal.trim()) : null;
   const kept = savedTotal(l);
   if (kept) return toPesewas(kept);
   return MONEY.test(l.unitCost?.trim() ?? '') && l.qty > 0 ? Math.round(toPesewas(l.unitCost.trim()) * l.qty) : null;
@@ -50,15 +68,14 @@ const nul = (s: string) => (s.trim() === '' ? null : s.trim());
 
 export function lineRequest(l: LineDraft, reg: Register) {
   const kept = savedTotal(l);
+  const cost = l.lineTotal !== null ? { lineTotal: l.lineTotal.trim() } : { unitCost: l.unitCost.trim(), ...(kept ? { ...l.saved?.sent, lineTotal: kept } : {}) };
   return {
     productId: reg === 'medication' ? nul(l.productId) : null,
     description: l.description,
     qty: Number.isFinite(l.qty) ? l.qty : 0,
-    unitCost: l.unitCost.trim(),
-    ...(kept ? l.saved?.sent : {}),
+    ...cost,
     batchNo: reg === 'medication' ? nul(l.batchNo) : null,
     expiryDate: reg === 'medication' ? nul(l.expiryDate) : null,
-    ...(kept ? { lineTotal: kept } : {}),
   };
 }
 
@@ -81,6 +98,7 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
   const several = count > 1;
   const totalLabel = several ? `Line ${i + 1} total` : 'Total amount';
   const service = reg === 'service';
+  const byTotal = reg === 'medication';
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease }} className={flat ? 'border-base-300 px-5 py-4 not-last:border-b max-sm:px-4' : 'border-base-300 bg-base-100 rounded-2xl border p-4'}>
       {several && (
@@ -122,16 +140,24 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
           </Field>
         ) : (
           <>
-            <Field label={product ? `Quantity (${unitLabel(product.unit)})` : 'Quantity'} error={e?.qty?.message} className="max-sm:self-end sm:col-span-2">
+            <Field label={product ? `Quantity (${unitLabel(product.unit)})` : 'Quantity'} error={e?.qty?.message} className={`max-sm:self-end ${byTotal ? 'sm:col-span-3' : 'sm:col-span-2'}`}>
               <input className="input w-full" type="number" min={1} inputMode="numeric" {...register(`lines.${i}.qty`, { valueAsNumber: true })} />
             </Field>
-            <Field label={product ? `Cost per ${product.unit} (GH₵)` : 'Unit cost (GH₵)'} error={e?.unitCost?.message} className="max-sm:self-end sm:col-span-2">
-              <input className="input w-full" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
-            </Field>
-            <div className="fieldset col-span-2 py-0">
-              <span className="fieldset-legend pb-1 text-[13px] font-medium">{totalLabel}</span>
-              <p className="bg-base-200 flex h-10 items-center rounded-[var(--radius-field)] px-3 text-sm font-medium tabular-nums">{total ? formatGHS(total) : '—'}</p>
-            </div>
+            {byTotal ? (
+              <Field label={`${totalLabel} (GH₵)`} error={e?.lineTotal?.message} className="max-sm:self-end sm:col-span-3">
+                <input className="input w-full tabular-nums" inputMode="decimal" {...register(`lines.${i}.lineTotal`)} placeholder="0.00" />
+              </Field>
+            ) : (
+              <>
+                <Field label="Unit cost (GH₵)" error={e?.unitCost?.message} className="max-sm:self-end sm:col-span-2">
+                  <input className="input w-full" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
+                </Field>
+                <div className="fieldset col-span-2 py-0">
+                  <span className="fieldset-legend pb-1 text-[13px] font-medium">{totalLabel}</span>
+                  <p className="bg-base-200 flex h-10 items-center rounded-[var(--radius-field)] px-3 text-sm font-medium tabular-nums">{total ? formatGHS(total) : '—'}</p>
+                </div>
+              </>
+            )}
           </>
         )}
         {reg === 'medication' && (

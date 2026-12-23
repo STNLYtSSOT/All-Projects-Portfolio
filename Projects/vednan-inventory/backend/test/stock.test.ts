@@ -161,6 +161,20 @@ describe('receiving an invoice', () => {
 });
 
 describe('the other registers and roles', () => {
+  it('takes a medicine by its total alone, and values the stock at exactly what was paid', async () => {
+    const line = { productId, description: 'Paracetamol 500 mg', qty: 3000, batchNo: 'PCM-TOTAL', expiryDate: '2029-01-31' };
+    const body = { register: 'medication', supplierId, invoiceNo: nextNo(), invoiceDate: '2026-12-11', receiveIntoLocationId: storeId };
+    expect((await admin.call('createInvoice', { body: { ...body, lines: [line] } })).status).toBe(400);
+    const inv = await admin.call('createInvoice', { body: { ...body, lines: [{ ...line, lineTotal: '100.00' }] } });
+    expect(inv.status, JSON.stringify(inv.json)).toBe(201);
+    expect(inv.json.total).toBe('100.00');
+    const batch = async () => (await admin.call('listProductBatches', { params: { id: productId } })).json.find((b: { batchNo: string }) => b.batchNo === 'PCM-TOTAL');
+    expect(await batch()).toMatchObject({ onHand: 3000, value: '100.00' });
+    const fixed = await admin.call('updateInvoice', { params: { id: inv.json.id }, body: { register: 'medication', lines: [{ ...line, lineTotal: '70.00' }] } });
+    expect(fixed.json.total).toBe('70.00');
+    expect(await batch()).toMatchObject({ value: '70.00' });
+  });
+
   it('general items and services are complete on entry and hold no stock', async () => {
     const general = await admin.call('createInvoice', {
       body: { register: 'general', supplierId, invoiceNo: nextNo(), invoiceDate: '2026-12-11', lines: [{ description: 'A4 paper (box)', qty: 2, unitCost: '85.00' }] },
@@ -177,6 +191,14 @@ describe('the other registers and roles', () => {
     expect(partPaid.total).toBeGreaterThan(0);
     const search = (await admin.call('listInvoices', { query: { q: 'paper' } })).json;
     expect(search.data[0].summary).toBe('A4 paper (box)');
+  });
+
+  it('services have no supplier, and two cannot share a reference', async () => {
+    const body = { register: 'service', invoiceNo: 'V-1', invoiceDate: '2026-12-11', lines: [{ description: 'Cleaning', qty: 1, unitCost: '50.00' }] };
+    expect((await admin.call('createInvoice', { body: { ...body, supplierId } })).status).toBe(400);
+    expect((await admin.call('createInvoice', { body })).status).toBe(201);
+    expect((await admin.call('createInvoice', { body })).json.error.message).toBe('Another entry already has that reference');
+    expect((await admin.call('createSupplier', { body: { name: 'Guards', kind: 'service' } })).status).toBe(400);
   });
 
   it('keeps each role to its registers', async () => {

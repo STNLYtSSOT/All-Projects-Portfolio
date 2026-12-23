@@ -3,7 +3,7 @@
  * with a fixed seed so every load shows the same records (dates move with today).
  * All names of people and companies are invented.
  */
-import { DEFAULT_BANKS, multiplyMoney, type ProductForm, type Unit } from '@vednan/shared';
+import { DEFAULT_BANKS, fromPesewas, toPesewas, type ProductForm, type SupplierKind, type Unit } from '@vednan/shared';
 import { addDays, at, createRandom, isoToday } from './random.ts';
 import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, transferStock, type Ctx } from './ops.ts';
 import type { MockDb, UserRow } from './store.ts';
@@ -61,7 +61,6 @@ const MEDICAL_SUPPLIERS = [
   'Akwaaba Pharmaceuticals',
 ];
 const GENERAL_SUPPLIERS = ['Accra Office World', 'CleanPro Services Ghana', 'Osu Stationers'];
-const SERVICE_SUPPLIERS = ['SafeGuard Security Services', 'AquaFix Plumbing'];
 
 const GENERAL_ITEMS: [string, number][] = [
   ['A4 printer paper (ream)', 45],
@@ -169,7 +168,7 @@ export function createSeedDb(today = isoToday()): MockDb {
   const seedOf = (productId: string) => PRODUCTS[products.findIndex((p) => p.id === productId)]!;
 
   const phone = () => `0${r.pick(['24', '20', '54', '55', '26', '27'])}${r.int(1000000, 9999999)}`;
-  const supplier = (name: string, kind: 'medical' | 'general' | 'service') => ({
+  const supplier = (name: string, kind: SupplierKind) => ({
     id: id(),
     name,
     kind,
@@ -185,8 +184,9 @@ export function createSeedDb(today = isoToday()): MockDb {
   const suppliers = [
     ...MEDICAL_SUPPLIERS.map((n) => supplier(n, 'medical')),
     ...GENERAL_SUPPLIERS.map((n) => supplier(n, 'general')),
-    ...SERVICE_SUPPLIERS.map((n) => supplier(n, 'service')),
   ];
+  // Two more used to be listed here. Making and dropping them keeps every later figure and id the same.
+  for (let i = 0; i < 2; i++) supplier('', 'general');
   const ofKind = (k: string) => suppliers.filter((s) => s.kind === k);
 
   for (let i = 0; i < 3; i++) id();
@@ -236,7 +236,7 @@ export function createSeedDb(today = isoToday()): MockDb {
     const unpaid = ageDays < 20 && roll < 0.35;
     if (unpaid) return;
     const partial = ageDays < 60 && roll < 0.55;
-    const amount = partial ? multiplyMoney(total, 0.5) : total;
+    const amount = partial ? fromPesewas(Math.round(toPesewas(total) / 2)) : total;
     if (amount === '0.00') return;
     const p = addPayment(ctx, invoiceId, {
       amount,
@@ -368,14 +368,9 @@ export function createSeedDb(today = isoToday()): MockDb {
     const services = SERVICES.filter(([desc]) => (desc.startsWith('Security') ? dom === 1 : r.chance(0.025)));
     for (const [description, min, max] of services) {
       const c = ctx(kwabena, 12);
-      const sup = description.startsWith('Security')
-        ? ofKind('service')[0]!
-        : description.startsWith('Plumbing')
-          ? ofKind('service')[1]!
-          : null;
       const inv = createInvoice(c, {
         register: 'service',
-        supplierId: sup?.id ?? null,
+        supplierId: null,
         invoiceNo: null,
         invoiceDate: date,
         notes: null,

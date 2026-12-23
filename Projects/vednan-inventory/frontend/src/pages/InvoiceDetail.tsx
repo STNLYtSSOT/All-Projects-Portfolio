@@ -1,6 +1,6 @@
 /** One register entry: lines, payments, and the actions its state allows. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatGHS, toPesewas } from '@vednan/shared';
+import { formatGHS, multiplyMoney, toPesewas } from '@vednan/shared';
 import { ArrowLeft, CheckCircle2, PackageCheck, PencilLine, RotateCcw, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -97,6 +97,9 @@ function InvoiceScreen({ id }: { id: string }) {
   const canReceive = d.status === 'draft' && can('invoices.receive');
   const canPay = owing && can('payments.record');
   const service = d.register === 'service';
+  /** Only general items are priced by the unit; medication and services by their total. */
+  const general = d.register === 'general';
+  const unitCost = (l: { unitCost: string }) => formatGHS(multiplyMoney(l.unitCost, 1));
   const holdsStock = d.register === 'medication' && d.lines.some((l) => l.productId);
   const canEdit = d.status !== 'voided' && canRecord(d.register) && (!holdsStock || can('invoices.receive'));
   const deleted = d.status === 'voided';
@@ -208,7 +211,7 @@ function InvoiceScreen({ id }: { id: string }) {
                 <th>Item</th>
                 {holdsStock && <th>Batch</th>}
                 {!service && <th className="text-right">Qty</th>}
-                {!service && <th className="text-right">Unit cost</th>}
+                {general && <th className="text-right">Unit cost</th>}
                 <th className="text-right">Total</th>
               </tr>
             </thead>
@@ -232,18 +235,19 @@ function InvoiceScreen({ id }: { id: string }) {
                   )}
                   {!service && (
                     <td className="max-sm:text-muted text-right max-sm:order-1 max-sm:col-start-3 max-sm:text-xs">
+                      {!general && <span className="sm:hidden">Qty </span>}
                       {formatInt(l.qty)}
-                      <span className="sm:hidden"> × {formatGHS(l.unitCost)}</span>
+                      {general && <span className="sm:hidden"> × {unitCost(l)}</span>}
                     </td>
                   )}
-                  {!service && <td className="text-right max-sm:hidden">{formatGHS(l.unitCost)}</td>}
+                  {general && <td className="text-right max-sm:hidden">{unitCost(l)}</td>}
                   <td className="text-right font-medium">{formatGHS(l.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={service ? 1 : holdsStock ? 4 : 3} className="max-sm:col-span-2">Total</td>
+                <td colSpan={service ? 1 : holdsStock || general ? 3 : 2} className="max-sm:col-span-2">Total</td>
                 <td className="text-right tabular-nums">{formatGHS(d.total)}</td>
               </tr>
             </tfoot>

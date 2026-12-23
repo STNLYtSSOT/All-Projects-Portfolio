@@ -112,7 +112,7 @@ function RegistersScreen() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField beside value={values.q} onChange={(q) => set({ q })} placeholder="Search supplier, item, cheque no., bank…" />
+        <SearchField beside value={values.q} onChange={(q) => set({ q })} placeholder={register === 'service' ? 'Search description, cheque no., bank…' : 'Search supplier, item, cheque no., bank…'} />
         <Segmented<PaymentState>
           label="Payment"
           value={pay}
@@ -167,7 +167,7 @@ function RegistersScreen() {
                     <SortHeader field="invoiceDate" sort={values.sort ?? '-invoiceDate'} onSort={(sort) => set({ sort })}>
                       Date
                     </SortHeader>
-                    <th>{register === 'service' ? 'Paid to' : 'Supplier'}</th>
+                    <th>{register === 'service' ? 'Description' : 'Supplier'}</th>
                     <SortHeader field="total" sort={values.sort} onSort={(sort) => set({ sort })} align="right">
                       Amount
                     </SortHeader>
@@ -189,8 +189,8 @@ function RegistersScreen() {
                         <span className="text-muted block font-mono text-xs no-underline">{i.invoiceNo ?? '—'}</span>
                       </td>
                       <td className="max-w-48">
-                        <span className="block truncate">{i.supplierName ?? '—'}</span>
-                        <span className="text-muted block truncate text-xs">{i.summary}</span>
+                        <span className="block truncate">{i.supplierName ?? i.summary}</span>
+                        {i.supplierName && <span className="text-muted block truncate text-xs">{i.summary}</span>}
                       </td>
                       <td className="text-right whitespace-nowrap tabular-nums">
                         {formatGHS(i.total)}
@@ -231,7 +231,8 @@ function RegistersScreen() {
                     <div className="mt-0.5 flex items-end justify-between gap-3">
                       <div className="text-muted min-w-0 text-xs">
                         <p className="truncate">
-                          {formatDate(i.invoiceDate)} · {i.summary}
+                          {formatDate(i.invoiceDate)}
+                          {i.supplierName && ` · ${i.summary}`}
                         </p>
                         {i.payments.length > 0 && <p className="mt-0.5 truncate">{i.payments.map((p) => [METHOD_LABEL[p.method], p.bankName, p.chequeNo].filter(Boolean).join(' ')).join(' · ')}</p>}
                       </div>

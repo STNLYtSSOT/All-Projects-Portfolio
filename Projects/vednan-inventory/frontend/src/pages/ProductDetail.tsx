@@ -132,7 +132,6 @@ export function ProductView({ id, back }: { id: string; back?: ReactNode }) {
                   <th>Expiry</th>
                   <th>Where</th>
                   <th className="text-right">On hand</th>
-                  <th className="text-right">Unit cost</th>
                   <th className="text-right">Value</th>
                 </tr>
               </thead>
@@ -154,10 +153,6 @@ export function ProductView({ id, back }: { id: string; back?: ReactNode }) {
                     <td className="text-right tabular-nums max-sm:font-semibold">
                       {formatInt(b.onHand)}
                       {p && <span className="text-muted text-xs font-normal sm:hidden"> {unitLabel(p.unit, b.onHand)}</span>}
-                    </td>
-                    <td className="max-sm:text-muted text-right tabular-nums max-sm:order-2 max-sm:text-xs">
-                      <span className="sm:hidden">at </span>
-                      {formatGHS(b.unitCost)}
                     </td>
                     <td className="text-right tabular-nums max-sm:order-1 max-sm:text-xs">{formatGHS(b.value)}</td>
                   </tr>

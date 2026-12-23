@@ -7,7 +7,8 @@ import {
   addMoney,
   allocateFefo,
   formatGHS,
-  multiplyMoney,
+  lineCosts,
+  unitCostOf,
   subtractMoney,
   toPesewas,
   type AuditAction,
@@ -204,10 +205,6 @@ export function issueStock(
 
 /* ---------- Invoices and payments ---------- */
 
-export function lineTotal(l: { qty: number; unitCost: string; lineTotal?: string | undefined }): string {
-  return l.lineTotal ?? multiplyMoney(l.unitCost, l.qty);
-}
-
 export function paidAmount(db: MockDb, invoiceId: string): string {
   return addMoney(
     '0',
@@ -263,8 +260,7 @@ function writeLines(ctx: Ctx, invoiceId: string, register: Register, lines: Crea
     lineNo: i + 1,
     description: l.description,
     qty: l.qty,
-    unitCost: l.unitCost,
-    lineTotal: lineTotal(l),
+    ...lineCosts(l),
     ...stockFields(register, l),
   }));
   ctx.db.invoiceLines.push(...rows);
@@ -279,7 +275,7 @@ export function createInvoice(ctx: Ctx, input: Omit<CreateInvoiceParsed, 'lumpSu
       (i) => i.supplierId === (input.supplierId ?? null) && i.invoiceNo?.toLowerCase() === input.invoiceNo?.toLowerCase() && i.status !== 'voided',
     )
   )
-    throw new MockApiError('CONFLICT', 409, 'This supplier already has an invoice with that number', {
+    throw new MockApiError('CONFLICT', 409, input.register === 'service' ? 'Another entry already has that reference' : 'This supplier already has an invoice with that number', {
       invoiceNo: ['Already recorded'],
     });
   // Services, general purchases and amount-only medication hold no stock, so they are complete on entry.
@@ -331,7 +327,7 @@ export function receiveInvoice(ctx: Ctx, invoiceId: string, locationId: string):
         productId: l.productId,
         batchNo: l.batchNo,
         expiryDate: l.expiryDate,
-        unitCost: l.unitCost,
+        unitCost: unitCostOf(l.lineTotal, l.qty),
         supplierId: inv.supplierId,
         invoiceLineId: l.id,
         createdAt: ctx.now,

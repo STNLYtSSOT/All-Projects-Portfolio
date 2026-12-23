@@ -50,6 +50,8 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | Transfers not listed as tables | `transfers` + `transfer_lines` | Each movement needs a reference row |
 | — | `POST /payments/:id/bounce`, `/payments/:id/delete`, `/payments/:id/restore` | Bounced cheques and mistakes are kept on record, never erased |
 | — | `/devices` endpoints | Admin approves devices for PIN sign-in (Security section) |
+| Unit cost to the pesewa | `unit_cost` holds 8 decimals | Medication is entered by its total; GH₵ 100 for 3,000 tablets must still be worth GH₵ 100 in stock |
+| Services name who was paid | Services have no supplier | The client asked for it |
 | — | `POST /issues/preview` | The issue screen shows which batches FEFO will use before saving |
 | `purchase_orders` | Not created yet | Phase 3 in the plan |
 | Invoice status draft → received | Medication invoices are drafts until received into stock; general, service and amount-only medication entries are complete when saved | They hold no stock |

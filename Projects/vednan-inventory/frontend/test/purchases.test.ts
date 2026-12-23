@@ -1,6 +1,6 @@
 /** What the Purchases form sends: services as totals, and payments from the chosen mode. */
 import { describe, expect, it } from 'vitest';
-import { blankLine, lineRequest, serviceLine } from '../src/components/forms/InvoiceLine.tsx';
+import { blankLine, lineFor, lineRequest, serviceLine } from '../src/components/forms/InvoiceLine.tsx';
 import { modeDefaults, modeErrors, modePayments, type ModeDraft } from '../src/components/forms/PaymentFields.tsx';
 import { todayIso } from '../src/lib/format.ts';
 
@@ -19,6 +19,23 @@ describe('service lines', () => {
     const changed = lineRequest({ ...line, unitCost: '160.00' }, 'service');
     expect(changed).toMatchObject({ qty: 1, unitCost: '160.00' });
     expect(changed).not.toHaveProperty('lineTotal');
+  });
+});
+
+describe('medication lines', () => {
+  it('sends the total as typed and never a unit cost', () => {
+    const sent = lineRequest({ ...lineFor('medication'), qty: 3000, lineTotal: ' 100 ' }, 'medication');
+    expect(sent).toMatchObject({ qty: 3000, lineTotal: '100' });
+    expect(sent).not.toHaveProperty('unitCost');
+  });
+
+  it('keeps what was typed when the type changes', () => {
+    const med = lineFor('medication', { ...blankLine, qty: 4, unitCost: '2.50' });
+    expect(med).toMatchObject({ qty: 4, lineTotal: '10.00' });
+    expect(lineFor('general', med)).toMatchObject({ qty: 4, unitCost: '2.50', lineTotal: null });
+    expect(lineFor('service', med)).toMatchObject({ qty: 1, unitCost: '10.00', lineTotal: null });
+    // 10.00 over 3 is no whole amount, so the unit cost is left to type.
+    expect(lineFor('general', { ...med, qty: 3 })).toMatchObject({ unitCost: '', lineTotal: null });
   });
 });
 

@@ -7,7 +7,7 @@
  * would take back stock that has already left the store.
  * The audit log keeps the entry as it was and as it is now.
  */
-import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, type PaymentCorrection, type UpdateInvoiceRequest } from '@vednan/shared';
+import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, unitCostOf, type PaymentCorrection, type UpdateInvoiceRequest } from '@vednan/shared';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
@@ -128,13 +128,13 @@ async function correctStock(ctx: TxCtx, inv: InvoiceRow, lines: LineRow[]) {
     if (!batch) {
       [batch] = await ctx.db
         .insert(s.batches)
-        .values({ productId: l.productId!, batchNo: l.batchNo!, expiryDate: l.expiryDate!, unitCost: l.unitCost, supplierId: inv.supplierId, invoiceLineId: l.id, createdBy: userId })
+        .values({ productId: l.productId!, batchNo: l.batchNo!, expiryDate: l.expiryDate!, unitCost: unitCostOf(l.lineTotal, l.qty), supplierId: inv.supplierId, invoiceLineId: l.id, createdBy: userId })
         .returning();
     } else if (ownIds.has(batch.id)) {
       // Two lines may share a batch: the first sets its cost, but they must agree on expiry.
       if (target.has(batch.id)) {
         if (batch.expiryDate !== l.expiryDate) throw invalidState(`Batch ${l.batchNo} is listed twice with different expiry dates`);
-      } else await ctx.db.update(s.batches).set({ batchNo: l.batchNo!, expiryDate: l.expiryDate!, unitCost: l.unitCost, supplierId: inv.supplierId, invoiceLineId: l.id }).where(eq(s.batches.id, batch.id));
+      } else await ctx.db.update(s.batches).set({ batchNo: l.batchNo!, expiryDate: l.expiryDate!, unitCost: unitCostOf(l.lineTotal, l.qty), supplierId: inv.supplierId, invoiceLineId: l.id }).where(eq(s.batches.id, batch.id));
     } else if (batch.expiryDate !== l.expiryDate) {
       throw invalidState(`Batch ${l.batchNo} is already recorded with expiry ${batch.expiryDate}`);
     }

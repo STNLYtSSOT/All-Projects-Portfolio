@@ -46,14 +46,15 @@ test('receives an invoice into stock', async ({ page }) => {
   const options = await page.locator('select[name="lines.0.productId"] option').allTextContents();
   await page.selectOption('select[name="lines.0.productId"]', { index: options.findIndex((t) => t.startsWith('Amoxicillin')) });
   await page.fill('input[name="lines.0.qty"]', '250');
-  await page.fill('input[name="lines.0.unitCost"]', '0.40');
+  await expect(page.getByLabel(/Unit cost/)).toHaveCount(0);
+  await page.fill('input[name="lines.0.lineTotal"]', '100.00');
   await page.fill('input[name="lines.0.batchNo"]', 'AMX-2');
   await page.fill('input[name="lines.0.expiryDate"]', day(400));
   // One line shows one total; the line totals come with a second line and go with it.
   const main = page.getByRole('main');
   await expect(main.getByText('Total amount')).toHaveCount(1);
   await page.getByRole('button', { name: 'Add another line' }).click();
-  for (const label of ['Line 1 total', 'Line 2 total', 'Total amount']) await expect(main.getByText(label, { exact: true })).toBeVisible();
+  for (const label of ['Line 1 total (GH₵)', 'Line 2 total (GH₵)', 'Total amount']) await expect(main.getByText(label, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remove line 2' }).click();
   await expect(main.getByText('Line 1 total')).toHaveCount(0);
   // It will not save until someone says how it was paid.
@@ -64,6 +65,7 @@ test('receives an invoice into stock', async ({ page }) => {
   await page.waitForURL(/\/app\/registers\/[0-9a-f-]{36}/);
   await expect(page.getByText('No payments yet.')).toBeVisible();
   await expect(page.getByText('EC-200').first()).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Unit cost' })).toHaveCount(0);
   await expect(page.getByText('GH₵ 100.00').first()).toBeVisible();
 
   await page.goto('/app/stock?view=all');
@@ -72,7 +74,7 @@ test('receives an invoice into stock', async ({ page }) => {
 
 test('pays a service with a post-dated cheque, by its total alone', async ({ page }) => {
   await page.goto('/app/purchases?register=service');
-  await expect(page.locator('input[name="lines.0.qty"]')).toHaveCount(0);
+  for (const gone of ['lines.0.qty', 'supplierId']) await expect(page.locator(`[name="${gone}"]`)).toHaveCount(0);
   await page.fill('input[name="lines.0.description"]', 'Generator repair');
   await page.getByRole('button', { name: 'Add another line' }).click();
   await page.getByRole('button', { name: 'Remove line 2' }).click();
@@ -95,6 +97,20 @@ test('pays a service with a post-dated cheque, by its total alone', async ({ pag
   expect((await api(page, 'POST', `/payments/${cheque.id}/clear`, { clearedOn: day(0) })).status).toBe(400);
   await page.goto('/app/payments');
   await expect(page.getByRole('row').filter({ hasText: '880231' })).toContainText('Post-dated');
+  // The same service again asks first; a different one on the same day does not need to.
+  await page.goto('/app/purchases?register=service');
+  await page.fill('input[name="lines.0.description"]', 'generator  repair');
+  await page.getByLabel('Total amount (GH₵)').fill('320');
+  await page.getByRole('radio', { name: 'Not paid yet' }).click();
+  await page.getByRole('button', { name: 'Save to register' }).click();
+  const same = page.getByRole('dialog', { name: 'Already saved?' });
+  await expect(same).toContainText('Generator repair, GH₵ 320.00');
+  await same.getByRole('button', { name: 'Go back' }).click();
+  await page.goto('/app/registers?register=service');
+  await expect(page.getByRole('columnheader', { name: 'Description' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Paid to' })).toHaveCount(0);
+  await page.goto('/app/suppliers');
+  await expect(page.getByRole('tab')).toHaveText(['Medication suppliers', 'General suppliers']);
 });
 
 test('records medication as an amount only, and warns about saving it twice', async ({ page }) => {

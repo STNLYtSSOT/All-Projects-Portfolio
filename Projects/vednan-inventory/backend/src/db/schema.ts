@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   inet,
@@ -45,6 +46,8 @@ import {
   ROLES,
   SUPPLIER_KINDS,
   UNITS,
+  tidyUnitCost,
+  type SupplierKind,
 } from '@vednan/shared';
 
 /* ---------- Enums ---------- */
@@ -54,7 +57,8 @@ export const locationTypeEnum = pgEnum('location_type', LOCATION_TYPES);
 export const categoryKindEnum = pgEnum('category_kind', CATEGORY_KINDS);
 export const productFormEnum = pgEnum('product_form', PRODUCT_FORMS);
 export const unitEnum = pgEnum('unit', UNITS);
-export const supplierKindEnum = pgEnum('supplier_kind', SUPPLIER_KINDS);
+/** 'service' is no longer used: services and allowances have no supplier. */
+export const supplierKindEnum = pgEnum('supplier_kind', [...SUPPLIER_KINDS, 'service']);
 export const registerEnum = pgEnum('register', REGISTERS);
 export const invoiceStatusEnum = pgEnum('invoice_status', INVOICE_STATUSES);
 export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
@@ -70,6 +74,8 @@ export const auditActionEnum = pgEnum('audit_action', AUDIT_ACTIONS);
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: 'string' });
+/** What one unit cost: finer than a pesewa, see UnitCost in the contract. */
+const unitCost = customType<{ data: string; driverData: string }>({ dataType: () => 'numeric(20, 8)', fromDriver: tidyUnitCost });
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 const day = (name: string) => date(name, { mode: 'string' });
 
@@ -254,7 +260,7 @@ export const suppliers = pgTable(
   {
     id: id(),
     name: varchar('name', { length: 120 }).notNull(),
-    kind: supplierKindEnum('kind').notNull(),
+    kind: supplierKindEnum('kind').$type<SupplierKind>().notNull(),
     phone: varchar('phone', { length: 20 }),
     email: varchar('email', { length: 254 }),
     address: varchar('address', { length: 300 }),
@@ -318,7 +324,7 @@ export const invoiceLines = pgTable(
     productId: uuid('product_id').references(() => products.id, { onDelete: 'restrict' }),
     description: varchar('description', { length: 200 }).notNull(),
     qty: integer('qty').notNull(),
-    unitCost: money('unit_cost').notNull(),
+    unitCost: unitCost('unit_cost').notNull(),
     lineTotal: money('line_total').notNull(),
     batchNo: varchar('batch_no', { length: 40 }),
     expiryDate: day('expiry_date'),
@@ -389,7 +395,7 @@ export const batches = pgTable(
       .references(() => products.id, { onDelete: 'restrict' }),
     batchNo: varchar('batch_no', { length: 40 }).notNull(),
     expiryDate: day('expiry_date').notNull(),
-    unitCost: money('unit_cost').notNull(),
+    unitCost: unitCost('unit_cost').notNull(),
     supplierId: uuid('supplier_id').references(() => suppliers.id),
     invoiceLineId: uuid('invoice_line_id').references(() => invoiceLines.id),
     ...audited(),

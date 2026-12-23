@@ -25,6 +25,7 @@ import {
   RequiredText,
   SignedQty,
   Timestamps,
+  UnitCost,
 } from '../primitives.ts';
 
 /* ---------- Batches and levels ---------- */
@@ -34,7 +35,7 @@ export const Batch = z.object({
   productId: Id,
   batchNo: z.string(),
   expiryDate: IsoDate,
-  unitCost: Money,
+  unitCost: UnitCost,
   supplierId: Id.nullable(),
   invoiceLineId: Id.nullable(),
   ...Timestamps,
@@ -65,7 +66,7 @@ export const StockLevel = z.object({
   locationId: Id,
   locationName: z.string(),
   onHand: z.number().int().min(0),
-  unitCost: Money,
+  unitCost: UnitCost,
   value: Money,
 });
 export type StockLevel = z.infer<typeof StockLevel>;

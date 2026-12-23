@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
-import { blankLine, InvoiceLine, lineAmount, lineRequest, serviceLine, type LineDraft } from '../components/forms/InvoiceLine.tsx';
+import { blankLine, InvoiceLine, lineAmount, lineFor, lineRequest, type LineDraft } from '../components/forms/InvoiceLine.tsx';
 import { paymentDraft, PaymentFields, paymentRequest, type PaymentDraft } from '../components/forms/PaymentFields.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
@@ -33,6 +33,7 @@ function toValues(d: InvoiceDetail, lump: boolean): Values {
     description: l.description,
     qty: l.qty,
     unitCost: l.unitCost,
+    lineTotal: null,
     batchNo: l.batchNo ?? '',
     expiryDate: l.expiryDate ?? '',
     saved: { qty: l.qty, unitCost: l.unitCost, lineTotal: l.lineTotal },
@@ -42,7 +43,7 @@ function toValues(d: InvoiceDetail, lump: boolean): Values {
     invoiceNo: d.invoiceNo ?? '',
     invoiceDate: d.invoiceDate,
     notes: d.notes ?? '',
-    lines: lump || !lines.length ? [{ ...blankLine, description: d.lines[0]?.description ?? 'Medication', unitCost: d.total }] : d.register === 'service' ? lines.map(serviceLine) : lines,
+    lines: lump || !lines.length ? [{ ...blankLine, description: d.lines[0]?.description ?? 'Medication', unitCost: d.total }] : lines.map((l) => lineFor(d.register, l)),
     payments: d.payments
       .filter((p) => p.status === 'pending' || p.status === 'cleared')
       .map((p) => ({ paymentId: p.id, ...paymentDraft(p) })),
@@ -58,7 +59,7 @@ function resolverFor(d: InvoiceDetail, lump: boolean, start: Values, canClear: b
     return {
       register: d.register,
       ...(lump ? { lumpSum: true } : {}),
-      supplierId: nul(v.supplierId),
+      ...(d.register === 'service' ? {} : { supplierId: nul(v.supplierId) }),
       invoiceNo: nul(v.invoiceNo),
       invoiceDate: v.invoiceDate,
       notes: nul(v.notes),
@@ -130,22 +131,24 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
       )}
 
       <Panel title="Details">
-        <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:[&>:last-child]:col-span-2">
+        <div className={`grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:[&>:last-child]:col-span-2 ${d.register === 'service' ? 'sm:[&>:last-child]:col-span-2' : ''}`}>
           <Field label={d.register === 'service' ? 'Date' : 'Purchase date'} error={e.invoiceDate?.message}>
             <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
           </Field>
-          <Field label={d.register === 'service' ? 'Paid to (optional)' : 'Supplier'} error={e.supplierId?.message} className="max-sm:-order-1 max-sm:col-span-2">
-            <select className="select w-full" {...register('supplierId')}>
-              <option value="">{d.register === 'service' ? 'Staff or other' : 'Choose…'}</option>
-              {/* The one already on the entry stays, even if it is on another list. */}
-              {d.supplierId && !suppliers.some((s) => s.id === d.supplierId) && <option value={d.supplierId}>{d.supplierName}</option>}
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {d.register !== 'service' && (
+            <Field label="Supplier" error={e.supplierId?.message} className="max-sm:-order-1 max-sm:col-span-2">
+              <select className="select w-full" {...register('supplierId')}>
+                <option value="">Choose…</option>
+                {/* The one already on the entry stays, even if it is on another list. */}
+                {d.supplierId && !suppliers.some((s) => s.id === d.supplierId) && <option value={d.supplierId}>{d.supplierName}</option>}
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           {lump && (
             <>
               <Field label="Total amount (GH₵)" error={e.lines?.[0]?.unitCost?.message}>
@@ -173,7 +176,7 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
               <InvoiceLine key={f.id} i={i} count={lines.fields.length} form={form as never} reg={d.register} products={products} remove={() => lines.remove(i)} />
             ))}
           </ul>
-          <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => lines.append(blankLine)}>
+          <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => lines.append(lineFor(d.register))}>
             <Plus className="size-4" /> Add another line
           </button>
         </section>
@@ -229,10 +232,10 @@ function EditScreen({ id }: { id: string }) {
       />
       {error ? (
         <div className="alert alert-error alert-soft">{isApiError(error, 'NOT_FOUND') ? 'This entry does not exist.' : error.message}</div>
-      ) : !d || !suppliers.data || !products.data || !banks.data ? (
+      ) : !d || (suppliers.isEnabled && !suppliers.data) || !products.data || !banks.data ? (
         <TableSkeleton rows={5} />
       ) : allowed ? (
-        <EditForm d={d} suppliers={suppliers.data.data} products={products.data.data} />
+        <EditForm d={d} suppliers={suppliers.data?.data ?? []} products={products.data.data} />
       ) : (
         <EmptyState icon={ShieldX} title="This entry cannot be edited" text={d.status === 'voided' ? 'It was deleted. Restore it first.' : 'Your role cannot change this entry.'} />
       )}

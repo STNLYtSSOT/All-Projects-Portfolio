@@ -67,7 +67,7 @@ export const UNITS = [
 export const Unit = z.enum(UNITS);
 export type Unit = z.infer<typeof Unit>;
 
-export const SUPPLIER_KINDS = ['medical', 'general', 'service'] as const;
+export const SUPPLIER_KINDS = ['medical', 'general'] as const;
 export const SupplierKind = z.enum(SUPPLIER_KINDS);
 export type SupplierKind = z.infer<typeof SupplierKind>;
 

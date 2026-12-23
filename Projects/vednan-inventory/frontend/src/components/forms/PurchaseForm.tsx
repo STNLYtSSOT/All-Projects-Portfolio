@@ -6,13 +6,13 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreateInvoiceRequest, formatGHS, fromPesewas, toPesewas, type CreateInvoiceParsed, type InvoiceDetail, type InvoiceListItem, type Register } from '@vednan/shared';
+import { CreateInvoiceRequest, formatGHS, fromPesewas, lineCosts, toPesewas, type CreateInvoiceParsed, type InvoiceDetail, type InvoiceListItem, type Register } from '@vednan/shared';
 import { CheckCircle2, PackagePlus, Plus, Save } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
-import { blankLine, InvoiceLine, lineAmount, lineRequest, serviceLine, type LineDraft } from './InvoiceLine.tsx';
+import { blankLine, InvoiceLine, lineAmount, lineFor, lineRequest, type LineDraft } from './InvoiceLine.tsx';
 import { modeDefaults, modeErrors, ModeOfPayment, modePayments, type ModeDraft } from './PaymentFields.tsx';
 import { applyServerErrors, Field, Modal } from '../ui/form.tsx';
 import { Panel, Segmented } from '../ui/list.tsx';
@@ -42,12 +42,15 @@ const amountLine = (amount: string): LineDraft => ({ ...blankLine, description: 
 /** The lines to save, whichever way it is entered. */
 const linesOf = (v: FormValues) => (isAmountOnly(v) ? [amountLine(v.amount)] : v.lines);
 
-/** Entries already saved with the same supplier, date and total. Null when there is no supplier to go by. */
+const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** An entry already saved with the same supplier, date and total. Services have no supplier, so there the first description must match. */
 async function findSame(body: CreateInvoiceParsed): Promise<InvoiceListItem | null> {
-  if (!body.supplierId) return null;
-  const total = body.lines.reduce((s, l) => s + Math.round(toPesewas(l.unitCost) * l.qty), 0);
-  const { data } = await api('listInvoices', { query: { supplierId: body.supplierId, from: body.invoiceDate, to: body.invoiceDate, limit: 100 } });
-  return data.find((i) => i.status !== 'voided' && toPesewas(i.total) === total) ?? null;
+  const total = body.lines.reduce((s, l) => s + toPesewas(lineCosts(l).lineTotal), 0);
+  const first = body.lines[0]!.description;
+  const same = body.supplierId ? { supplierId: body.supplierId } : { register: body.register };
+  const { data } = await api('listInvoices', { query: { ...same, from: body.invoiceDate, to: body.invoiceDate, limit: 100 } });
+  return data.find((i) => i.status !== 'voided' && toPesewas(i.total) === total && (body.supplierId || plain(i.summary.replace(/ \+ \d+ more$/, '')) === plain(first))) ?? null;
 }
 
 /** Form boxes hold '' for "nothing"; the contract wants null or a missing key. */
@@ -57,7 +60,7 @@ function toRequest(v: FormValues, canClear: boolean): unknown {
   const lines = linesOf(v);
   return {
     register: v.register,
-    supplierId: nul(v.supplierId),
+    supplierId: v.register === 'service' ? null : nul(v.supplierId),
     invoiceNo: nul(v.invoiceNo),
     invoiceDate: v.invoiceDate,
     notes: nul(v.notes),
@@ -97,7 +100,7 @@ function resolverFor(canClear: boolean, canPay: boolean): Resolver<FormValues, u
 
 /** Whether anything worth keeping has been entered. Dates and switches alone are not. */
 const hasContent = (v: FormValues) =>
-  Boolean(v.supplierId || v.invoiceNo || v.notes || v.amount || v.mode || v.lines.length > 1) || v.lines.some((l) => l.productId || l.description || l.unitCost || l.batchNo || l.expiryDate || l.qty !== 1);
+  Boolean(v.supplierId || v.invoiceNo || v.notes || v.amount || v.mode || v.lines.length > 1) || v.lines.some((l) => l.productId || l.description || l.unitCost || l.lineTotal || l.batchNo || l.expiryDate || l.qty !== 1);
 
 interface PurchaseFormProps {
   /** The types to choose from. With only one there is no choice to show. */
@@ -120,7 +123,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
 
   const form = useForm<FormValues, unknown, CreateInvoiceParsed>({
     resolver: resolverFor(can('cheques.clear'), can('payments.record')),
-    defaultValues: { register: startRegister, supplierId: start?.supplierId ?? '', invoiceNo: '', invoiceDate: todayIso(), notes: '', amountOnly: !can('invoices.receive') || !!start?.amountOnly, amount: '', lines: [blankLine], receiveNow: true, locationId: '', ...modeDefaults() },
+    defaultValues: { register: startRegister, supplierId: start?.supplierId ?? '', invoiceNo: '', invoiceDate: todayIso(), notes: '', amountOnly: !can('invoices.receive') || !!start?.amountOnly, amount: '', lines: [lineFor(startRegister)], receiveNow: true, locationId: '', ...modeDefaults() },
   });
   const { register, control, handleSubmit, setValue, setError, getValues, reset, formState } = form;
   useEffect(() => {
@@ -151,8 +154,8 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
   const changeRegister = (r: Register) => {
     setValue('register', r);
     setValue('supplierId', '');
-    // Services show only a total, so a hidden quantity must not multiply it.
-    if (r === 'service') setValue('lines', getValues('lines').map(serviceLine));
+    // Each type is priced its own way, so what was typed is carried over to the boxes it shows.
+    setValue('lines', getValues('lines').map((l) => lineFor(r, l)));
   };
 
   const [same, setSame] = useState<{ entry: InvoiceListItem; body: CreateInvoiceParsed; again: boolean } | null>(null);
@@ -171,7 +174,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
       setFormError(null);
       setSaved(inv);
       // The next receipt is usually from the same day.
-      reset({ ...form.formState.defaultValues, register: inv.register, supplierId: '', invoiceDate: inv.invoiceDate, amountOnly: true, locationId: getValues('locationId') } as FormValues);
+      reset({ ...form.formState.defaultValues, register: inv.register, lines: [lineFor(inv.register)], supplierId: '', invoiceDate: inv.invoiceDate, amountOnly: true, locationId: getValues('locationId') } as FormValues);
       toTop();
     },
     onError: (err) => {
@@ -237,17 +240,19 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
         )}
 
         <Panel title="Invoice">
-          <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:[&>:first-child]:col-span-2 max-sm:[&>:last-child]:col-span-2">
-            <Field label={reg === 'service' ? 'Paid to (optional)' : 'Supplier'} hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
-              <select className="select w-full" {...register('supplierId')}>
-                <option value="">{reg === 'service' ? 'Staff or other' : 'Choose…'}</option>
-                {suppliers.data?.data.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+          <div className={`grid grid-cols-2 gap-4 max-sm:gap-3 ${reg === 'service' ? '[&>:last-child]:col-span-2' : 'max-sm:[&>:first-child]:col-span-2 max-sm:[&>:last-child]:col-span-2'}`}>
+            {reg !== 'service' && (
+              <Field label="Supplier" hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
+                <select className="select w-full" {...register('supplierId')}>
+                  <option value="">Choose…</option>
+                  {suppliers.data?.data.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field label={reg === 'service' ? 'Reference (optional)' : 'Invoice number'} error={e.invoiceNo?.message}>
               <input className="input w-full font-mono" {...register('invoiceNo')} placeholder={reg === 'service' ? 'Voucher no.' : 'INV-1234'} />
             </Field>
@@ -278,7 +283,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
               ))}
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-5">
-              <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(blankLine)}>
+              <button type="button" className="btn btn-ghost btn-sm -ml-3" onClick={() => lines.append(lineFor(reg))}>
                 <Plus className="size-4" /> Add another line
               </button>
               {/* A single line already shows it as its own total. */}
@@ -357,10 +362,13 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
             <p>This looks like one you’ve already saved. Save anyway?</p>
             <p className="bg-base-200 mt-4 rounded-xl px-4 py-3 text-sm">
               <span className="block font-medium">
-                {same.entry.supplierName}, {formatGHS(same.entry.total)}
+                {same.entry.supplierName ?? same.entry.summary}, {formatGHS(same.entry.total)}
               </span>
               <span className="text-muted">
-                {formatDate(same.entry.invoiceDate)} · {same.entry.invoiceNo ? `Invoice ${same.entry.invoiceNo}` : 'No invoice number'} · {same.entry.summary}
+                {(same.entry.supplierName
+                  ? [formatDate(same.entry.invoiceDate), same.entry.invoiceNo ? `Invoice ${same.entry.invoiceNo}` : 'No invoice number', same.entry.summary]
+                  : [formatDate(same.entry.invoiceDate), same.entry.invoiceNo ? `Reference ${same.entry.invoiceNo}` : 'No reference']
+                ).join(' · ')}
               </span>
             </p>
           </>
