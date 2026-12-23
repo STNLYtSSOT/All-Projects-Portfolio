@@ -214,6 +214,39 @@ test('downloads reports as Excel and PDF', async ({ page }) => {
   }
 });
 
+test('reports on dates chosen from the calendar button', async ({ page }) => {
+  await page.goto('/app/reports?report=supplier-summary');
+  await expect(page.getByRole('radio', { name: 'Custom' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose dates' }).click();
+  const popUp = page.getByRole('dialog', { name: 'Choose dates' });
+  const show = popUp.getByRole('button', { name: 'Show report' });
+
+  // Typed, and an end before the start is not accepted.
+  await popUp.getByLabel('From').fill('2025-03-10');
+  await popUp.getByLabel('To', { exact: true }).fill('2025-03-02');
+  await expect(popUp.getByRole('alert')).toHaveText('This is before the From date.');
+  await expect(show).toBeDisabled();
+
+  // Picked on the calendar, last day first.
+  await expect(popUp.getByText('March 2025')).toBeVisible();
+  await popUp.getByRole('button', { name: 'Next month' }).click();
+  await popUp.getByRole('button', { name: '20 Apr 2025', exact: true }).click();
+  await expect(show).toBeDisabled();
+  await popUp.getByRole('button', { name: 'Previous month' }).click();
+  await popUp.getByRole('button', { name: '5 Mar 2025', exact: true }).click();
+  await expect(popUp.getByLabel('From')).toHaveValue('2025-03-05');
+  await expect(popUp.getByLabel('To', { exact: true })).toHaveValue('2025-04-20');
+  await show.click();
+  await expect(popUp).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Change dates: 5 Mar 2025 to 20 Apr 2025' })).toBeVisible();
+  await expect(page.getByText('Nothing in this period.')).toBeVisible();
+
+  // Another period replaces it.
+  await page.getByRole('radio', { name: 'This year' }).click();
+  await expect(page.getByRole('button', { name: 'Choose dates' })).toBeVisible();
+  await expect(page).toHaveURL(/reports\?report=supplier-summary$/);
+});
+
 test('finds the work in the audit log', async ({ page }) => {
   await page.goto('/app/audit');
   await expect(page.getByRole('button', { name: /^Received Ama Owusu · Invoice/ }).first()).toBeVisible();

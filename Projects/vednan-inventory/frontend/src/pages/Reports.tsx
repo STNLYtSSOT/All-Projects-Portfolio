@@ -9,6 +9,7 @@ import { CalendarRange, FileSpreadsheet, FileText, Printer } from 'lucide-react'
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { SpendChart, type SpendView } from '../components/charts/SpendChart.tsx';
+import { DateRangeModal } from '../components/forms/DateRangeModal.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { PageHeader, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
@@ -78,8 +79,11 @@ function ReportsScreen() {
   const allowed = can('reports.export') ? REPORT_NAMES : REPORT_NAMES.filter((n) => (STOCK_REPORTS as readonly string[]).includes(n));
   const { values, set } = useListParams(['report', 'period', 'from', 'to'] as const);
   const name: ReportName = allowed.find((n) => n === values.report) ?? allowed[0]!;
-  const period: Period = (['month', '90d', 'year', 'all', 'custom'] as const).find((p) => p === values.period) ?? 'year';
+  const asked = (['month', '90d', 'year', 'all', 'custom'] as const).find((p) => p === values.period) ?? 'year';
+  const period: Period = asked === 'custom' && !(values.from && values.to) ? 'year' : asked;
   const range = periodRange(period, { from: values.from, to: values.to });
+  const rangeText = range.from && range.to ? `${formatDate(range.from)} to ${formatDate(range.to)}` : 'All time';
+  const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [spendView, setSpendView] = useState<SpendView>('chart');
   const [exportError, setExportError] = useState<string | null>(null);
@@ -136,26 +140,30 @@ function ReportsScreen() {
 
         <div className="min-w-0 space-y-6">
           <div className="flex flex-wrap items-center gap-3 print:hidden">
-            <CalendarRange className="text-muted size-4" />
+            <button type="button" className={`btn btn-sm ${period === 'custom' ? 'btn-neutral' : 'btn-square'}`} onClick={() => setChoosing(true)} aria-label={period === 'custom' ? `Change dates: ${rangeText}` : 'Choose dates'} title="Choose dates">
+              <CalendarRange className="size-4" />
+              {period === 'custom' && rangeText}
+            </button>
             <Segmented<Period>
               label="Period"
               value={period}
-              onChange={(p) => set({ period: p === 'year' ? undefined : p })}
+              onChange={(p) => set({ period: p === 'year' ? undefined : p, from: undefined, to: undefined })}
               options={[
                 { value: 'month', label: 'This month' },
                 { value: '90d', label: '90 days' },
                 { value: 'year', label: 'This year' },
                 { value: 'all', label: 'All time' },
-                { value: 'custom', label: 'Custom' },
               ]}
             />
-            {period === 'custom' && (
-              <div className="flex items-center gap-2">
-                <input type="date" className="input input-sm w-36" aria-label="From" value={values.from ?? ''} max={values.to} onChange={(e) => set({ from: e.target.value || undefined, period: 'custom' })} />
-                <span className="text-muted text-sm">to</span>
-                <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined, period: 'custom' })} />
-              </div>
-            )}
+            <DateRangeModal
+              open={choosing}
+              start={range}
+              onClose={() => setChoosing(false)}
+              onApply={(dates) => {
+                set({ period: 'custom', ...dates });
+                setChoosing(false);
+              }}
+            />
           </div>
 
           {r && name === 'monthly-spend' && r.rows.length > 0 && (
@@ -174,7 +182,7 @@ function ReportsScreen() {
               <div>
                 <h3 className="text-[15px] font-semibold">{r?.title ?? INFO[name].title}</h3>
                 <p className="text-muted text-xs">
-                  {range.from || range.to ? `${formatDate(range.from) || 'Start'} to ${formatDate(range.to) || 'today'}` : 'All time'}
+                  {rangeText}
                   {r && ` · generated ${formatDateTime(r.generatedAt)}`}
                 </p>
               </div>
