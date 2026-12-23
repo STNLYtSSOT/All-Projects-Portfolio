@@ -32,6 +32,46 @@ test.describe('accounts', () => {
     for (const text of ['Ernest Chemists Ltd', '780.00', 'Cheque', '770155', 'Pending', 'Yaw Mensah']) await expect(row).toContainText(text);
   });
 
+  test('adds an entry in a pop-up over the register', async ({ page }) => {
+    await page.goto('/app/registers?register=general');
+    const popUp = page.getByRole('dialog', { name: 'New entry' });
+    const ask = page.getByRole('dialog', { name: 'Discard this entry?' });
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await expect(popUp).toBeVisible();
+    // It is already on this register, so there is no type to choose.
+    await expect(popUp.getByRole('radiogroup', { name: 'Type' })).toHaveCount(0);
+    // Nothing typed: it just closes.
+    await page.keyboard.press('Escape');
+    await expect(popUp).toBeHidden();
+
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await popUp.locator('input[name="lines.0.description"]').fill('Printer paper');
+    await popUp.locator('input[name="lines.0.unitCost"]').fill('47.10');
+    // Esc (twice, which browsers let through), the blurred page and the cross all ask first.
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeHidden();
+    await expect(popUp).toBeVisible();
+    await page.mouse.click(4, 300);
+    await ask.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(popUp.locator('input[name="lines.0.description"]')).toHaveValue('Printer paper');
+    await popUp.locator('select[name=supplierId]').selectOption({ label: 'Accra Office World' });
+    await popUp.getByRole('radio', { name: 'Not paid yet' }).click();
+    await popUp.getByRole('button', { name: 'Save to register' }).click();
+    await expect(popUp).toBeHidden();
+    await expect(page).toHaveURL(/\/app\/registers\?register=general$/);
+    await expect(page.getByRole('status').filter({ hasText: 'Saved Accra Office World' })).toContainText('47.10');
+    await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await expect(popUp.locator('input[name="lines.0.description"]')).toHaveValue('');
+    await popUp.locator('input[name="lines.0.description"]').fill('Mistake');
+    await popUp.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await ask.getByRole('button', { name: 'Discard' }).click();
+    await expect(popUp).toBeHidden();
+  });
+
   test('downloads the registers as PDF and Excel', async ({ page }) => {
     await page.goto('/app/registers');
     for (const [name, ext, magic] of [['PDF', 'pdf', '%PDF'], ['Excel', 'xlsx', 'PK']] as const) {

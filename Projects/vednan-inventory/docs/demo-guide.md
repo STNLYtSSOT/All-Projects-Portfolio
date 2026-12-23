@@ -35,7 +35,7 @@ The sign-in page has buttons that fill these in.
    - **Counts & adjustments → Stock counts**: start a count, type what is on the shelf, submit.
 2. **Accounts (yaw)**
    - **Purchases**: medication here is an amount only, so nothing is added to stock. An administrator can choose between **Add to stock** and **Amount only**. Then open it and use **Edit** to correct the amount.
-   - **Registers**: payment, bank, cheque number, date cleared and who entered it. Search by cheque number, and export all three registers as PDF or Excel.
+   - **Registers**: payment, bank, cheque number, date cleared and who entered it. Search by cheque number, add one with **New entry**, and export all three registers as PDF or Excel.
    - **Payments & cheques**: the cheques not yet cleared. Mark one cleared.
    - Open an unpaid invoice from **Registers** and record a MoMo payment.
 3. **Manager (kwame)**

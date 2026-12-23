@@ -5,8 +5,9 @@
  */
 import { ArrowLeft, X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ease } from '../../lib/motion.ts';
+import { Modal } from './form.tsx';
 
 interface PopUpProps {
   open: boolean;
@@ -22,14 +23,17 @@ interface PopUpProps {
   footer?: ReactNode;
   /** Changing it scrolls the content back to the top. */
   scrollKey?: string;
+  /** Asks this before closing, when `needed` says something would be lost. */
+  discard?: { question: string; needed: () => boolean };
   children: ReactNode;
 }
 
-export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer, scrollKey, children }: PopUpProps) {
+export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer, scrollKey, discard, children }: PopUpProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -57,10 +61,32 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
   }, [scrollKey]);
 
   // React passes a nested dialog's close event up to this one, so only our own counts.
-  const own = (e: React.SyntheticEvent) => e.target === e.currentTarget && open && onClose();
+  const own = (e: React.SyntheticEvent) => e.target === e.currentTarget && open;
+  /** Closes, or asks first. Says whether it closed. */
+  const tryClose = () => {
+    if (discard?.needed()) {
+      setAsking(true);
+      return false;
+    }
+    onClose();
+    return true;
+  };
 
   return (
-    <dialog ref={ref} className="modal modal-middle open:backdrop-blur-md" onClose={own} aria-label={title}>
+    <dialog
+      ref={ref}
+      className="modal modal-middle open:backdrop-blur-md"
+      onCancel={(e) => {
+        if (!own(e)) return;
+        e.preventDefault();
+        tryClose();
+      }}
+      onClose={(e) => {
+        // A browser may close it without asking, on a second Esc. Then it comes back with the question.
+        if (own(e) && !tryClose()) ref.current?.showModal();
+      }}
+      aria-label={title}
+    >
       <div ref={box} className="modal-box bg-base-100 flex h-[calc(100dvh-2rem)] max-h-none w-[calc(100vw-1.5rem)] max-w-6xl flex-col overflow-hidden p-0 sm:h-[86dvh] sm:w-11/12">
         <header className="border-base-300 flex shrink-0 items-center gap-3 border-b px-4 py-3 sm:px-6">
           {onBack && (
@@ -72,21 +98,54 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
             <h3 className="truncate text-lg font-semibold">{title}</h3>
             {sub && <p className="text-muted truncate text-xs">{sub}</p>}
           </div>
-          <button type="button" className="btn btn-ghost btn-circle btn-sm" onClick={onClose} aria-label="Close">
+          <button type="button" className="btn btn-ghost btn-circle btn-sm" onClick={tryClose} aria-label="Close">
             <X className="size-4" />
           </button>
         </header>
         {toolbar && <div className="border-base-300 shrink-0 border-b px-4 py-3 sm:px-6">{toolbar}</div>}
-        <div ref={body} className="min-h-0 flex-1 overflow-auto overscroll-contain">
+        <div ref={body} data-scroll className="min-h-0 flex-1 overflow-auto overscroll-contain">
           {children}
         </div>
         {footer && <footer className="border-base-300 shrink-0 border-t px-4 pb-3 sm:px-6">{footer}</footer>}
       </div>
-      <form method="dialog" className="modal-backdrop">
+      <form
+        method="dialog"
+        className="modal-backdrop"
+        onSubmit={(e) => {
+          e.preventDefault();
+          tryClose();
+        }}
+      >
         <button type="submit" tabIndex={-1} aria-hidden>
           close
         </button>
       </form>
+      {discard && (
+        <Modal
+          open={asking}
+          onClose={() => setAsking(false)}
+          title={discard.question}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="btn btn-error"
+                onClick={() => {
+                  setAsking(false);
+                  onClose();
+                }}
+              >
+                Discard
+              </button>
+            </>
+          }
+        >
+          <p>What you’ve typed will be lost.</p>
+        </Modal>
+      )}
     </dialog>
   );
 }
