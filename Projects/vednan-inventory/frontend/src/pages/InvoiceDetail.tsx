@@ -17,7 +17,7 @@ import { formatDate, formatDateTime, formatInt, METHOD_LABEL, REGISTER_LABEL } f
 import { useCan } from '../lib/session.tsx';
 
 function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of ['invoice', 'invoices', 'products', 'product', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
+  for (const k of ['invoice', 'invoices', 'products', 'product', 'alerts', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
 }
 
 function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: () => void; invoiceId: string }) {

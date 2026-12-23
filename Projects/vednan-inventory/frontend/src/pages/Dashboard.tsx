@@ -4,18 +4,18 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { formatGHS, toPesewas, type DashboardSummary, type MonthlySpend } from '@vednan/shared';
-import { ArrowDownRight, ArrowUpRight, Banknote, ReceiptText, Wallet, type LucideIcon } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { ArrowDownRight, ArrowUpRight, Banknote, ReceiptText, Wallet } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApprovalsWaiting } from '../components/ApprovalsWaiting.tsx';
 import { SpendChart } from '../components/charts/SpendChart.tsx';
 import { RecentEntries } from '../components/RecentEntries.tsx';
-import { CountUp } from '../components/ui/CountUp.tsx';
+import { KpiTile, type Tile } from '../components/ui/KpiTile.tsx';
 import { Panel } from '../components/ui/list.tsx';
 import { api } from '../lib/api.ts';
-import { formatInt, formatMonth } from '../lib/format.ts';
-import { app, ease } from '../lib/motion.ts';
+import { formatMonth } from '../lib/format.ts';
+import { ease } from '../lib/motion.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 import { monthNumber, RECENT, spendFor, sumSpend, yearsIn, type SpendPeriod } from '../lib/spendPeriod.ts';
 
@@ -24,41 +24,14 @@ function greeting(d = new Date()) {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-type Tile = { label: string; /** Counts up to this figure. */ value: number; money?: boolean; note: string; icon: LucideIcon; to: string; warn?: boolean };
-
 function tiles(k: DashboardSummary['kpis'], canMoney: boolean): Tile[] {
   const records: Tile = { label: 'Purchase records', value: k.purchaseCount, note: 'Entries in all three registers', icon: ReceiptText, to: '/app/registers' };
   if (!canMoney) return [records];
   return [
     { label: 'Combined expenditure', value: Number(k.combinedSpend), money: true, note: 'Medication, general items and services', icon: Wallet, to: '/app/reports?report=monthly-spend&period=all' },
     records,
-    { label: 'Cheques pending', value: k.pendingCheques.count, note: k.pendingCheques.count ? `${formatGHS(k.pendingCheques.amount)} not yet cleared` : 'All cheques cleared', icon: Banknote, to: '/app/payments', warn: k.pendingCheques.count > 0 },
+    { label: 'Cheques pending', value: k.pendingCheques.count, note: k.pendingCheques.count ? `${formatGHS(k.pendingCheques.amount)} not yet cleared` : 'All cheques cleared', icon: Banknote, to: '/app/payments', tone: k.pendingCheques.count ? 'warn' : undefined },
   ];
-}
-
-function KpiTile({ t, i }: { t: Tile; i: number }) {
-  const reduce = useReducedMotion();
-  const body = (
-    <div className="card-body gap-2 p-5">
-      <div className="flex items-start justify-between">
-        <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">{t.label}</p>
-        <span className="border-base-300 bg-base-100 grid size-8 place-items-center rounded-full border">
-          <t.icon className="size-4" strokeWidth={1.5} />
-        </span>
-      </div>
-      <p className="font-display text-2xl font-semibold tabular-nums">
-        <CountUp value={t.value} format={t.money ? (n) => formatGHS(n.toFixed(2)) : (n) => formatInt(Math.round(n))} duration={0.9} />
-      </p>
-      <span className={`w-fit rounded-full px-2 py-0.5 text-xs ${t.warn ? 'bg-warning/20' : 'bg-primary/35'}`}>{t.note}</span>
-    </div>
-  );
-  return (
-    <motion.div initial={reduce ? false : { opacity: 0, y: app.rise }} animate={{ opacity: 1, y: 0 }} transition={{ duration: app.duration, ease, delay: i * app.stagger }}>
-      <Link to={t.to} className="card border-base-300 bg-base-200/60 hover:border-accent/50 h-full border transition-colors">
-        {body}
-      </Link>
-    </motion.div>
-  );
 }
 
 function SpendDelta({ now, last }: { now: string; last: string }) {

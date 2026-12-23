@@ -101,7 +101,7 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
   const save = useMutation({
     mutationFn: (body: CreateInvoiceParsed) => api('createInvoice', { body }),
     onSuccess: (inv) => {
-      for (const k of ['invoices', 'products', 'product', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['invoices', 'products', 'product', 'alerts', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
       navigate(`/app/registers/${inv.id}`, { state: { created: true } });
     },
     onError: (err) => {

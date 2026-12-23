@@ -42,8 +42,51 @@ test('receives an invoice into stock', async ({ page }) => {
   await expect(page.getByText('EC-200').first()).toBeVisible();
   await expect(page.getByText('GH₵ 100.00').first()).toBeVisible();
 
+  await page.goto('/app/stock?view=all');
+  await expect(page.getByRole('dialog').getByRole('row').filter({ hasText: 'Amoxicillin' })).toContainText('400');
+});
+
+test('works through the stock pop-up and comes back to the same place', async ({ page }) => {
   await page.goto('/app/stock');
-  await expect(page.getByRole('row').filter({ hasText: 'Amoxicillin' })).toContainText('400');
+  const main = page.getByRole('main');
+  for (const label of ['Stock value', 'Needs reordering', 'Expiring in 30 days or less']) await expect(main.getByText(label, { exact: true }).first()).toBeVisible();
+  await main.getByRole('button', { name: /^Expiring in 30 days or less/ }).click();
+  await expect(main.getByRole('radio', { name: /^Expiring soon \(90 days\)/ })).toBeChecked();
+
+  // Clicking the short table opens the full one; the page behind stays where it was.
+  await main.getByRole('heading', { name: 'All stock' }).scrollIntoViewIfNeeded();
+  const before = await page.evaluate('window.scrollY');
+  await main.getByRole('row').filter({ hasText: 'Amoxicillin' }).last().click();
+  const popUp = page.getByRole('dialog', { name: 'All stock' });
+  await expect(popUp).toBeVisible();
+  await popUp.getByPlaceholder('Search name, strength or barcode').fill('para');
+  await expect(popUp.locator('tbody tr')).toHaveCount(1);
+  await popUp.getByRole('button', { name: 'Paracetamol' }).first().click();
+
+  const details = page.getByRole('dialog', { name: 'Product details' });
+  await expect(details.getByText('Movement history')).toBeVisible();
+  // A form opened inside the pop-up closes on its own.
+  await details.getByRole('button', { name: 'Edit' }).click();
+  await page.keyboard.press('Escape');
+  await expect(details.getByText('Movement history')).toBeVisible();
+  await details.getByRole('button', { name: 'Back' }).click();
+  await expect(popUp.locator('tbody tr')).toHaveCount(1);
+  // Clearing the search keeps the pop-up open.
+  await popUp.getByRole('button', { name: 'Clear search' }).click();
+  await expect(popUp.locator('tbody tr').nth(1)).toBeVisible();
+  await popUp.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate('window.scrollY')).toBe(before);
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test('the search at the top opens the stock pop-up', async ({ page }) => {
+  await page.goto('/app');
+  await page.getByLabel('Search products and batches').fill('para');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'All stock' }).locator('tbody tr')).toHaveCount(1);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Combined expenditure' }).or(page.getByText('Combined expenditure'))).toBeVisible();
 });
 
 test('downloads reports as Excel and PDF', async ({ page }) => {

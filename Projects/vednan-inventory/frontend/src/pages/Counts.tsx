@@ -210,6 +210,7 @@ function AdjustmentsTab() {
   const done = () => {
     void qc.invalidateQueries({ queryKey: ['adjustments'] });
     void qc.invalidateQueries({ queryKey: ['products'] });
+    void qc.invalidateQueries({ queryKey: ['alerts'] });
     void qc.invalidateQueries({ queryKey: ['dashboard'] });
   };
   const approve = useMutation({

@@ -7,7 +7,7 @@ test('reads but cannot change anything', async ({ page }) => {
   await page.goto('/app');
   expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Registers', 'Payments & cheques', 'Suppliers', 'Reports']);
   await page.goto('/app/stock');
-  await expect(page.getByRole('row').filter({ hasText: 'Paracetamol' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Paracetamol' }).last()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add product' })).toHaveCount(0);
   await page.goto('/app/payments');
   await expect(page.getByRole('button', { name: 'Payment actions' })).toHaveCount(0);

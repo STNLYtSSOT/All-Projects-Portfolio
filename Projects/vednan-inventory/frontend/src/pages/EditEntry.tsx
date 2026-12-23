@@ -117,7 +117,7 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
   const save = useMutation({
     mutationFn: (body: UpdateInvoiceRequest) => api('updateInvoice', { params: { id: d.id }, body }),
     onSuccess: () => {
-      for (const k of ['invoice', 'invoices', 'products', 'product', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['invoice', 'invoices', 'products', 'product', 'alerts', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
       navigate(`/app/registers/${d.id}`, { state: { edited: true }, replace: true });
     },
     onError: (err) => {

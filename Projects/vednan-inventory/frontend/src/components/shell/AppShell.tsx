@@ -200,7 +200,7 @@ function TopBar({ title }: { title: string }) {
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
     const q = search.current?.value.trim();
-    if (q) navigate(`/app/stock?q=${encodeURIComponent(q)}`);
+    if (q) navigate(`/app/stock?view=all&q=${encodeURIComponent(q)}`);
   };
   return (
     <header className="border-base-300 bg-base-100/85 sticky top-0 z-20 flex h-16 items-center gap-2 border-b px-4 backdrop-blur-md sm:px-6">

@@ -41,8 +41,8 @@ test.describe('administrator', () => {
   });
 
   test('keeps a separate minimum for the counter', async ({ page }) => {
-    await page.goto('/app/stock');
-    await page.getByRole('link', { name: 'Paracetamol' }).first().click();
+    await page.goto('/app/stock?view=all');
+    await page.getByRole('dialog', { name: 'All stock' }).getByRole('button', { name: 'Paracetamol' }).first().click();
     await page.getByRole('button', { name: 'Change the minimum at Pharmacy counter' }).click();
     await page.getByLabel('Warn at').fill('50');
     await page.getByRole('button', { name: 'Save' }).click();
@@ -76,8 +76,9 @@ test.describe('storekeeper', () => {
   test('tops up the pharmacy counter from the alert', async ({ page }) => {
     await page.goto('/app');
     const before = (await api(page, 'GET', '/products?q=Paracetamol')).json.data[0].onHand as number;
-    const alert = (await api(page, 'GET', '/alerts/places')).json.find((a: { locationName: string }) => a.locationName === 'Pharmacy counter');
-    await page.goto(`/app/transfer?from=${alert.fromLocationId}&to=${alert.locationId}&product=${alert.productId}`);
+    await page.goto('/app/stock');
+    await page.getByRole('radio', { name: /^Top up from another place/ }).click();
+    await page.getByRole('link', { name: /^Move Paracetamol.* to Pharmacy counter$/ }).click();
     await expect(page.getByLabel('Product, line 1')).toContainText('Paracetamol');
     await page.getByLabel('Quantity, line 1').fill('80');
     await expect(page.getByText('1 product ready to move.')).toBeVisible();
@@ -87,9 +88,10 @@ test.describe('storekeeper', () => {
     const p = (await api(page, 'GET', '/products?q=Paracetamol')).json.data[0];
     expect(p.onHand).toBe(before);
     expect(p.byLocation.find((l: { locationName: string }) => l.locationName === 'Pharmacy counter').onHand).toBe(80);
-    await page.goto('/app/stock');
+    await page.goto('/app/stock?view=all');
+    const rows = page.getByRole('dialog').locator('tbody tr');
     await page.getByLabel('Place').selectOption({ label: 'Pharmacy counter' });
-    await expect(page.locator('tbody tr')).toHaveCount(1);
-    await expect(page.locator('tbody tr').first()).toContainText('80');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('80');
   });
 });

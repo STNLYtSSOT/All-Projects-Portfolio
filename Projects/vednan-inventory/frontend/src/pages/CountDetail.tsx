@@ -65,6 +65,7 @@ export function CountDetailPage() {
     onSuccess: (n) => {
       done(n, 'Approved. Differences are now posted to stock.');
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['alerts'] });
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: fail,
