@@ -35,8 +35,8 @@ const DEMO_ACCOUNTS = [
 
 function messageFor(err: unknown, method: Method): string {
   if (isApiError(err, 'ACCOUNT_LOCKED')) return 'Too many wrong attempts. The account is locked for 15 minutes, and your administrator has been told.';
-  if (isApiError(err, 'ACCOUNT_DISABLED')) return 'This account is disabled. Ask your administrator.';
-  if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator to approve this one.';
+  if (isApiError(err, 'ACCOUNT_DISABLED')) return 'Your access has been removed. Ask an administrator.';
+  if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator.';
   if (isApiError(err, 'RATE_LIMITED')) return 'Too many attempts from this network. Wait a minute and try again.';
   if (isApiError(err, 'INVALID_CREDENTIALS') && err.fields.totp) return 'That code is not right. Codes change every 30 seconds; try the newest one.';
   if (isApiError(err, 'INVALID_CREDENTIALS')) return method === 'pin' ? 'Wrong username or PIN.' : 'Wrong username or password.';

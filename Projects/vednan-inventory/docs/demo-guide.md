@@ -46,7 +46,7 @@ The sign-in page has buttons that fill these in.
    - **Payments & cheques**: click a payment to see it over the blurred page. **Edit** it there, or **Delete** it with a reason and press **Undo**. The **Deleted** filter keeps it for later.
    - Open an entry from **Registers** and choose **Delete**. It lists the payments and stock that go with it, and **Restore** brings them all back.
    - **Suppliers**: medication and general suppliers are separate lists, and each form only offers its own list.
-   - **Users & settings**: add a staff member and see the one-time PIN; approve a device; change the alert settings.
+   - **Users & settings**: add a staff member with a first password. Press **Edit** on someone to reset their password or remove their access, with a reason; both show in the audit log. Change your own password there or from the menu under your name.
 
 ## What to ask the client
 

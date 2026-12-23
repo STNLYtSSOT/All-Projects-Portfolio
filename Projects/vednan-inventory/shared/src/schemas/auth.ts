@@ -96,24 +96,30 @@ export type UserListQuery = z.infer<typeof UserListQuery>;
 /** A blank email box means no email. */
 const OptionalEmail = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.email().nullable());
 
+/** The username is the first thing anyone would try. */
+export const holdsUsername = (password: string, username: string) => password.toLowerCase().includes(username.toLowerCase());
+
 export const CreateUserRequest = z
   .object({
     name: RequiredText(100),
     username: Username,
     email: OptionalEmail.optional(),
     role: Role,
+    /** Their first password (Admin and Manager), typed by the administrator adding them. PIN roles get a one-time PIN instead. */
+    password: Password.optional(),
   })
+  .refine((v) => !PASSWORD_ROLES.includes(v.role) || !!v.password, { path: ['password'], message: 'Type a first password for them' })
+  .refine((v) => !v.password || !holdsUsername(v.password, v.username), { path: ['password'], message: 'Do not use their username in the password' })
   .refine((v) => !PASSWORD_ROLES.includes(v.role) || !!v.email, {
     path: ['email'],
     message: 'Admins and managers need an email for sign-in alerts and 2FA setup',
   });
 export type CreateUserRequest = z.infer<typeof CreateUserRequest>;
 
-/** The one-time secret is shown once and must be changed at first sign-in. */
+/** The first PIN or password must be changed at first sign-in. A PIN is made up by the server and shown once. */
 export const CreateUserResponse = z.object({
   user: User,
   temporaryPin: z.string().regex(/^\d{6}$/).nullable(),
-  temporaryPassword: z.string().nullable(),
 });
 export type CreateUserResponse = z.infer<typeof CreateUserResponse>;
 
@@ -125,6 +131,14 @@ export const UpdateUserRequest = z
   })
   .partial();
 export type UpdateUserRequest = z.infer<typeof UpdateUserRequest>;
+
+export const ResetSecretRequest = z.object({
+  /** The new password (Admin and Manager). They must replace it when they next sign in. */
+  password: Password.optional(),
+  /** Their phone is lost or new, so the authenticator app is set up again too. */
+  newPhone: z.boolean().optional(),
+});
+export type ResetSecretRequest = z.infer<typeof ResetSecretRequest>;
 
 export const ResetSecretResponse = CreateUserResponse.omit({ user: true });
 export type ResetSecretResponse = z.infer<typeof ResetSecretResponse>;

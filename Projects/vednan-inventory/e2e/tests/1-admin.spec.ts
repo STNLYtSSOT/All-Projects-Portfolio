@@ -257,3 +257,79 @@ test('finds the work in the audit log', async ({ page }) => {
   await page.mouse.click(4, 300);
   await expect(popUp).toBeHidden();
 });
+
+test('adds a staff member, resets their password, and removes and gives back their access', async ({ page, browser }) => {
+  await page.goto('/app/settings');
+  await expect(page.getByRole('tab', { name: 'Devices' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add staff' }).click();
+  const add = page.getByRole('dialog', { name: 'Add a staff member' });
+  await expect(add.getByRole('radio')).toHaveCount(0);
+  await add.getByLabel('Full name').fill('Esi Addo');
+  await add.getByLabel('Username').fill('esi');
+  await add.getByLabel('Email').fill('esi@example.com');
+  await add.getByLabel('First password').fill('short');
+  await add.getByRole('button', { name: 'Add staff' }).click();
+  await expect(add.getByText('At least 12 characters', { exact: true })).toBeVisible();
+  await add.getByLabel('First password').fill('first words to use');
+  await add.getByRole('button', { name: 'Add staff' }).click();
+  await expect(add).toBeHidden();
+
+  // Reset it, then sign in as them: they must choose their own.
+  const row = page.getByRole('row').filter({ hasText: 'Esi Addo' });
+  const edit = page.getByRole('dialog', { name: 'Edit Esi Addo' });
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await edit.getByRole('button', { name: 'Reset password' }).click();
+  const reset = page.getByRole('dialog', { name: 'Reset Esi Addo’s password' });
+  await reset.getByLabel('New password').fill('second words to use');
+  await reset.getByRole('button', { name: 'Reset password' }).click();
+  await page.getByRole('dialog', { name: 'Password reset' }).getByRole('button', { name: 'Done' }).click();
+  const esi = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
+  const signIn = async (password: string) => {
+    await esi.goto('/sign-in');
+    await esi.getByRole('tab', { name: /Password/ }).click();
+    await esi.fill('#username', 'esi');
+    await esi.fill('#password', password);
+    await esi.getByRole('button', { name: /^Sign in/ }).click();
+  };
+  await signIn('second words to use');
+  await esi.getByLabel('Old password').fill('second words to use');
+  await esi.getByLabel(/^New password/).fill('my very own words');
+  await esi.getByLabel('Confirm new password').fill('my very own words');
+  await esi.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(esi.getByRole('heading', { name: 'Turn on two-step sign-in' })).toBeVisible();
+
+  // Remove access needs a reason and works straight away.
+  await edit.getByRole('button', { name: 'Remove access' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove Esi Addo’s access?' });
+  await expect(remove.getByRole('button', { name: 'Remove access' })).toBeDisabled();
+  await remove.getByLabel('Reason').fill('Left the clinic');
+  await remove.getByRole('button', { name: 'Remove access' }).click();
+  await expect(edit).toBeHidden();
+  await expect(row).toContainText('No access');
+  await signIn('my very own words');
+  await expect(esi.getByText('Your access has been removed. Ask an administrator.')).toBeVisible();
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await edit.getByRole('button', { name: 'Give access back' }).click();
+  await expect(row).not.toContainText('No access');
+
+  await page.goto('/app/audit');
+  await page.getByRole('button', { name: /^Ama Owusu removed Esi Addo’s access/ }).click();
+  await expect(page.getByRole('dialog', { name: 'What happened' })).toContainText('Left the clinic');
+});
+
+test('changes their own password with the old one, and cannot remove their own access', async ({ page }) => {
+  await page.goto('/app/settings');
+  await page.getByRole('row').filter({ hasText: 'Ama Owusu' }).getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Ama Owusu' });
+  await expect(edit.getByRole('button', { name: 'Remove access' })).toHaveCount(0);
+  await edit.getByRole('button', { name: 'Change password' }).click();
+  const change = page.getByRole('dialog', { name: 'Change your password' });
+  await change.getByLabel('Old password').fill('not my password');
+  await change.getByLabel(/^New password/).fill('some other words');
+  await change.getByLabel('Confirm new password').fill('some other word');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(change.getByText('The two new passwords do not match')).toBeVisible();
+  await change.getByLabel('Confirm new password').fill('some other words');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(change.getByText('This is not your old password')).toBeVisible();
+});

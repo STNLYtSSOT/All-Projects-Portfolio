@@ -11,6 +11,7 @@ export function ReasonDialog({
   confirm,
   danger = true,
   careful = false,
+  example = 'Entered twice',
   onConfirm,
 }: {
   open: boolean;
@@ -21,6 +22,8 @@ export function ReasonDialog({
   danger?: boolean;
   /** For deleting: Cancel is the main button, the other one sits apart and stays off until there is a reason. */
   careful?: boolean;
+  /** A likely reason, shown in the empty box. */
+  example?: string;
   onConfirm: (reason: string) => Promise<unknown>;
 }) {
   const [reason, setReason] = useState('');
@@ -64,7 +67,7 @@ export function ReasonDialog({
     >
       <div className="text-muted text-sm">{text}</div>
       <Field label="Reason" error={error ?? undefined} className="mt-4">
-        <textarea className="textarea w-full" rows={careful ? 2 : 3} placeholder={careful ? 'Such as “Entered twice”' : undefined} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />
+        <textarea className="textarea w-full" rows={careful ? 2 : 3} placeholder={careful ? `Such as “${example}”` : undefined} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />
       </Field>
     </Modal>
   );

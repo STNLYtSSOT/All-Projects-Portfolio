@@ -27,8 +27,8 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   export: 'Downloaded',
   backup: 'Backup',
   restore: 'Restored',
-  disable: 'Turned off an account',
-  enable: 'Turned on an account',
+  disable: 'Removed access',
+  enable: 'Gave access back',
   lockout: 'Locked out',
   reset_pin: 'Reset a PIN or password',
   role_change: 'Changed a role',
@@ -168,9 +168,9 @@ export function auditSentence(e: AuditEntry): string {
     case 'backup':
       return 'saved a backup of the data';
     case 'disable':
-      return `turned off ${person ? `${person}’s` : 'an'} account`;
+      return `removed ${person ? `${person}’s` : 'someone’s'} access`;
     case 'enable':
-      return `turned on ${person ? `${person}’s` : 'an'} account`;
+      return `gave ${person ?? 'someone'} access again`;
     case 'reset_pin':
       return `gave ${person ?? 'someone'} a new ${r.method === 'pin' ? 'PIN' : r.method === 'password' ? 'password' : 'PIN or password'}`;
     case 'role_change':
@@ -300,7 +300,9 @@ export function auditDetails(e: AuditEntry): Detail[] {
   if (e.action === 'export') return [period(r)];
   if (e.action === 'sign_in') return r.method === 'pin' || r.method === 'password' ? [{ label: 'Signed in with', value: r.method === 'pin' ? 'PIN' : 'Password' }] : [];
   if (e.action === 'sign_in_failed') return str(r.username) ? [{ label: 'Username typed', value: String(r.username) }] : [];
-  if (['reset_pin', 'enable', 'disable'].includes(e.action) || e.entity === 'device' || e.entity === 'import') return [];
+  if (e.action === 'disable') return str(r.reason) ? [{ label: 'Reason', value: String(r.reason) }] : [];
+  if (e.action === 'reset_pin') return r.mfaReset ? [{ label: 'Phone code', value: 'To be set up again on a new phone' }] : [];
+  if (e.action === 'enable' || e.entity === 'device' || e.entity === 'import') return [];
 
   const keys = Object.keys(r).filter((k) => worthShowing(e, k, r));
   // An edit: only what changed.

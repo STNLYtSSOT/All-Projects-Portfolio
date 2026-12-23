@@ -25,7 +25,7 @@ describe('sentences', () => {
     ['issued 20 × Paracetamol 500 mg, batch P1 to Ward A', entry('create', 'issue', { after: { issuedTo: 'Ward A', lines: [{ batchId: BATCH, qty: 20 }] } })],
     ['moved 2 items from Main Store to Pharmacy', entry('create', 'transfer', { after: { fromLocationId: STORE, toLocationId: PHARMACY, lines: [{ batchId: BATCH, qty: 1 }, { batchId: BATCH, qty: 2 }] } })],
     ['changed the minimum stock of Paracetamol 500 mg at Pharmacy', entry('update', 'product', { entityId: PRODUCT, before: { locationId: PHARMACY, minLevel: null }, after: { locationId: PHARMACY, minLevel: 50 } })],
-    ['turned off Akosua Boateng’s account', entry('disable', 'user', { entityId: USER })],
+    ['removed Akosua Boateng’s access', entry('disable', 'user', { entityId: USER })],
     ['gave Akosua Boateng a new PIN', entry('reset_pin', 'user', { entityId: USER, after: { method: 'pin' } })],
     ['changed their own password', entry('update', 'user', { entityId: ME, after: { passwordChanged: true } })],
     ['signed in', entry('sign_in', 'session', { after: { method: 'password' } })],

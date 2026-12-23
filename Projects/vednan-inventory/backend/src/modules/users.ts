@@ -1,15 +1,16 @@
 /**
  * Staff accounts and the devices allowed to use PIN sign-in (Admin only).
- * New accounts and resets get a one-time PIN or password that is shown once and
- * must be changed at first sign-in. Disabling keeps history; nothing is deleted.
+ * New accounts and resets get a password typed by the administrator, or a one-time PIN,
+ * and must choose their own at the next sign-in. Removing access keeps history; nothing
+ * is deleted.
  */
-import { PASSWORD_ROLES, type Role } from '@vednan/shared';
+import { holdsUsername, PASSWORD_ROLES, type Role } from '@vednan/shared';
 import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
 import { revokeUserSessions, userView, type UserRow } from '../http/session.ts';
-import { hashSecret, randomToken, tempPassword, tempPin } from '../lib/crypto.ts';
-import { conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
+import { hashSecret, randomToken, tempPin } from '../lib/crypto.ts';
+import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
 import { audit } from './audit.ts';
 
 const iso = (d: Date) => d.toISOString();
@@ -26,14 +27,15 @@ async function activeAdmins(ctx: Ctx) {
   return r?.n ?? 0;
 }
 
-/** A fresh one-time secret for the account's sign-in method. */
-async function newSecret(role: Role) {
+/** The first or reset secret for the account's sign-in method: the password typed for them, or a one-time PIN. */
+async function newSecret(role: Role, username: string, password: string | undefined) {
   if (usesPassword(role)) {
-    const temporaryPassword = tempPassword();
-    return { set: { passwordHash: await hashSecret(temporaryPassword) }, temporaryPassword, temporaryPin: null };
+    if (!password) throw new AppError('VALIDATION_FAILED', 400, 'Type a password for them', { password: ['Type a password'] });
+    if (holdsUsername(password, username)) throw new AppError('VALIDATION_FAILED', 400, 'Do not use their username in the password', { password: ['Contains their username'] });
+    return { set: { passwordHash: await hashSecret(password) }, temporaryPin: null };
   }
   const temporaryPin = tempPin();
-  return { set: { pinHash: await hashSecret(temporaryPin) }, temporaryPin, temporaryPassword: null };
+  return { set: { pinHash: await hashSecret(temporaryPin) }, temporaryPin };
 }
 
 function uniqueViolation(err: unknown): string | null {
@@ -78,7 +80,7 @@ export const userHandlers: Handlers = {
   },
 
   createUser: async ({ body, ctx }) => {
-    const secret = await newSecret(body.role);
+    const secret = await newSecret(body.role, body.username, body.password);
     let u: UserRow | undefined;
     try {
       [u] = await ctx.db
@@ -92,7 +94,7 @@ export const userHandlers: Handlers = {
       throw err;
     }
     await audit(ctx, 'create', 'user', u!.id, null, userView(u!));
-    return { user: userView(u!), temporaryPin: secret.temporaryPin, temporaryPassword: secret.temporaryPassword };
+    return { user: userView(u!), temporaryPin: secret.temporaryPin };
   },
 
   updateUser: async ({ params, body, ctx }) => {
@@ -129,14 +131,22 @@ export const userHandlers: Handlers = {
     return userView(next!);
   },
 
-  disableUser: async ({ params, ctx }) => {
+  disableUser: async ({ params, body, ctx }) => {
     const u = await getUser(ctx, params.id);
-    if (u.id === ctx.auth!.user.id) throw invalidState('You cannot disable your own account');
-    if (u.role === 'admin' && u.isActive && (await activeAdmins(ctx)) <= 1) throw invalidState('Keep at least one active administrator');
-    const [next] = await ctx.db.update(s.users).set({ isActive: false, updatedAt: iso(ctx.now) }).where(eq(s.users.id, u.id)).returning();
-    await revokeUserSessions(ctx.db, u.id, ctx.now);
-    await audit(ctx, 'disable', 'user', u.id, { isActive: true }, { isActive: false });
-    return userView(next!);
+    const me = ctx.auth!.user.id;
+    if (u.id === me) throw invalidState('You cannot remove your own access');
+    const next = await ctx.db.transaction(async (tx) => {
+      // Locked, so two administrators removing each other at the same moment cannot both succeed.
+      const admins = await tx.select({ id: s.users.id }).from(s.users).where(and(eq(s.users.role, 'admin'), eq(s.users.isActive, true))).orderBy(asc(s.users.id)).for('update');
+      if (!admins.some((a) => a.id !== u.id)) throw invalidState('This is the last administrator, so their access cannot be removed');
+      if (!admins.some((a) => a.id === me)) throw forbidden('Your own access was removed');
+      const [row] = await tx.update(s.users).set({ isActive: false, updatedAt: iso(ctx.now) }).where(and(eq(s.users.id, u.id), eq(s.users.isActive, true))).returning();
+      if (!row) throw invalidState('Their access was already removed');
+      await revokeUserSessions(tx, u.id, ctx.now);
+      await audit({ ...ctx, db: tx }, 'disable', 'user', u.id, { isActive: true }, { isActive: false, reason: body.reason });
+      return row;
+    });
+    return userView(next);
   },
 
   enableUser: async ({ params, ctx }) => {
@@ -146,20 +156,21 @@ export const userHandlers: Handlers = {
     return userView(next!);
   },
 
-  resetUserSecret: async ({ params, ctx }) => {
+  resetUserSecret: async ({ params, body, ctx }) => {
     const u = await getUser(ctx, params.id);
-    if (u.id === ctx.auth!.user.id) throw forbidden('Change your own secret from your account menu');
-    const secret = await newSecret(u.role);
-    // They may have lost their phone, so a reset also turns 2FA off; they must set it up again
-    // (after choosing a new password) before anything else works.
-    const mfa = usesPassword(u.role) ? { totpSecretEnc: null, totpPendingEnc: null, totpLastStep: null, recoveryCodeHashes: [] } : {};
+    if (u.id === ctx.auth!.user.id) throw forbidden('Change your own password from your account menu');
+    const secret = await newSecret(u.role, u.username, body.password);
+    // Someone who lost their phone sets up the authenticator again, after choosing a password.
+    // Otherwise the phone code still protects the account while others know its password.
+    const newPhone = usesPassword(u.role) && body.newPhone === true;
+    const mfa = newPhone ? { totpSecretEnc: null, totpPendingEnc: null, totpLastStep: null, recoveryCodeHashes: [] } : {};
     await ctx.db
       .update(s.users)
       .set({ ...secret.set, ...mfa, mustChangeSecret: true, failedAttempts: 0, lockedUntil: null, updatedAt: iso(ctx.now) })
       .where(eq(s.users.id, u.id));
     await revokeUserSessions(ctx.db, u.id, ctx.now);
-    await audit(ctx, 'reset_pin', 'user', u.id, null, { by: ctx.auth!.user.username, method: secret.temporaryPin ? 'pin' : 'password', ...(usesPassword(u.role) ? { mfaReset: true } : {}) });
-    return { temporaryPin: secret.temporaryPin, temporaryPassword: secret.temporaryPassword };
+    await audit(ctx, 'reset_pin', 'user', u.id, null, { by: ctx.auth!.user.username, method: secret.temporaryPin ? 'pin' : 'password', ...(newPhone ? { mfaReset: true } : {}) });
+    return { temporaryPin: secret.temporaryPin };
   },
 
   listDevices: async ({ query, ctx }) => {

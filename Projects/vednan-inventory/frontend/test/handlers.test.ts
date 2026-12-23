@@ -426,13 +426,30 @@ describe('flows', () => {
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     const created = r.json as ResponseOf<'createUser'>;
     expect(created.temporaryPin).toMatch(/^\d{6}$/);
-    expect(created.temporaryPassword ?? null).toBeNull();
     const log = (await call('listAudit', { query: { action: 'create', q: 'abena' } })).json as ResponseOf<'listAudit'>;
     expect(log.total).toBeGreaterThan(0);
     expect(JSON.stringify(log.data)).not.toMatch(/pinHash|passwordHash|"pin"|"password"/);
     await call('logout', { body: {} });
     const login = await call('login', { body: { method: 'pin', username: 'abena', pin: created.temporaryPin } });
     expect(login.status, JSON.stringify(login.json)).toBe(200);
+  });
+
+  it('adds an admin, resets their password, and removes and gives back access', async () => {
+    await signIn('ama');
+    const body = { name: 'Esi Addo', username: 'esi', email: 'esi@vednan.example', role: 'admin' };
+    expect((await call('createUser', { body })).status).toBe(400);
+    const { user } = (await call('createUser', { body: { ...body, password: 'first words to use' } })).json as ResponseOf<'createUser'>;
+    const params = { id: user.id };
+    expect((await call('resetUserSecret', { params, body: { password: 'second words to use' } })).status).toBe(200);
+    expect((await call('disableUser', { params, body: {} })).status).toBe(400);
+    expect((await call('disableUser', { params, body: { reason: 'Left the clinic' } })).status).toBe(200);
+    const login = () => call('login', { body: { method: 'password', username: 'esi', password: 'second words to use' } });
+    expect((await login()).status).toBe(403);
+    const log = (await call('listAudit', { query: { limit: '20' } })).json as ResponseOf<'listAudit'>;
+    expect(log.data.find((e) => e.action === 'disable')?.after).toEqual({ isActive: false, reason: 'Left the clinic' });
+    expect(JSON.stringify(log.data)).not.toContain('words to use');
+    expect((await call('enableUser', { params, body: {} })).status).toBe(200);
+    expect(((await login()).json as ResponseOf<'login'>).setupNeeded).toEqual(['change_secret', 'mfa']);
   });
 
   it('keeps managers out of staff accounts but lets them see counts', async () => {

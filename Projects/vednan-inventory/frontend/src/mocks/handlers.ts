@@ -17,6 +17,7 @@ import {
   type Register,
   type Report,
   type ReportName,
+  holdsUsername,
 } from '@vednan/shared';
 import { HttpResponse, type HttpHandler } from 'msw';
 import { correctInvoice } from './corrections.ts';
@@ -55,7 +56,12 @@ const session = (db: MockDb, u: UserRow) => ({
 
 const bool = (v?: 'true' | 'false') => (v === undefined ? undefined : v === 'true');
 const pin = () => String(Math.floor(100000 + Math.random() * 900000));
-const tempPassword = () => `Temp-${Math.random().toString(36).slice(2, 8)}-${Math.random().toString(36).slice(2, 8)}`;
+/** The password typed for someone else, checked as the real system does. */
+function typedPassword(password: string | undefined, username: string) {
+  if (!password) throw new MockApiError('VALIDATION_FAILED', 400, 'Type a password for them', { password: ['Type a password'] });
+  if (holdsUsername(password, username)) throw new MockApiError('VALIDATION_FAILED', 400, 'Do not use their username in the password', { password: ['Contains their username'] });
+  return password;
+}
 const requireDraftCount = (status: string) => {
   if (status !== 'draft') throw invalidState('Only draft counts can be changed');
 };
@@ -229,7 +235,7 @@ export const handlers = {
   login: route('login', ({ db, body, ctx }) => {
     const u = db.users.find((x) => x.username === body.username);
     if (!u) return errorResponse('INVALID_CREDENTIALS', 401, 'Wrong username or secret');
-    if (!u.isActive) return errorResponse('ACCOUNT_DISABLED', 403, 'This account is disabled');
+    if (!u.isActive) return errorResponse('ACCOUNT_DISABLED', 403, 'Your access has been removed. Ask an administrator.');
     if (u.lockedUntil && u.lockedUntil > ctx.now)
       return errorResponse('ACCOUNT_LOCKED', 423, 'Too many attempts. Try again in 15 minutes');
     const ok = body.method === 'pin' ? u.pin === body.pin : u.password === body.password;
@@ -282,7 +288,9 @@ export const handlers = {
   }),
   changePassword: route('changePassword', ({ user, body, ctx }) => {
     if (user!.password !== body.currentPassword)
-      throw new MockApiError('INVALID_CREDENTIALS', 400, 'Current password is wrong', { currentPassword: ['Wrong password'] });
+      throw new MockApiError('INVALID_CREDENTIALS', 400, 'Your old password is wrong', { currentPassword: ['This is not your old password'] });
+    if (body.newPassword === body.currentPassword) throw new MockApiError('VALIDATION_FAILED', 400, 'Choose a new password', { newPassword: ['Must differ from the old one'] });
+    if (holdsUsername(body.newPassword, user!.username)) throw new MockApiError('VALIDATION_FAILED', 400, 'Do not use your username in the password', { newPassword: ['Contains your username'] });
     user!.password = body.newPassword;
     user!.mustChangeSecret = false;
     audit(ctx, 'update', 'user', user!.id, null, { passwordChanged: true });
@@ -301,7 +309,7 @@ export const handlers = {
   createUser: route('createUser', ({ db, body, ctx }) => {
     if (db.users.some((u) => u.username === body.username)) throw new MockApiError('CONFLICT', 409, 'Username taken', { username: ['Already in use'] });
     const usesPassword = PASSWORD_ROLES.includes(body.role);
-    const secret = usesPassword ? tempPassword() : pin();
+    const secret = usesPassword ? typedPassword(body.password, body.username) : pin();
     const u: UserRow = {
       id: newId(),
       name: body.name,
@@ -322,7 +330,7 @@ export const handlers = {
     };
     db.users.push(u);
     audit(ctx, 'create', 'user', u.id, null, V.userView(u));
-    return { user: V.userView(u), temporaryPin: usesPassword ? null : secret, temporaryPassword: usesPassword ? secret : null };
+    return { user: V.userView(u), temporaryPin: usesPassword ? null : secret };
   }),
   updateUser: route('updateUser', ({ db, params, body, ctx, user }) => {
     const u = find(db.users, params.id, 'User');
@@ -334,13 +342,14 @@ export const handlers = {
     audit(ctx, body.role && body.role !== before.role ? 'role_change' : 'update', 'user', u.id, before, V.userView(u));
     return V.userView(u);
   }),
-  disableUser: route('disableUser', ({ db, params, ctx, user }) => {
+  disableUser: route('disableUser', ({ db, params, body, ctx, user }) => {
     const u = find(db.users, params.id, 'User');
-    if (u.id === user!.id) throw invalidState('You cannot disable yourself');
-    if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin' && x.isActive).length === 1) throw invalidState('Keep at least one active administrator');
+    if (u.id === user!.id) throw invalidState('You cannot remove your own access');
+    if (!u.isActive) throw invalidState('Their access was already removed');
+    if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin' && x.isActive).length === 1) throw invalidState('This is the last administrator, so their access cannot be removed');
     u.isActive = false;
     u.updatedAt = ctx.now;
-    audit(ctx, 'disable', 'user', u.id, { isActive: true }, { isActive: false });
+    audit(ctx, 'disable', 'user', u.id, { isActive: true }, { isActive: false, reason: body.reason });
     return V.userView(u);
   }),
   enableUser: route('enableUser', ({ db, params, ctx }) => {
@@ -350,13 +359,15 @@ export const handlers = {
     audit(ctx, 'enable', 'user', u.id, { isActive: false }, { isActive: true });
     return V.userView(u);
   }),
-  resetUserSecret: route('resetUserSecret', ({ db, params, ctx }) => {
+  resetUserSecret: route('resetUserSecret', ({ db, params, body, ctx, user }) => {
     const u = find(db.users, params.id, 'User');
+    if (u.id === user!.id) throw new MockApiError('FORBIDDEN', 403, 'Change your own password from your account menu');
     const usesPassword = PASSWORD_ROLES.includes(u.role);
-    const secret = usesPassword ? tempPassword() : pin();
-    Object.assign(u, usesPassword ? { password: secret, mfaEnabled: false } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
-    audit(ctx, 'reset_pin', 'user', u.id, null, null);
-    return { temporaryPin: usesPassword ? null : secret, temporaryPassword: usesPassword ? secret : null };
+    const secret = usesPassword ? typedPassword(body.password, u.username) : pin();
+    const newPhone = usesPassword && body.newPhone === true;
+    Object.assign(u, usesPassword ? { password: secret, ...(newPhone ? { mfaEnabled: false } : {}) } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
+    audit(ctx, 'reset_pin', 'user', u.id, null, { method: usesPassword ? 'password' : 'pin', ...(newPhone ? { mfaReset: true } : {}) });
+    return { temporaryPin: usesPassword ? null : secret };
   }),
   listDevices: route('listDevices', ({ db, query }) => paginate(db.devices.map((d) => V.deviceView(db, d)), query, (d) => `${d.name} ${d.userName}`, '-createdAt')),
   approveDevice: route('approveDevice', ({ db, params, ctx }) => {

@@ -23,11 +23,11 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
 | `listUsers` | GET | `/users` | `users.manage` or `audit.view` | All staff accounts. |
-| `createUser` | POST | `/users` | `users.manage` | Create an account; returns a one-time PIN or password. |
+| `createUser` | POST | `/users` | `users.manage` | Create an account with a first password (Admin and Manager); PIN roles get a one-time PIN back. |
 | `updateUser` | PATCH | `/users/:id` | `users.manage` | Rename, change email or role. |
-| `disableUser` | POST | `/users/:id/disable` | `users.manage` | Disable an account and end its sessions. History is kept. |
-| `enableUser` | POST | `/users/:id/enable` | `users.manage` | Re-enable a disabled account. |
-| `resetUserSecret` | POST | `/users/:id/reset-pin` | `users.manage` | Issue a new one-time PIN (or password for Admin/Manager) and unlock. |
+| `disableUser` | POST | `/users/:id/disable` | `users.manage` | Remove someone’s access, with a reason, and end their sessions at once. History is kept. Never your own or the last administrator’s. |
+| `enableUser` | POST | `/users/:id/enable` | `users.manage` | Give access back. |
+| `resetUserSecret` | POST | `/users/:id/reset-pin` | `users.manage` | Set a new password for someone else (or, for PIN roles, issue a one-time PIN) and unlock. They choose their own at the next sign-in. |
 
 ## /devices
 
