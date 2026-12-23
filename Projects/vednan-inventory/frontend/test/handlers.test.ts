@@ -23,8 +23,18 @@ const BASE = 'http://localhost';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
+/** The demo has only administrators; the other roles still have rules to prove. */
+const ROLE_STAFF = [
+  ['kwame', 'manager'],
+  ['efua', 'storekeeper'],
+  ['yaw', 'accounts'],
+] as const;
 beforeEach(() => {
-  resetDb('2026-12-12');
+  const { users } = resetDb('2026-12-12');
+  for (const [username, role] of ROLE_STAFF) {
+    const secret = role === 'manager' ? { password: DEMO_PASSWORD } : { password: null, pin: DEMO_PIN, mfaEnabled: false, email: null };
+    users.push({ ...users[0]!, id: crypto.randomUUID(), name: username, username, role, ...secret });
+  }
 });
 
 type CallOpts = { params?: Record<string, string>; query?: Record<string, string>; body?: unknown };
@@ -91,7 +101,7 @@ describe('auth and roles', () => {
   });
 
   it('asks admins for their 2FA code', async () => {
-    const r = await call('login', { body: { method: 'password', username: 'ama', password: DEMO_PASSWORD } });
+    const r = await call('login', { body: { method: 'password', username: 'nana', password: DEMO_PASSWORD } });
     expect(r.status).toBe(401);
     expect(r.json.error.code).toBe('MFA_REQUIRED');
   });
@@ -112,7 +122,7 @@ describe('auth and roles', () => {
 
 describe('every read endpoint returns contract-valid data (as admin)', () => {
   it('lists, details and reports', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const db = getDb();
     const product = db.products[0]!.id;
     const supplier = db.suppliers[0]!.id;
@@ -260,7 +270,7 @@ describe('flows', () => {
     // A manager may ask, not approve.
     await signIn('kwame');
     expect((await call('approveAdjustment', { params: { id: req.json.id }, body: {} })).status).toBe(403);
-    await signIn('ama');
+    await signIn('nana');
     const ok = await call('approveAdjustment', { params: { id: req.json.id }, body: { note: 'Seen' } });
     expect(ok.json.status).toBe('approved');
   });
@@ -274,13 +284,13 @@ describe('flows', () => {
     const updated = await call('updateCountLines', { params: { id: count.id }, body: { lines } });
     expect(updated.json.linesCounted).toBe(count.lines.length);
     expect((await call('submitCount', { params: { id: count.id } })).json.status).toBe('submitted');
-    await signIn('ama');
+    await signIn('nana');
     const approved = await call('approveCount', { params: { id: count.id }, body: {} });
     expect(approved.json.status).toBe('approved');
   });
 
   it('deletes an entry with its payment and stock, and restores both', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const product = getDb().products[0]!;
     const onHand = async () => (await call('getProduct', { params: { id: product.id } })).json.onHand as number;
     const before = await onHand();
@@ -304,7 +314,7 @@ describe('flows', () => {
   });
 
   it('keeps stock at two places, each with its own minimum', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const [store, counter] = getDb().locations as unknown as [{ id: string }, { id: string }];
     const alerts = (await call('placeStockAlerts')).json as ResponseOf<'placeStockAlerts'>;
     expect(alerts.map((a) => `${a.productName}: ${a.status}`)).toEqual(expect.arrayContaining([expect.stringMatching(/^Paracetamol 500 mg: low/)]));
@@ -337,7 +347,7 @@ describe('flows', () => {
   });
 
   it('gives the dashboard full totals and the latest entries of each register', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const r = await call('dashboardSummary');
     expect(r.status).toBe(200);
     const d = r.json as ResponseOf<'dashboardSummary'>;
@@ -404,7 +414,7 @@ describe('flows', () => {
   });
 
   it('logs a downloaded report, not one that is only opened, and sends the names to read it by', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const exports = async () => (await call('listAudit', { query: { action: 'export' } })).json as ResponseOf<'listAudit'>;
     const before = (await exports()).total;
     await call('getReport', { params: { name: 'monthly-spend' }, query: { format: 'json' } });
@@ -421,7 +431,7 @@ describe('flows', () => {
   });
 
   it('creates staff with a one-time PIN that works, and audits it', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const r = await call('createUser', { body: { name: 'Abena Owusu', username: 'abena', email: null, role: 'storekeeper' } });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     const created = r.json as ResponseOf<'createUser'>;
@@ -435,7 +445,7 @@ describe('flows', () => {
   });
 
   it('adds an admin, resets their password, and removes and gives back access', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const body = { name: 'Esi Addo', username: 'esi', email: 'esi@vednan.example', role: 'admin' };
     expect((await call('createUser', { body })).status).toBe(400);
     const { user } = (await call('createUser', { body: { ...body, password: 'first words to use' } })).json as ResponseOf<'createUser'>;

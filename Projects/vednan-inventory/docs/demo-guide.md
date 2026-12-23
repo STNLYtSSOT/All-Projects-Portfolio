@@ -15,34 +15,33 @@ sent to a server, and every change stays in that browser tab until you reset it
 
 | Person | Role | How they sign in |
 |---|---|---|
-| Ama Owusu (`ama`) | Administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
-| Adwoa Sarpong (`adwoa`) | Second administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
-| Kwame Asante (`kwame`) | Manager | Password `Vednan-Demo-2026`, then any 6-digit code |
-| Efua Boateng (`efua`) | Storekeeper | PIN `246810` |
-| Yaw Darko (`yaw`) | Accounts | PIN `246810` |
-| Akosua Mensah (`akosua`) | Viewer | PIN `246810` |
+| Nana Yeboah (`nana`) | Administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
+| Kwabena Yeboah (`kwabena`) | Administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
+| Akosua Yeboah (`akosua`) | Administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
 
 The sign-in page has buttons that fill these in.
 
 ## A 15-minute walk-through
 
-1. **Storekeeper (efua)**
+Sign in as Nana Yeboah. Everyone is an administrator, so one person can show all of it.
+
+1. **Stock and purchases**
    - Dashboard: how many purchases are recorded, and the latest in each register. The bell at the top lists stock running low or expiring.
    - **Purchases**: enter a medication invoice with two lines, a batch number and expiry for each. Under Mode of Payment, choose how it was paid, or Not paid yet. Save and receive.
    - **Stock Flow → Issue**: send Hydrocortisone to Ward A. The plan shows it skips expired batches and takes the earliest expiry first.
    - **Stock Flow → Move**: the Stock tab's "Top up from another place" says the pharmacy counter has run out of Paracetamol syrup. Press Move, enter a quantity and send it from the main store.
    - **Stock → View all stock → All places**: choose Pharmacy counter to see only what is kept there.
    - **Counts & adjustments → Stock counts**: start a count, type what is on the shelf, submit.
-2. **Accounts (yaw)**
-   - **Purchases**: medication here is an amount only, so nothing is added to stock. An administrator can choose between **Add to stock** and **Amount only**. Then open it and use **Edit** to correct the amount.
+2. **Money**
+   - **Purchases**: choose **Amount only** to record a medication invoice without adding to stock. Then open it and use **Edit** to correct the amount.
    - **Registers**: payment, bank, cheque number, date cleared and who entered it. Search by cheque number, add one with **New entry**, and export all three registers as PDF or Excel.
    - **Payments & cheques**: the cheques not yet cleared. Mark one cleared.
    - Open an unpaid invoice from **Registers** and record a MoMo payment.
-3. **Manager (kwame)**
+3. **Reports and the audit log**
    - **Reports**: monthly spend, supplier summary; try the Excel button. The calendar button picks any from and to date.
    - **Audit log**: every step above as a plain sentence. Click one to see the details and what changed.
-4. **Administrator (ama)**
-   - **Counts & adjustments**: approve the waiting write-off and the count. Stock changes only now.
+4. **Corrections and staff**
+   - **Counts & adjustments**: approve the waiting write-off. Stock changes only now. Your own count needs another administrator, so sign in as Kwabena to approve it.
    - **Payments & cheques**: click a payment to see it over the blurred page. **Edit** it there, or **Delete** it with a reason and press **Undo**. The **Deleted** filter keeps it for later.
    - Open an entry from **Registers** and choose **Delete**. It lists the payments and stock that go with it, and **Restore** brings them all back.
    - **Suppliers**: medication and general suppliers are separate lists, and each form only offers its own list.
