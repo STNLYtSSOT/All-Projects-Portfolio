@@ -249,6 +249,11 @@ test('reports on dates chosen from the calendar button', async ({ page }) => {
 
 test('finds the work in the audit log', async ({ page }) => {
   await page.goto('/app/audit');
-  await expect(page.getByRole('button', { name: /^Received Ama Owusu · Invoice/ }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Exported Ama Owusu · Report/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ama Owusu received the GH₵ [\d,.]+ purchase from .+ into stock/ }).first()).toBeVisible();
+  await page.getByRole('button', { name: /^Ama Owusu downloaded the Supplier summary report as PDF/ }).first().click();
+  const popUp = page.getByRole('dialog', { name: 'What happened' });
+  await expect(popUp).toContainText('Dates covered');
+  await expect(popUp).toContainText('Network address');
+  await page.mouse.click(4, 300);
+  await expect(popUp).toBeHidden();
 });

@@ -202,6 +202,11 @@ export function buildRegisterBook(input: BookEntry[], meta: { from: string | nul
   };
 }
 
+/** Whether an edit changed the entry itself. Its payments are logged one by one, so they do not count here. */
+export function entryChanged(before: ReturnType<typeof describeEntry>, after: ReturnType<typeof describeEntry>) {
+  return JSON.stringify({ ...before, payments: null }) !== JSON.stringify({ ...after, payments: null });
+}
+
 /** An entry as the audit log keeps it before and after a correction: plain sentences for lines and payments, not ids. */
 export function describeEntry(d: InvoiceDetail) {
   return {

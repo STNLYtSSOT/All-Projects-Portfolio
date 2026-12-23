@@ -15,17 +15,17 @@ import { PageHeader, Panel, Segmented, TableSkeleton, useListParams } from '../c
 import { api, isApiError } from '../lib/api.ts';
 import { IS_DEMO } from '../lib/demo.ts';
 import { downloadReport } from '../lib/download.ts';
-import { formatDate, formatDateTime, formatInt, formatMonthYear, SUPPLIER_KIND_LABEL, todayIso } from '../lib/format.ts';
+import { formatDate, formatDateTime, formatInt, formatMonthYear, REPORT_TITLE, SUPPLIER_KIND_LABEL, todayIso } from '../lib/format.ts';
 import { ease } from '../lib/motion.ts';
 import { useCan } from '../lib/session.tsx';
 
-const INFO: Record<ReportName, { title: string; text: string }> = {
-  'monthly-spend': { title: 'Monthly expenditure', text: 'Spend per month in each register.' },
-  'supplier-summary': { title: 'Supplier summary', text: 'Invoiced, paid and owed per supplier.' },
-  'payment-summary': { title: 'Payments', text: 'Payments by method, cheques by status.' },
-  'stock-valuation': { title: 'Stock valuation', text: 'What is on the shelf and what it is worth at cost.' },
-  'expiry-losses': { title: 'Expiry losses', text: 'Stock written off as expired or damaged, and its cost.' },
-  'movement-history': { title: 'Movement history', text: 'Every receipt, issue and adjustment.' },
+const REPORT_TEXT: Record<ReportName, string> = {
+  'monthly-spend': 'Spend per month in each register.',
+  'supplier-summary': 'Invoiced, paid and owed per supplier.',
+  'payment-summary': 'Payments by method, cheques by status.',
+  'stock-valuation': 'What is on the shelf and what it is worth at cost.',
+  'expiry-losses': 'Stock written off as expired or damaged, and its cost.',
+  'movement-history': 'Every receipt, issue and adjustment.',
 };
 
 type Period = 'month' | '90d' | 'year' | 'all' | 'custom';
@@ -130,8 +130,8 @@ function ReportsScreen() {
             {allowed.map((n) => (
               <li key={n}>
                 <button type="button" onClick={() => set({ report: n })} aria-current={n === name ? 'page' : undefined} className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${n === name ? 'border-neutral bg-neutral text-neutral-content' : 'border-base-300 bg-base-100 hover:border-base-content/30'}`}>
-                  <span className="block text-sm font-medium">{INFO[n].title}</span>
-                  <span className={`block text-xs ${n === name ? 'opacity-75' : 'text-muted'}`}>{INFO[n].text}</span>
+                  <span className="block text-sm font-medium">{REPORT_TITLE[n]}</span>
+                  <span className={`block text-xs ${n === name ? 'opacity-75' : 'text-muted'}`}>{REPORT_TEXT[n]}</span>
                 </button>
               </li>
             ))}
@@ -180,7 +180,7 @@ function ReportsScreen() {
           <Panel
             title={
               <div>
-                <h3 className="text-[15px] font-semibold">{r?.title ?? INFO[name].title}</h3>
+                <h3 className="text-[15px] font-semibold">{r?.title ?? REPORT_TITLE[name]}</h3>
                 <p className="text-muted text-xs">
                   {rangeText}
                   {r && ` · generated ${formatDateTime(r.generatedAt)}`}

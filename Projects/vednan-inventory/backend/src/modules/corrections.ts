@@ -7,7 +7,7 @@
  * would take back stock that has already left the store.
  * The audit log keeps the entry as it was and as it is now.
  */
-import { addMoney, can, describeEntry, formatGHS, toPesewas, type PaymentCorrection, type UpdateInvoiceRequest } from '@vednan/shared';
+import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, type PaymentCorrection, type UpdateInvoiceRequest } from '@vednan/shared';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
@@ -77,7 +77,8 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
     .where(and(eq(s.payments.invoiceId, id), inArray(s.payments.status, ['pending', 'cleared'])));
   if (toPesewas(addMoney('0', paid)) > toPesewas(total)) throw invalidState(`The payments add up to ${formatGHS(addMoney('0', paid))}, which is more than the total of ${formatGHS(total)}. Correct the payment amount too.`);
 
-  await audit(ctx, 'update', 'invoice', id, before, describeEntry(await invoiceDetail(ctx.db, id)));
+  const after = describeEntry(await invoiceDetail(ctx.db, id));
+  if (entryChanged(before, after)) await audit(ctx, 'update', 'invoice', id, before, after);
 }
 
 /** Update lines in place, so batches keep pointing at the line that brought them in. */

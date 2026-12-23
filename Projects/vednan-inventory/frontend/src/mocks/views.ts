@@ -3,6 +3,7 @@
  * deriving stock, balances and statuses the way the real API will.
  */
 import {
+  auditRefs,
   addMoney,
   daysUntil,
   expiryStatus,
@@ -14,6 +15,7 @@ import {
   toPesewas,
   type Adjustment,
   type AuditEntry,
+  type AuditRef,
   type BatchWithStock,
   type Device,
   type ExpiryAlert,
@@ -424,7 +426,49 @@ export function supplierView(db: MockDb, supplierId: string): SupplierListItem {
 /* ---------- Audit ---------- */
 
 export function auditView(db: MockDb, a: AuditRow): AuditEntry {
-  return { ...a, userName: userName(db, a.userId) };
+  const names: Record<string, string> = {};
+  for (const { ref, id } of auditRefs(a)) {
+    const name = nameOf(db, ref, id);
+    if (name) names[id] = name;
+  }
+  return { ...a, names, userName: userName(db, a.userId) };
+}
+
+function nameOf(db: MockDb, ref: AuditRef, id: string): string | null | undefined {
+  const product = (pid: string | undefined) => {
+    const p = db.products.find((x) => x.id === pid);
+    return p && [p.name, p.strength].filter(Boolean).join(' ');
+  };
+  const location = (lid: string | undefined) => db.locations.find((x) => x.id === lid)?.name;
+  const supplier = (sid: string | null | undefined) => db.suppliers.find((x) => x.id === sid)?.name;
+  switch (ref) {
+    case 'supplier':
+      return supplier(id);
+    case 'product':
+      return product(id);
+    case 'batch': {
+      const b = db.batches.find((x) => x.id === id);
+      return b && `${product(b.productId)}, batch ${b.batchNo}`;
+    }
+    case 'location':
+      return location(id);
+    case 'category':
+      return db.categories.find((x) => x.id === id)?.name;
+    case 'bank':
+      return db.banks.find((x) => x.id === id)?.name;
+    case 'user':
+      return userName(db, id);
+    case 'count':
+      return location(db.counts.find((x) => x.id === id)?.locationId);
+    case 'device': {
+      const d = db.devices.find((x) => x.id === id);
+      return d && `${d.name} (${userName(db, d.userId)})`;
+    }
+    case 'invoice': {
+      const first = db.invoiceLines.find((l) => l.invoiceId === id && l.lineNo === 1);
+      return supplier(db.invoices.find((x) => x.id === id)?.supplierId) ?? (first && `for ${first.description}`);
+    }
+  }
 }
 
 /** Payment method as people say it. */

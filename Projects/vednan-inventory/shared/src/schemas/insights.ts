@@ -179,6 +179,8 @@ export const AuditEntry = z.object({
   entityId: Id.nullable(),
   before: z.record(z.string(), z.unknown()).nullable(),
   after: z.record(z.string(), z.unknown()).nullable(),
+  /** Names for the ids above, so nobody has to read an id. An entry with no supplier reads "for Generator servicing". */
+  names: z.record(z.string(), z.string()),
   ip: z.string().nullable(),
   device: z.string().nullable(),
 });

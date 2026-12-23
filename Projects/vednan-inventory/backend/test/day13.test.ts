@@ -119,6 +119,25 @@ describe('deleting and restoring', () => {
     await expect(db.update(s.invoices).set({ ...back, status: 'draft' }).where(eq(s.invoices.id, inv.id))).rejects.toThrow();
   });
 
+  it('is logged with the names behind the ids, and found by supplier', async () => {
+    const inv = await delivery('V7', 2, paracetamol, [{ amount: '1.00', method: 'cash', paidOn: TODAY }]);
+    ok(await ama.call('deletePayment', { params: { id: inv.payments[0].id }, body: { reason: 'Test' } }));
+    const find = async (q: string) => ok(await ama.call('listAudit', { query: { action: 'delete', entity: 'payment', q, limit: '100' } })).data.find((a: { entityId: string }) => a.entityId === inv.payments[0].id);
+    expect((await find(inv.supplierName)).names).toEqual({ [inv.id]: inv.supplierName });
+    expect(await find('nobody by this name')).toBeUndefined();
+    // The whole log, so every kind of record gets its name.
+    ok(await ama.call('createCount', { body: { locationId: storeId } }), 201);
+    const all = ok(await ama.call('listAudit', { query: { limit: '100' } }));
+    expect(all.total).toBeLessThanOrEqual(100);
+    const named = new Map<string, string>(all.data.filter((a: { entityId: string }) => a.entityId).map((a: { entity: string; entityId: string; names: Record<string, string> }) => [a.entity, a.names[a.entityId]]));
+    for (const entity of ['invoice', 'product', 'supplier', 'location', 'category', 'user', 'device', 'count']) expect(named.get(entity), entity).toBeTruthy();
+    expect(named.get('device')).toMatch(/ \(.+\)$/);
+    ok(await move('V7', 1), 201);
+    const moved = ok(await ama.call('listAudit', { query: { entity: 'transfer' } })).data[0];
+    expect(Object.values(moved.names)).toHaveLength(3);
+    expect(Object.values(moved.names).join()).toMatch(/Paracetamol.*, batch V7/);
+  });
+
   it('is only for administrators', async () => {
     const inv = await delivery('V5', 1);
     for (const b of [manager, store, accounts]) expect((await b.call('deleteInvoice', { params: { id: inv.id }, body: { reason: 'x' } })).status).toBe(403);

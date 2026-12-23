@@ -117,8 +117,8 @@ test.describe('administrator', () => {
 
   test('sees the old and new values in the audit log', async ({ page }) => {
     await page.goto('/app/audit?action=update');
-    await page.getByRole('button', { name: /^Changed Yaw Mensah · Invoice/ }).first().click();
-    const total = page.getByRole('row').filter({ hasText: /^Total/ });
+    await page.getByRole('button', { name: /^Yaw Mensah changed the GH₵ 780.00 purchase from/ }).first().click();
+    const total = page.getByRole('dialog', { name: 'What happened' }).locator('dl > div').filter({ hasText: /^Total/ });
     await expect(total).toContainText('750.00');
     await expect(total).toContainText('780.00');
   });

@@ -40,7 +40,7 @@ The sign-in page has buttons that fill these in.
    - Open an unpaid invoice from **Registers** and record a MoMo payment.
 3. **Manager (kwame)**
    - **Reports**: monthly spend, supplier summary; try the Excel button. The calendar button picks any from and to date.
-   - **Audit log**: every step above, with who did it and what changed.
+   - **Audit log**: every step above as a plain sentence. Click one to see the details and what changed.
 4. **Administrator (ama)**
    - **Counts & adjustments**: approve the waiting write-off and the count. Stock changes only now.
    - **Payments & cheques**: click a payment to see it over the blurred page. **Edit** it there, or **Delete** it with a reason and press **Undo**. The **Deleted** filter keeps it for later.

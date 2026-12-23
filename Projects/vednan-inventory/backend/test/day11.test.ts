@@ -186,5 +186,7 @@ describe('reports', () => {
 
     const log = await admin.call('listAudit', { query: { action: 'export' } });
     expect(log.json.data.length).toBeGreaterThanOrEqual(2);
+    // Reports only opened on screen are not logged.
+    expect(log.json.data.every((a: { after: { format: string } }) => a.after.format !== 'json')).toBe(true);
   });
 });

@@ -3,7 +3,7 @@
  * (backend/src/modules/corrections.ts). The mock has no transactions, so every
  * check runs before anything is changed.
  */
-import { addMoney, can, describeEntry, formatGHS, toPesewas, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
+import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
 import { audit, find, invalidState, lineTotal, MockApiError, newId, onHand, postMovement, stockFields, type Ctx } from './ops.ts';
 import type { BatchRow, InvoiceLineRow, InvoiceRow, PaymentRow } from './store.ts';
 import { invoiceDetail } from './views.ts';
@@ -82,7 +82,8 @@ export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInv
     Object.assign(row, p);
     audit(ctx, 'update', 'payment', p.id, was, { ...row });
   }
-  audit(ctx, 'update', 'invoice', id, before, describeEntry(invoiceDetail(db, id)));
+  const after = describeEntry(invoiceDetail(db, id));
+  if (entryChanged(before, after)) audit(ctx, 'update', 'invoice', id, before, after);
 }
 
 function planStock(ctx: Ctx, inv: InvoiceRow, lines: InvoiceLineRow[]) {

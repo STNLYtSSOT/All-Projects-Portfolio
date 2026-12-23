@@ -16,10 +16,9 @@ import { Field, Modal } from '../components/ui/form.tsx';
 import { PageHeader, Pager, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { ApprovalBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
-import { formatDate, formatDateTime, formatInt, unitLabel } from '../lib/format.ts';
+import { ADJUSTMENT_LABEL, formatDate, formatDateTime, formatInt, unitLabel } from '../lib/format.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
-export const ADJUSTMENT_LABEL: Record<AdjustmentType, string> = { adjust: 'Correction', return: 'Returned to supplier', expire: 'Expired', damage: 'Damaged' };
 export const COUNT_LABEL: Record<CountStatus, string> = { draft: 'Counting', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Sent back' };
 const COUNT_TONE: Record<CountStatus, string> = { draft: 'badge-info', submitted: 'badge-warning', approved: 'badge-success', rejected: 'badge-ghost' };
 

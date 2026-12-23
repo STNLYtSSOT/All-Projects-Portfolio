@@ -403,6 +403,23 @@ describe('flows', () => {
     expect(after.total).toBe(pending.total - 1);
   });
 
+  it('logs a downloaded report, not one that is only opened, and sends the names to read it by', async () => {
+    await signIn('ama');
+    const exports = async () => (await call('listAudit', { query: { action: 'export' } })).json as ResponseOf<'listAudit'>;
+    const before = (await exports()).total;
+    await call('getReport', { params: { name: 'monthly-spend' }, query: { format: 'json' } });
+    expect((await exports()).total).toBe(before);
+    await call('getReport', { params: { name: 'monthly-spend' }, query: { format: 'pdf', from: '2026-01-01' } });
+    expect((await exports()).total).toBe(before + 1);
+    expect((await exports()).data[0]!.after).toMatchObject({ name: 'monthly-spend', format: 'pdf', from: '2026-01-01' });
+
+    const pay = getDb().payments.find((p) => p.method === 'cash' && p.status === 'cleared' && getDb().invoices.find((i) => i.id === p.invoiceId)?.supplierId)!;
+    const supplier = getDb().suppliers.find((s) => s.id === getDb().invoices.find((i) => i.id === pay.invoiceId)!.supplierId)!;
+    await call('deletePayment', { params: { id: pay.id }, body: { reason: 'Test' } });
+    const log = (await call('listAudit', { query: { action: 'delete', q: supplier.name } })).json as ResponseOf<'listAudit'>;
+    expect(log.data.find((a) => a.entityId === pay.id)?.names[pay.invoiceId]).toBe(supplier.name);
+  });
+
   it('creates staff with a one-time PIN that works, and audits it', async () => {
     await signIn('ama');
     const r = await call('createUser', { body: { name: 'Abena Owusu', username: 'abena', email: null, role: 'storekeeper' } });

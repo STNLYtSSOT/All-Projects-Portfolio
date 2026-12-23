@@ -340,14 +340,14 @@ export const handlers = {
     if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin' && x.isActive).length === 1) throw invalidState('Keep at least one active administrator');
     u.isActive = false;
     u.updatedAt = ctx.now;
-    audit(ctx, 'disable', 'user', u.id, null, null);
+    audit(ctx, 'disable', 'user', u.id, { isActive: true }, { isActive: false });
     return V.userView(u);
   }),
   enableUser: route('enableUser', ({ db, params, ctx }) => {
     const u = find(db.users, params.id, 'User');
     u.isActive = true;
     u.updatedAt = ctx.now;
-    audit(ctx, 'enable', 'user', u.id, null, null);
+    audit(ctx, 'enable', 'user', u.id, { isActive: false }, { isActive: true });
     return V.userView(u);
   }),
   resetUserSecret: route('resetUserSecret', ({ db, params, ctx }) => {
@@ -802,8 +802,8 @@ export const handlers = {
     if (!can(user!.role, 'reports.export') && !(STOCK_REPORTS as readonly string[]).includes(params.name))
       return errorResponse('FORBIDDEN', 403, 'Your role can export stock reports only');
     const report = buildReport(db, params.name, query.from, query.to, query.supplierId);
-    audit(ctx, 'export', 'report', null, null, { name: params.name, format: query.format });
     if (query.format !== 'json') {
+      audit(ctx, 'export', 'report', null, null, { name: params.name, format: query.format, from: query.from ?? null, to: query.to ?? null, rows: report.rows.length });
       // The real API returns an .xlsx or .pdf; the demo returns a CSV so the download button works.
       const csv = [report.columns.map((c) => c.label).join(','), ...report.rows.map((r) => report.columns.map((c) => JSON.stringify(r[c.key] ?? '')).join(','))].join('\n');
       return new HttpResponse(csv, { headers: { 'Content-Type': 'text/csv', 'Content-Disposition': `attachment; filename="${params.name}.csv"` } });
@@ -817,7 +817,7 @@ export const handlers = {
         .map((a) => V.auditView(db, a)),
       query,
       // Search who, what, and the readable values of the record (names, numbers), not ids.
-      (a) => [a.userName ?? '', a.entity, a.action, ...[a.before, a.after].flatMap((r) => Object.values(r ?? {}).filter((v) => typeof v === 'string' && !/^[0-9a-f-]{36}$/.test(v)))].join(' '),
+      (a) => [a.userName ?? '', a.entity, a.action, ...Object.values(a.names), ...[a.before, a.after].flatMap((r) => Object.values(r ?? {}).filter((v) => typeof v === 'string' && !/^[0-9a-f-]{36}$/.test(v)))].join(' '),
       '-at',
     ),
   ),
@@ -840,8 +840,9 @@ export const handlers = {
   }),
   updateBank: route('updateBank', ({ db, params, body, ctx }) => {
     const b = find(db.banks, params.id, 'Bank');
+    const before = { ...b };
     Object.assign(b, body, { updatedAt: ctx.now });
-    audit(ctx, 'update', 'bank', b.id, null, { ...b });
+    audit(ctx, 'update', 'bank', b.id, before, { ...b });
     return b;
   }),
   listCategories: route('listCategories', ({ db }) => db.categories),
@@ -854,8 +855,9 @@ export const handlers = {
   }),
   updateCategory: route('updateCategory', ({ db, params, body, ctx }) => {
     const c = find(db.categories, params.id, 'Category');
+    const before = { ...c };
     Object.assign(c, body, { updatedAt: ctx.now });
-    audit(ctx, 'update', 'category', c.id, null, { ...c });
+    audit(ctx, 'update', 'category', c.id, before, { ...c });
     return c;
   }),
   listLocations: route('listLocations', ({ db }) => db.locations),
@@ -868,8 +870,9 @@ export const handlers = {
   }),
   updateLocation: route('updateLocation', ({ db, params, body, ctx }) => {
     const l = find(db.locations, params.id, 'Location');
+    const before = { ...l };
     Object.assign(l, body, { updatedAt: ctx.now });
-    audit(ctx, 'update', 'location', l.id, null, { ...l });
+    audit(ctx, 'update', 'location', l.id, before, { ...l });
     return l;
   }),
 } satisfies Record<EndpointName, HttpHandler>;

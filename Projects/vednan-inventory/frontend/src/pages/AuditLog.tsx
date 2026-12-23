@@ -1,126 +1,146 @@
 /**
- * The audit log: who did what and when, with the before and after values.
- * It is append-only in the database, so nothing here can be edited.
+ * The audit log: who did what and when, one plain sentence each. The details, with
+ * the old and new values, open over the blurred page. The log is append-only in the
+ * database, so nothing here can be edited.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AUDIT_ACTIONS, type AuditAction, type AuditEntry } from '@vednan/shared';
-import { ChevronDown, ScrollText } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { ArrowRight, Check, ChevronRight, DatabaseBackup, Download, KeyRound, LogIn, LogOut, PackageCheck, PencilLine, Plus, RotateCcw, ScrollText, ShieldAlert, Trash2, UserCheck, UserCog, UserX, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { PageHeader, Pager, Panel, SearchField, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { PopUp } from '../components/ui/PopUp.tsx';
 import { api } from '../lib/api.ts';
-import { capitalise, formatDateTime } from '../lib/format.ts';
-import { ease } from '../lib/motion.ts';
+import { ACTION_LABEL, auditDetails, auditPerson, auditSentence } from '../lib/audit.ts';
+import { formatDateTime, formatFullDateTime } from '../lib/format.ts';
 
 const LIMIT = 30;
 
-const ACTION_LABEL: Record<AuditAction, string> = {
-  sign_in: 'Signed in',
-  sign_in_failed: 'Failed sign-in',
-  sign_out: 'Signed out',
-  create: 'Created',
-  update: 'Changed',
-  delete: 'Deleted',
-  void: 'Deleted', // before deleting became one step
-  receive: 'Received',
-  approve: 'Approved',
-  reject: 'Rejected',
-  clear_cheque: 'Cleared cheque',
-  export: 'Exported',
-  backup: 'Backup',
-  restore: 'Restored',
-  disable: 'Disabled',
-  enable: 'Enabled',
-  lockout: 'Locked out',
-  reset_pin: 'Reset PIN or password',
-  role_change: 'Changed role',
+const ICON: Record<AuditAction, LucideIcon> = {
+  sign_in: LogIn,
+  sign_in_failed: ShieldAlert,
+  sign_out: LogOut,
+  create: Plus,
+  update: PencilLine,
+  delete: Trash2,
+  void: Trash2,
+  receive: PackageCheck,
+  approve: Check,
+  reject: X,
+  clear_cheque: Check,
+  export: Download,
+  backup: DatabaseBackup,
+  restore: RotateCcw,
+  disable: UserX,
+  enable: UserCheck,
+  lockout: ShieldAlert,
+  reset_pin: KeyRound,
+  role_change: UserCog,
 };
+const RED = new Set<AuditAction>(['sign_in_failed', 'lockout', 'delete', 'void', 'reject', 'disable']);
 
-/** "unitCost" → "Unit cost", "locationId" → "Location". */
-const fieldLabel = (k: string) => {
-  if (k === 'voidedAt') return 'Deleted at';
-  if (k === 'voidReason') return 'Reason';
-  const words = k.replace(/Id$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-const HIDDEN = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'voidedBy', 'passwordHash', 'pinHash', 'mfaSecret']);
-
-/** Only the fields that changed, so a long record reads as one or two lines. */
-function changes(e: AuditEntry) {
-  const before = e.before ?? {};
-  const after = e.after ?? {};
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !HIDDEN.has(k));
-  return keys
-    .map((k) => ({ key: k, before: before[k], after: after[k] }))
-    .filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after))
-    .slice(0, 30);
+function ActionIcon({ action }: { action: AuditAction }) {
+  const Icon = ICON[action];
+  return (
+    <span className={`grid size-9 shrink-0 place-items-center rounded-full ${RED.has(action) ? 'bg-error/10 text-error' : 'bg-base-200 text-muted'}`}>
+      <Icon className="size-4" />
+    </span>
+  );
 }
 
-function show(v: unknown) {
-  if (v === 'voided') return 'deleted';
-  if (v === null || v === undefined || v === '') return <span className="text-muted">—</span>;
-  if (Array.isArray(v) && v.every((x) => typeof x === 'string'))
-    return v.length ? (
-      <ul className="space-y-1">
-        {v.map((x, i) => (
-          <li key={i}>{x}</li>
-        ))}
-      </ul>
-    ) : (
-      <span className="text-muted">None</span>
-    );
-  if (typeof v === 'object') return <span className="font-mono text-xs break-all">{JSON.stringify(v)}</span>;
-  return String(v);
+function Sentence({ e }: { e: AuditEntry }) {
+  return (
+    <>
+      <strong className="font-semibold">{auditPerson(e)}</strong> {auditSentence(e)}
+    </>
+  );
 }
 
-function Row({ e }: { e: AuditEntry }) {
-  const [open, setOpen] = useState(false);
-  const diff = changes(e);
-  const danger = e.action === 'sign_in_failed' || e.action === 'void' || e.action === 'delete' || e.action === 'reject';
+function Row({ e, onOpen }: { e: AuditEntry; onOpen: () => void }) {
   return (
     <li className="border-base-300 border-b last:border-0">
-      <button type="button" className="hover:bg-base-200/50 flex w-full items-center gap-3 px-5 py-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!diff.length}>
-        <span className={`badge badge-sm badge-soft w-28 shrink-0 justify-center ${danger ? 'badge-error' : e.action.startsWith('sign') ? 'badge-ghost' : 'badge-neutral'}`}>{ACTION_LABEL[e.action]}</span>
+      <button type="button" className="hover:bg-base-200/50 flex w-full cursor-pointer items-center gap-4 px-5 py-3 text-left" onClick={onOpen} aria-haspopup="dialog">
+        <ActionIcon action={e.action} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm">
-            <strong className="font-medium">{e.userName ?? 'System'}</strong> · {capitalise(e.entity.replace(/_/g, ' '))}
+          <span className="block text-sm">
+            <Sentence e={e} />
           </span>
-          <span className="text-muted block text-xs">
-            {formatDateTime(e.at)}
-            {e.device ? ` · ${e.device}` : ''}
-            {e.ip ? ` · ${e.ip}` : ''}
-          </span>
+          <span className="text-muted block text-xs">{formatDateTime(e.at)}</span>
         </span>
-        {diff.length > 0 && <ChevronDown className={`text-muted size-4 transition-transform ${open ? 'rotate-180' : ''}`} />}
+        <ChevronRight className="text-muted size-4 shrink-0" />
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease }} className="overflow-hidden">
-            <table className="table-xs bg-base-200/40 mx-5 mb-3 table w-[calc(100%-2.5rem)] rounded-xl">
-              <thead>
-                <tr>
-                  <th>Field</th>
-                  <th>Before</th>
-                  <th>After</th>
-                </tr>
-              </thead>
-              <tbody>
-                {diff.map((c) => (
-                  <tr key={c.key}>
-                    <td className="text-xs">{fieldLabel(c.key)}</td>
-                    <td>{show(c.before)}</td>
-                    <td>{show(c.after)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </li>
+  );
+}
+
+function Shown({ value, gone }: { value: string | string[] | null; gone?: boolean }) {
+  if (value === null || !value.length) return <span className="text-muted">Nothing</span>;
+  const tone = gone ? 'text-muted line-through' : '';
+  if (typeof value === 'string') return <span className={`break-words ${tone}`}>{value}</span>;
+  return (
+    <ul className="space-y-1">
+      {value.map((x, i) => (
+        <li key={i} className={tone}>
+          {x}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Details({ e }: { e: AuditEntry }) {
+  const details = auditDetails(e);
+  const edited = details.some((d) => 'to' in d);
+  const about: [string, string | null][] = [
+    ['When', formatFullDateTime(e.at)],
+    ['Who', auditPerson(e)],
+    ['Device', e.device],
+    ['Network address', e.ip],
+  ];
+  return (
+    <div className="space-y-6 p-4 sm:p-6">
+      <div className="flex items-center gap-4">
+        <ActionIcon action={e.action} />
+        <p className="min-w-0">
+          <Sentence e={e} />
+        </p>
+      </div>
+      {details.length > 0 && (
+        <section>
+          <h4 className="mb-2 text-sm font-semibold">{edited ? 'What changed' : 'Details'}</h4>
+          <dl className="border-base-300 divide-base-300 divide-y rounded-2xl border text-sm">
+            {details.map((d) => (
+              <div key={d.label} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[10rem_1fr]">
+                <dt className="text-muted">{d.label}</dt>
+                <dd className="min-w-0">
+                  {'value' in d ? (
+                    <Shown value={d.value} />
+                  ) : (
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3">
+                      <Shown value={d.from} gone />
+                      <ArrowRight className="text-muted mt-0.5 size-4" aria-label="became" />
+                      <Shown value={d.to} />
+                    </div>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      <dl className="bg-base-200/60 grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl p-4 text-sm sm:grid-cols-4">
+        {about.map(
+          ([label, value]) =>
+            value && (
+              <div key={label} className="min-w-0">
+                <dt className="text-muted text-xs">{label}</dt>
+                <dd className="mt-0.5 break-words">{value}</dd>
+              </div>
+            ),
+        )}
+      </dl>
+    </div>
   );
 }
 
@@ -131,11 +151,12 @@ function AuditScreen() {
   const query = { page, limit: LIMIT, q: values.q, userId: values.user, action, from: values.from, to: values.to };
   const list = useQuery({ queryKey: ['audit', query], queryFn: () => api('listAudit', { query }), placeholderData: keepPreviousData });
   const rows = list.data?.data ?? [];
+  const [open, setOpen] = useState<AuditEntry | null>(null);
   return (
     <div>
-      <PageHeader title="Audit log" sub="Every change, sign-in and export, with who did it. Entries can never be edited or deleted." />
+      <PageHeader title="Audit log" sub="Who did what, and when. Click a line for the details. Nothing here can be edited or deleted." />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search person or record" />
+        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search person, supplier or product" />
         <select className="select select-sm bg-base-100 w-44" value={values.user ?? ''} onChange={(e) => set({ user: e.target.value || undefined })} aria-label="Person">
           <option value="">Everyone</option>
           {users.data?.data.map((u) => (
@@ -170,12 +191,15 @@ function AuditScreen() {
         ) : (
           <ul className={list.isPlaceholderData ? 'opacity-60' : undefined}>
             {rows.map((e) => (
-              <Row key={e.id} e={e} />
+              <Row key={e.id} e={e} onOpen={() => setOpen(e)} />
             ))}
           </ul>
         )}
       </Panel>
       {list.data && list.data.total > 0 && <Pager page={page} limit={LIMIT} total={list.data.total} onPage={(p) => set({ page: String(p) })} />}
+      <PopUp open={open !== null} onClose={() => setOpen(null)} compact title="What happened">
+        {open && <Details e={open} />}
+      </PopUp>
     </div>
   );
 }
