@@ -96,7 +96,7 @@ export function SpendChart({ data, period, view, onView, large, onOpen, picker }
             </li>
           ))}
         </ul>
-        <div className="join max-sm:order-1" role="group" aria-label="View">
+        <div className="join max-sm:order-1 max-[24rem]:[&_svg]:hidden" role="group" aria-label="View">
           <button type="button" className={`btn btn-xs join-item max-sm:btn-sm max-sm:px-2.5 ${view === 'chart' ? 'btn-active' : ''}`} onClick={() => onView('chart')} aria-pressed={view === 'chart'}>
             <BarChart3 className="size-3.5" /> Chart
           </button>

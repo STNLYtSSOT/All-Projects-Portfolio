@@ -91,6 +91,8 @@ export const users = pgTable(
     id: id(),
     name: varchar('name', { length: 100 }).notNull(),
     username: varchar('username', { length: 32 }).notNull(),
+    /** What the dashboard greets them with; null means their first name. */
+    greetingName: varchar('greeting_name', { length: 20 }),
     email: varchar('email', { length: 254 }),
     role: roleEnum('role').notNull(),
     /** Argon2id hashes. PIN for quick roles, password for Admin/Manager. */

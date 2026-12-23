@@ -317,6 +317,27 @@ test('adds a staff member, resets their password, and removes and gives back the
   await expect(page.getByRole('dialog', { name: 'What happened' })).toContainText('Left the clinic');
 });
 
+test('chooses what the dashboard calls them, and nothing else changes', async ({ page }) => {
+  const greet = async (words: string) => {
+    await page.goto('/app/settings');
+    await page.getByRole('row').filter({ hasText: 'Ama Owusu' }).getByRole('button', { name: 'Edit' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit Ama Owusu' });
+    await edit.getByLabel('Dashboard greeting').fill(words);
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toBeHidden();
+    await expect(page.getByRole('row').filter({ hasText: 'Ama Owusu' })).toBeVisible();
+    await page.getByRole('link', { name: 'Dashboard' }).first().click();
+  };
+  await greet('NY');
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), NY$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Ama Owusu/ }).first()).toBeVisible();
+  await page.goto('/app/audit');
+  await page.getByRole('button', { name: /^Ama Owusu .*their own account/ }).first().click();
+  await expect(page.getByRole('dialog', { name: 'What happened' })).toContainText('Dashboard greeting');
+  await greet('');
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ama$/ })).toBeVisible();
+});
+
 test('changes their own password with the old one, and cannot remove their own access', async ({ page }) => {
   await page.goto('/app/settings');
   await page.getByRole('row').filter({ hasText: 'Ama Owusu' }).getByRole('button', { name: 'Edit' }).click();

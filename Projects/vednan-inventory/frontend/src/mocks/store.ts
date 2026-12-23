@@ -27,6 +27,7 @@ export interface UserRow {
   id: string;
   name: string;
   username: string;
+  greetingName: string | null;
   email: string | null;
   role: Role;
   /** Mock only: plain demo secrets. The real API stores Argon2id hashes. */

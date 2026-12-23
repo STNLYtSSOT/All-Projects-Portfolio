@@ -17,6 +17,8 @@ export const User = z.object({
   id: Id,
   name: RequiredText(100),
   username: Username,
+  /** What the dashboard greets them with, chosen by them. Null means their first name. */
+  greetingName: z.string().nullable(),
   email: z.email().nullable(),
   role: Role,
   isActive: z.boolean(),
@@ -126,6 +128,13 @@ export type CreateUserResponse = z.infer<typeof CreateUserResponse>;
 export const UpdateUserRequest = z
   .object({
     name: RequiredText(100),
+    /** Used in the dashboard greeting and nowhere else. Blank goes back to their first name. */
+    greetingName: z
+      .string()
+      .trim()
+      .max(20, 'At most 20 characters')
+      .transform((v) => v || null)
+      .nullable(),
     email: OptionalEmail,
     role: Role,
   })

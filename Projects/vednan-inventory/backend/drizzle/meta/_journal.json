@@ -43,6 +43,13 @@
       "when": 1797952449137,
       "tag": "0005_restore_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798059987608,
+      "tag": "0006_dashboard_greeting",
+      "breakpoints": true
     }
   ]
 }

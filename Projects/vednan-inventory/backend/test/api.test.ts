@@ -159,6 +159,18 @@ describe('staff and roles', () => {
     expect((await admin.call('enableUser', { params: { id: user.id } })).json.isActive).toBe(true);
   });
 
+  it('greets each person as they choose, and goes back to their first name when it is cleared', async () => {
+    const { browser: admin } = await adminWithMfa('greeted');
+    const { id, name } = (await admin.call('me')).json.user;
+    const save = (greetingName: string) => admin.call('updateUser', { params: { id }, body: { greetingName } });
+    expect((await save(' NY ')).status).toBe(200);
+    expect((await admin.call('me')).json.user).toMatchObject({ greetingName: 'NY', name, username: 'greeted' });
+    expect((await save('x'.repeat(21))).status).toBe(400);
+    // Saving something else leaves it alone.
+    expect((await admin.call('updateUser', { params: { id }, body: { name } })).json.greetingName).toBe('NY');
+    expect((await save('  ')).json.greetingName).toBeNull();
+  });
+
   it('two administrators removing each other at the same moment leaves one', async () => {
     const { browser: a } = await adminWithMfa('serwaa');
     const { browser: b } = await adminWithMfa('maame');

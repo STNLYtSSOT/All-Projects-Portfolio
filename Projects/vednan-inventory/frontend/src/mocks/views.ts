@@ -46,6 +46,7 @@ export function userView(u: UserRow): User {
     id: u.id,
     name: u.name,
     username: u.username,
+    greetingName: u.greetingName,
     email: u.email,
     role: u.role,
     isActive: u.isActive,

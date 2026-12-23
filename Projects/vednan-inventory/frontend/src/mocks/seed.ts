@@ -100,6 +100,7 @@ export function createSeedDb(today = isoToday()): MockDb {
       id: id(),
       name,
       username,
+      greetingName: null,
       email,
       role,
       pin: usesPassword ? null : DEMO_PIN,

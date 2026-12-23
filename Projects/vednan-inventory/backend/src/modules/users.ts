@@ -107,7 +107,7 @@ export const userHandlers: Handlers = {
     const nextEmail = body.email === undefined ? u.email : body.email;
     if (usesPassword(nextRole) && !nextEmail) throw conflict('Admins and managers need an email', { email: ['Needed for sign-in alerts and 2FA setup'] });
 
-    const patch: Partial<typeof s.users.$inferInsert> = { name: body.name, email: body.email, role: body.role, updatedAt: iso(ctx.now) };
+    const patch: Partial<typeof s.users.$inferInsert> = { name: body.name, greetingName: body.greetingName, email: body.email, role: body.role, updatedAt: iso(ctx.now) };
     if (roleChange && usesPassword(nextRole) !== usesPassword(u.role)) {
       // Switching between PIN and password sign-in: the old secret stops working. A random
       // unusable secret is set until an administrator issues a one-time one with "New PIN/password".

@@ -314,6 +314,7 @@ export const handlers = {
       id: newId(),
       name: body.name,
       username: body.username,
+      greetingName: null,
       email: body.email ?? null,
       role: body.role,
       pin: usesPassword ? null : secret,

@@ -230,6 +230,7 @@ const LABEL: Record<string, string> = {
   alertEmails: 'Emails for alerts',
   sessionIdleMinutes: 'Sign out after, minutes',
   defaultLocationId: 'Usual place for new stock',
+  greetingName: 'Dashboard greeting',
   mfaEnabled: 'Authenticator app',
   recoveryCodesLeft: 'Recovery codes left',
   minutes: 'Locked for, minutes',
