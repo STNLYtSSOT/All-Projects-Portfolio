@@ -288,7 +288,7 @@ function worthShowing(e: AuditEntry, key: string, r: Rec) {
   return true;
 }
 
-const label = (e: AuditEntry, key: string) => (key === 'invoiceId' && named(e, record(e).invoiceId)?.startsWith('for ') ? 'Paid for' : (LABEL[key] ?? capitalise(key)));
+const label = (e: AuditEntry, key: string) => (key === 'invoiceId' && named(e, record(e).invoiceId)?.startsWith('for ') ? 'Paid for' : key === 'invoiceDate' && record(e).register === 'service' ? 'Date' : (LABEL[key] ?? capitalise(key)));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 function period(r: Rec): Detail {
