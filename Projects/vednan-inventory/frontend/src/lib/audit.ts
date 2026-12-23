@@ -190,7 +190,7 @@ const LABEL: Record<string, string> = {
   invoiceId: 'Paid to',
   supplierId: 'Supplier',
   invoiceNo: 'Invoice number',
-  invoiceDate: 'Date',
+  invoiceDate: 'Purchase date',
   paidOn: 'Paid on',
   bankId: 'Bank',
   chequeNo: 'Cheque number',

@@ -251,7 +251,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
             <Field label={reg === 'service' ? 'Reference (optional)' : 'Invoice number'} error={e.invoiceNo?.message}>
               <input className="input w-full font-mono" {...register('invoiceNo')} placeholder={reg === 'service' ? 'Voucher no.' : 'INV-1234'} />
             </Field>
-            <Field label="Date" error={e.invoiceDate?.message}>
+            <Field label="Purchase date" error={e.invoiceDate?.message}>
               <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
             </Field>
             {lump ? (

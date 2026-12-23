@@ -131,7 +131,7 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
 
       <Panel title="Details">
         <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:[&>:last-child]:col-span-2">
-          <Field label="Date" error={e.invoiceDate?.message}>
+          <Field label="Purchase date" error={e.invoiceDate?.message}>
             <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
           </Field>
           <Field label={d.register === 'service' ? 'Paid to (optional)' : 'Supplier'} error={e.supplierId?.message} className="max-sm:-order-1 max-sm:col-span-2">
