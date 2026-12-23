@@ -48,6 +48,7 @@ export function SupplierFormModal({ open, onClose, supplier, kind = 'medical', o
 
   return (
     <Modal
+      blur
       open={open}
       onClose={onClose}
       title={supplier ? `Edit ${supplier.name}` : 'Add a supplier'}
