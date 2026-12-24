@@ -22,7 +22,7 @@ const Env = z.object({
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
   /**
-   * How many proxies stand in front of the server ("true" means 1; Render has 3). Each adds
+   * How many proxies stand in front of the server ("true" means 1; Render has 2). Each adds
    * the address it saw to the end of X-Forwarded-For; anything before that was sent by the
    * visitor and can be made up, so only this many are believed.
    */
