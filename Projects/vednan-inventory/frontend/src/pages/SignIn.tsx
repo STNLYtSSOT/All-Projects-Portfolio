@@ -2,6 +2,7 @@
  * Sign-in: username + 6-digit PIN for desk roles (approved devices), or
  * password + authenticator code for Admin and Manager.
  */
+import { useLightOnly } from '../lib/theme.ts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Username, type LoginRequest } from '@vednan/shared';
 import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
@@ -10,7 +11,6 @@ import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
-import { Landscape } from '../components/art/Landscape.tsx';
 import { Logo, LogoFull } from '../components/ui/Logo.tsx';
 import { PinInput } from '../components/ui/PinInput.tsx';
 import { isApiError } from '../lib/api.ts';
@@ -43,6 +43,7 @@ function messageFor(err: unknown, method: Method): string {
 }
 
 export function SignInPage() {
+  useLightOnly();
   const { data: session } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
@@ -117,11 +118,11 @@ export function SignInPage() {
   const usernameError = form.formState.errors.username?.message;
 
   return (
-    <div className="bg-base-100 grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      {/* Artwork side */}
-      <aside className="relative hidden overflow-hidden lg:block">
-        <Landscape className="absolute inset-0 size-full" />
-        <div className="from-base-100/85 via-base-100/30 absolute inset-0 bg-gradient-to-b to-transparent" />
+    <div className="page-backdrop grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
+      {/* Artwork side. To change the picture, replace frontend/public/images/landing/signin-pedestals.webp (same name). */}
+      <aside className="relative hidden p-4 lg:block">
+        <div className="relative h-full overflow-hidden rounded-[28px]">
+        <img src="/images/landing/signin-pedestals.webp" alt="" className="absolute inset-0 size-full object-cover object-bottom" draggable={false} />
         <div className="relative flex h-full flex-col p-10">
           <Link to="/" className="w-fit" aria-label="Vednan Medical Centre home">
             <LogoFull />
@@ -132,9 +133,10 @@ export function SignInPage() {
               <span className="block font-serif font-normal italic">Let’s check the shelves.</span>
             </h1>
           </div>
-          <p className="mt-auto flex items-center gap-2 text-sm text-white/90 drop-shadow">
+          <p className="text-base-content/70 mt-auto flex items-center gap-2 text-sm">
             <LockKeyhole className="size-4" /> Encrypted · Two-step sign-in · Every action logged
           </p>
+        </div>
         </div>
       </aside>
 
