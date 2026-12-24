@@ -173,6 +173,34 @@ export const devices = pgTable(
   (t) => [uniqueIndex('devices_user_hash_uq').on(t.userId, t.deviceHash), index('devices_hash_idx').on(t.deviceHash)],
 );
 
+/** Phones and computers that get the bell's alerts, even while the app is closed. One row per browser. */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: id(),
+    /** Who switched it on. Their alerts stop when their access is removed. */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Where Google, Apple, Mozilla or Microsoft takes messages for this browser. */
+    endpoint: text('endpoint').notNull(),
+    /** SHA-256 of the endpoint: how the browser asks about itself without its address ending up in a log. */
+    endpointHash: text('endpoint_hash').notNull(),
+    /** The browser's own keys. Only it can read what is sent. */
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('push_subscriptions_endpoint_uq').on(t.endpointHash), index('push_subscriptions_user_idx').on(t.userId)],
+);
+
+/** What the phones were already told and is still true, so that nothing is sent twice. */
+export const sentAlerts = pgTable('sent_alerts', {
+  /** For example "low:<product>" or "expired:<batch>"; see modules/phone-alerts.ts. */
+  key: text('key').primaryKey(),
+  sentAt: ts('sent_at').notNull().defaultNow(),
+});
+
 /* ---------- Reference data ---------- */
 
 export const locations = pgTable(
