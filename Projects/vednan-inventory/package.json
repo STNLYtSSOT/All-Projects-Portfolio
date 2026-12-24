@@ -21,5 +21,10 @@
     "dev:web:api": "npm run dev -w frontend",
     "dev:demo": "npm run dev:demo -w frontend",
     "e2e": "npm run e2e -w e2e"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
   }
 }

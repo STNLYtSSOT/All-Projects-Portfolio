@@ -127,10 +127,10 @@ export function SignInPage() {
 
   return (
     <div className="page-backdrop grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      {/* Artwork side. To change the picture, replace frontend/public/images/landing/signin-pedestals.webp (same name). */}
+      {/* Artwork side, on large screens only; lazy, so phones never download it. To change the picture, replace frontend/public/images/landing/signin-pedestals.webp (same name). */}
       <aside className="relative hidden p-4 lg:block">
         <div className="relative h-full overflow-hidden rounded-[28px]">
-        <img src="/images/landing/signin-pedestals.webp" alt="" className="absolute inset-0 size-full object-cover object-bottom" draggable={false} />
+        <img src="/images/landing/signin-pedestals.webp" alt="" loading="lazy" className="absolute inset-0 size-full object-cover object-bottom" draggable={false} />
         <div className="relative flex h-full flex-col p-10">
           <Link to="/" className="w-fit" aria-label="Vednan Medical Centre home">
             <LogoFull />
