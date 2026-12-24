@@ -3,6 +3,7 @@ import {
   PERMISSIONS,
   ROLE_PERMISSIONS,
   can,
+  canRecordRegister,
   contract,
   pathParamNames,
   buildPath,
@@ -58,16 +59,20 @@ describe('roles match the plan', () => {
       expect(can(role, 'settings.manage')).toBe(role === 'admin');
     }
   });
-  it('storekeepers move stock but cannot approve, pay or void', () => {
+  it('storekeepers move stock and pay for what they buy, but cannot approve, clear cheques or void', () => {
     expect(can('storekeeper', 'stock.move')).toBe(true);
     expect(can('storekeeper', 'adjustments.approve')).toBe(false);
-    expect(can('storekeeper', 'payments.record')).toBe(false);
+    expect(can('storekeeper', 'payments.record')).toBe(true);
+    expect(can('storekeeper', 'cheques.clear')).toBe(false);
     expect(can('storekeeper', 'records.void')).toBe(false);
   });
-  it('accounts pay and clear cheques but cannot receive stock', () => {
+  it('accounts record purchases, pay and clear cheques but cannot receive stock', () => {
     expect(can('accounts', 'payments.record')).toBe(true);
     expect(can('accounts', 'cheques.clear')).toBe(true);
     expect(can('accounts', 'invoices.receive')).toBe(false);
+    expect(canRecordRegister('accounts', 'medication')).toBe(true);
+    expect(canRecordRegister('storekeeper', 'service')).toBe(false);
+    expect(canRecordRegister('viewer', 'medication')).toBe(false);
   });
   it('viewers cannot write anything', () => {
     const writes = ROLE_PERMISSIONS.viewer.filter((p) => !p.endsWith('.view') && p !== 'reports.export');

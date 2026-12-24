@@ -20,6 +20,8 @@ import { schema as s, type Db, type Tx } from '../db/client.ts';
 
 type Row = Record<string, string | number | null>;
 const MARKER = 'prototypeImport';
+/** General purchases need a supplier here; the old app allowed none. */
+export const UNKNOWN_SUPPLIER = 'Unknown supplier (old register)';
 
 export interface ImportSummary {
   suppliers: { created: number; reused: number };
@@ -107,9 +109,9 @@ export async function importPrototype(db: Db, file: string, opts: ImportOptions)
         const line: Line = fits ? { description: item.slice(0, 200), qty, unitCost: unit, total } : { description: `${item.slice(0, 160)} (${qty} @ ${unit})`, qty: 1, unitCost: total, total };
         const supplierId = r.supplier_id == null ? null : supplierIds.general.get(Number(r.supplier_id)) ?? null;
         if (!supplierId) {
-          summary.warnings.push(`General purchase ${r.id}: no supplier recorded, filed under "Unknown supplier (old register)"`);
+          summary.warnings.push(`General purchase ${r.id}: no supplier recorded, filed under "${UNKNOWN_SUPPLIER}"`);
         }
-        await addRow(ctx, r, { register: 'general', supplierId: supplierId ?? (await supplierFor(tx, { id: 0, name: 'Unknown supplier (old register)' }, 'general', opts.userId, summary)), date: text(r.purchase_date), total, line });
+        await addRow(ctx, r, { register: 'general', supplierId: supplierId ?? (await supplierFor(tx, { id: 0, name: UNKNOWN_SUPPLIER }, 'general', opts.userId, summary)), date: text(r.purchase_date), total, line });
       }
       for (const r of old.services) {
         const total = amount(r.amount);

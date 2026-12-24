@@ -21,7 +21,6 @@ const backup = () =>
   runNightlyBackup(handle.db, config, new Date(), (msg) => app.log.info(msg)).catch((err) => app.log.error({ err }, 'Nightly backup failed'));
 const timer = setInterval(() => {
   void digest();
-void backup();
   void backup();
 }, 10 * 60_000);
 timer.unref();

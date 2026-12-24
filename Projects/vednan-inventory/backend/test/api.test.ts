@@ -203,10 +203,13 @@ describe('settings, lists and guards', () => {
 
   it('counts the request limit per session, so staff sharing one address do not block each other', async () => {
     const app2 = await buildApp({ db, config: { ...config, requestLimitPerMinute: 60 }, logger: false });
+    const desk = (await adminWithMfa('front.desk')).browser.cookies.get('vd_session');
+    const pharmacy = (await adminWithMfa('pharmacy')).browser.cookies.get('vd_session');
     const hit = (session?: string) => app2.inject({ method: 'GET', url: '/health', headers: session ? { cookie: `vd_session=${session}` } : {} });
-    for (let i = 0; i < 60; i++) expect((await hit('front-desk')).statusCode).toBe(200);
-    expect((await hit('front-desk')).statusCode).toBe(429);
-    expect((await hit('pharmacy')).statusCode).toBe(200);
+    // The first request of a session is counted per address, until the server has confirmed it.
+    for (let i = 0; i < 61; i++) expect((await hit(desk)).statusCode).toBe(200);
+    expect((await hit(desk)).statusCode).toBe(429);
+    expect((await hit(pharmacy)).statusCode).toBe(200);
     expect((await hit()).statusCode).toBe(200);
     await app2.close();
   });

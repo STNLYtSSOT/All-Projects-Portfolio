@@ -3,48 +3,96 @@
  * allowances) as tabs over one invoice list.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { formatGHS, REGISTERS, toPesewas, type PaymentState, type Register } from '@vednan/shared';
-import { BookOpenText, ChevronRight, Plus } from 'lucide-react';
+import { formatGHS, REGISTERS, toPesewas, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
+import { BookOpenText, ChevronRight, FileSpreadsheet, FileText, PackagePlus, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { PageHeader, Pager, Panel, SearchField, Segmented, SortHeader, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { InvoiceStatusBadge, PaymentStateBadge } from '../components/ui/StatusBadge.tsx';
-import { api } from '../lib/api.ts';
-import { formatDate, PAYMENT_STATE_LABEL, REGISTER_LABEL } from '../lib/format.ts';
+import { api, isApiError } from '../lib/api.ts';
+import { downloadRegisters } from '../lib/download.ts';
+import { formatDate, METHOD_LABEL, PAYMENT_STATE_LABEL, REGISTER_LABEL } from '../lib/format.ts';
 import { useCan } from '../lib/session.tsx';
 
 const LIMIT = 25;
 
-/** Who can add to which register. */
-export function canRecord(can: (p: 'invoices.receive' | 'services.record') => boolean, r: Register) {
-  return r === 'service' ? can('services.record') : can('invoices.receive');
+type Payment = InvoiceListItem['payments'][number];
+
+/** One line per payment, so an entry paid in parts reads across the row. */
+function PerPayment({ i, pick }: { i: InvoiceListItem; pick: (p: Payment) => React.ReactNode }) {
+  if (!i.payments.length) return <span className="text-muted">—</span>;
+  return i.payments.map((p) => (
+    <span key={p.id} className="block whitespace-nowrap">
+      {pick(p) ?? <span className="text-muted">—</span>}
+    </span>
+  ));
+}
+
+const clearance = (p: Payment) => (p.method !== 'cheque' ? null : p.clearedOn ? formatDate(p.clearedOn) : <span className="text-warning-content bg-warning/20 rounded px-1.5 py-0.5 text-xs font-medium">Pending</span>);
+
+/** Every register for the chosen dates, as one file. */
+function ExportButtons({ from, to }: { from?: string; to?: string }) {
+  const [busy, setBusy] = useState<'xlsx' | 'pdf' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (format: 'xlsx' | 'pdf') => {
+    setBusy(format);
+    setError(null);
+    try {
+      await downloadRegisters(format, { from, to });
+    } catch (err) {
+      setError(isApiError(err) ? err.message : 'Export failed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      {error && <span className="text-error self-center text-sm">{error}</span>}
+      {(['pdf', 'xlsx'] as const).map((f) => {
+        const Icon = f === 'pdf' ? FileText : FileSpreadsheet;
+        return (
+          <button key={f} type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => void run(f)} title="All three registers, for the dates chosen below" aria-label={`Export registers as ${f === 'pdf' ? 'PDF' : 'Excel'}`}>
+            {busy === f ? <span className="loading loading-spinner loading-xs" /> : <Icon className="size-4" />} {f === 'pdf' ? 'PDF' : 'Excel'}
+          </button>
+        );
+      })}
+    </>
+  );
 }
 
 function RegistersScreen() {
   const navigate = useNavigate();
-  const { can } = useCan();
-  const { values, page, set } = useListParams(['register', 'q', 'pay', 'status', 'sort'] as const);
+  const { can, canRecord } = useCan();
+  const { values, page, set } = useListParams(['register', 'q', 'pay', 'status', 'sort', 'from', 'to'] as const);
   const register: Register = REGISTERS.find((r) => r === values.register) ?? 'medication';
   const pay = (['unpaid', 'part_paid', 'paid'] as const).find((p) => p === values.pay);
   const status = (['draft', 'received', 'voided'] as const).find((s) => s === values.status);
-  const query = { page, limit: LIMIT, register, q: values.q, paymentState: pay, status, sort: values.sort };
+  const query = { page, limit: LIMIT, register, q: values.q, paymentState: pay, status, sort: values.sort, from: values.from, to: values.to };
   const list = useQuery({ queryKey: ['invoices', query], queryFn: () => api('listInvoices', { query }), placeholderData: keepPreviousData });
   const rows = list.data?.data ?? [];
-  const filtered = Boolean(values.q || pay || status);
-  const newHref = register === 'medication' ? '/app/receive' : `/app/receive?register=${register}`;
+  const filtered = Boolean(values.q || pay || status || values.from || values.to);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Registers"
-        sub="Every invoice and allowance, what it cost and how much is still to pay."
+        sub="Every purchase and allowance, how it was paid and what is still to pay."
         actions={
-          canRecord(can, register) && (
-            <Link to={newHref} className="btn btn-neutral btn-sm">
-              <Plus className="size-4" /> {register === 'service' ? 'Record a service' : 'New invoice'}
-            </Link>
-          )
+          <>
+            {can('reports.export') && <ExportButtons from={values.from} to={values.to} />}
+            {register === 'medication' && can('invoices.receive') && (
+              <Link to="/app/receive" className="btn btn-sm">
+                <PackagePlus className="size-4" /> Receive stock
+              </Link>
+            )}
+            {canRecord(register) && (
+              <Link to={register === 'medication' ? '/app/purchase' : `/app/receive?register=${register}`} className="btn btn-neutral btn-sm">
+                <Plus className="size-4" /> {register === 'service' ? 'Record a service' : register === 'general' ? 'Record general items' : 'Record purchase'}
+              </Link>
+            )}
+          </>
         }
       />
 
@@ -57,15 +105,20 @@ function RegistersScreen() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search invoice no., supplier or item" />
+        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search supplier, item, cheque no., bank…" />
         <Segmented<PaymentState>
           label="Payment"
           value={pay}
           onChange={(p) => set({ pay: p })}
           options={[{ value: undefined, label: 'All' }, ...(['unpaid', 'part_paid', 'paid'] as const).map((p) => ({ value: p, label: PAYMENT_STATE_LABEL[p] }))]}
         />
+        <div className="flex items-center gap-2">
+          <input type="date" className="input input-sm w-36" aria-label="From" value={values.from ?? ''} max={values.to} onChange={(e) => set({ from: e.target.value || undefined })} />
+          <span className="text-muted text-sm">to</span>
+          <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined })} />
+        </div>
         {register === 'medication' && (
-          <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-48" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
+          <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
             <option value="">Any status</option>
             <option value="draft">Waiting to receive</option>
             <option value="received">Received</option>
@@ -87,7 +140,7 @@ function RegistersScreen() {
               text={filtered ? 'Try a different search or clear the filters.' : 'Entries in this register will appear here.'}
               action={
                 filtered && (
-                  <button type="button" className="btn btn-sm" onClick={() => set({ q: undefined, pay: undefined, status: undefined })}>
+                  <button type="button" className="btn btn-sm" onClick={() => set({ q: undefined, pay: undefined, status: undefined, from: undefined, to: undefined })}>
                     Clear filters
                   </button>
                 )
@@ -97,20 +150,21 @@ function RegistersScreen() {
         ) : (
           <>
             <div className={`hidden overflow-x-auto md:block ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
-              <table className="table">
+              <table className="table [&_td]:px-2.5 [&_th]:px-2.5">
                 <thead>
                   <tr>
                     <SortHeader field="invoiceDate" sort={values.sort ?? '-invoiceDate'} onSort={(sort) => set({ sort })}>
                       Date
                     </SortHeader>
                     <th>{register === 'service' ? 'Paid to' : 'Supplier'}</th>
-                    <th>Items</th>
                     <SortHeader field="total" sort={values.sort} onSort={(sort) => set({ sort })} align="right">
-                      Total
+                      Amount
                     </SortHeader>
-                    <SortHeader field="balance" sort={values.sort} onSort={(sort) => set({ sort })} align="right">
-                      Still to pay
-                    </SortHeader>
+                    <th>Payment</th>
+                    <th>Bank</th>
+                    <th>Cheque no.</th>
+                    <th>Date cleared</th>
+                    <th>Entered by</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -123,10 +177,27 @@ function RegistersScreen() {
                         </Link>
                         <span className="text-muted block font-mono text-xs no-underline">{i.invoiceNo ?? '—'}</span>
                       </td>
-                      <td className="max-w-48 truncate">{i.supplierName ?? '—'}</td>
-                      <td className="max-w-64 truncate text-sm">{i.summary}</td>
-                      <td className="text-right tabular-nums">{formatGHS(i.total)}</td>
-                      <td className="text-right tabular-nums">{toPesewas(i.balance) > 0 ? formatGHS(i.balance) : <span className="text-muted">—</span>}</td>
+                      <td className="max-w-48">
+                        <span className="block truncate">{i.supplierName ?? '—'}</span>
+                        <span className="text-muted block truncate text-xs">{i.summary}</span>
+                      </td>
+                      <td className="text-right whitespace-nowrap tabular-nums">
+                        {formatGHS(i.total)}
+                        {i.payments.length > 0 && toPesewas(i.balance) > 0 && <span className="text-muted block text-xs">{formatGHS(i.balance)} to pay</span>}
+                      </td>
+                      <td className="text-sm">
+                        <PerPayment i={i} pick={(p) => METHOD_LABEL[p.method]} />
+                      </td>
+                      <td className="text-sm">
+                        <PerPayment i={i} pick={(p) => p.bankName} />
+                      </td>
+                      <td className="font-mono text-xs leading-5">
+                        <PerPayment i={i} pick={(p) => p.chequeNo} />
+                      </td>
+                      <td className="text-sm tabular-nums">
+                        <PerPayment i={i} pick={clearance} />
+                      </td>
+                      <td className="max-w-36 truncate text-sm">{i.enteredByName ?? '—'}</td>
                       <td>
                         <div className="flex flex-col items-start gap-1">
                           {i.status !== 'voided' && <PaymentStateBadge state={i.paymentState} />}
@@ -147,6 +218,9 @@ function RegistersScreen() {
                       <p className="text-muted truncate text-xs">
                         {formatDate(i.invoiceDate)} · {i.summary}
                       </p>
+                      {i.payments.length > 0 && (
+                        <p className="text-muted truncate text-xs">{i.payments.map((p) => [METHOD_LABEL[p.method], p.bankName, p.chequeNo].filter(Boolean).join(' ')).join(' · ')}</p>
+                      )}
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {i.status !== 'voided' && <PaymentStateBadge state={i.paymentState} />}
                         {i.status !== 'received' && <InvoiceStatusBadge status={i.status} />}

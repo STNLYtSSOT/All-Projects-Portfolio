@@ -21,8 +21,15 @@ const Env = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
-  /** Behind Render/Railway/Cloudflare the client IP comes from X-Forwarded-For. */
-  TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /**
+   * How many proxies stand in front of the server (Render, Railway: "true" means 1). Each adds
+   * the address it saw to the end of X-Forwarded-For; anything before that was sent by the
+   * visitor and can be made up, so only this many are believed.
+   */
+  TRUST_PROXY: z
+    .union([z.enum(['true', 'false']), z.coerce.number().int().min(1).max(5)])
+    .default('false')
+    .transform((v) => (v === 'true' ? 1 : v === 'false' ? false : v)),
   /** A session ends after this long even if it is in use. */
   SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
   /** Sign-in attempts allowed per minute from one address. */
@@ -57,7 +64,7 @@ export type Config = {
   appKey: Buffer;
   webOrigins: string[];
   cookieSecure: boolean;
-  trustProxy: boolean;
+  trustProxy: number | false;
   sessionMaxHours: number;
   loginLimitPerMinute: number;
   requestLimitPerMinute: number;
@@ -80,14 +87,17 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   }
   const e = parsed.data;
   if (e.BACKUP_S3_URL && (!e.BACKUP_S3_KEY_ID || !e.BACKUP_S3_SECRET)) throw new Error('Server settings are not valid:\n  BACKUP_S3_KEY_ID and BACKUP_S3_SECRET are needed with BACKUP_S3_URL');
+  const webOrigins = e.WEB_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean);
+  if (e.NODE_ENV === 'production' && (!webOrigins.length || webOrigins.some((o) => !o.startsWith('https://'))))
+    throw new Error("Server settings are not valid:\n  WEB_ORIGIN must be the web app's https:// address in production");
   return {
     env: e.NODE_ENV,
     port: e.PORT,
     host: e.HOST,
     databaseUrl: e.DATABASE_URL,
     appKey: Buffer.from(e.APP_KEY, 'base64'),
-    webOrigins: e.WEB_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
-    cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
+    webOrigins,
+    cookieSecure: e.COOKIE_SECURE ?? (e.NODE_ENV === 'production' || webOrigins.some((o) => o.startsWith('https://'))),
     trustProxy: e.TRUST_PROXY,
     sessionMaxHours: e.SESSION_MAX_HOURS,
     loginLimitPerMinute: e.LOGIN_LIMIT_PER_MINUTE,

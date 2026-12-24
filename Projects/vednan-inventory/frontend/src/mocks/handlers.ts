@@ -3,6 +3,8 @@
  */
 import {
   addMoney,
+  buildRegisterBook,
+  canRecordRegister,
   expiryStatus,
   PASSWORD_ROLES,
   REPORT_NAMES,
@@ -16,6 +18,7 @@ import {
   type ReportName,
 } from '@vednan/shared';
 import { HttpResponse, type HttpHandler } from 'msw';
+import { correctInvoice } from './corrections.ts';
 import { addDays } from './random.ts';
 import {
   MockApiError,
@@ -32,7 +35,6 @@ import {
   postMovement,
   receiveInvoice,
   voidInvoice,
-  writeLines,
   type Ctx,
 } from './ops.ts';
 import { errorResponse, getDb, inRange, paginate, rememberSession, route } from './route.ts';
@@ -347,7 +349,7 @@ export const handlers = {
     const u = find(db.users, params.id, 'User');
     const usesPassword = PASSWORD_ROLES.includes(u.role);
     const secret = usesPassword ? tempPassword() : pin();
-    Object.assign(u, usesPassword ? { password: secret } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
+    Object.assign(u, usesPassword ? { password: secret, mfaEnabled: false } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
     audit(ctx, 'reset_pin', 'user', u.id, null, null);
     return { temporaryPin: usesPassword ? null : secret, temporaryPassword: usesPassword ? secret : null };
   }),
@@ -495,28 +497,21 @@ export const handlers = {
       )
       .map((i) => V.invoiceListView(db, i))
       .filter((i) => !query.paymentState || i.paymentState === query.paymentState);
-    return paginate(rows, query, (i) => `${i.invoiceNo ?? ''} ${i.supplierName ?? ''} ${i.summary}`, '-invoiceDate');
+    return paginate(rows, query, (i) => [i.invoiceNo, i.supplierName, i.summary, i.notes, i.enteredByName, ...i.payments.flatMap((p) => [V.methodLabel(p.method), p.bankName, p.chequeNo, p.momoRef, p.transferRef])].join(' '), '-invoiceDate');
   }),
   createInvoice: route('createInvoice', ({ db, body, ctx, user }) => {
-    const needed = body.register === 'service' ? 'services.record' : 'invoices.receive';
-    if (!can(user!.role, needed)) return errorResponse('FORBIDDEN', 403, 'Your role cannot record this register');
+    if (!canRecordRegister(user!.role, body.register)) return errorResponse('FORBIDDEN', 403, 'Your role cannot record this register');
+    if (body.register === 'medication' && !body.lumpSum && !can(user!.role, 'invoices.receive')) return errorResponse('FORBIDDEN', 403, 'Your role records medication as an amount only; receiving it into stock is for the storekeeper');
+    if (body.payments.length && !can(user!.role, 'payments.record')) return errorResponse('FORBIDDEN', 403, 'Your role cannot record payments');
+    if (body.payments.some((p) => p.method === 'cheque' && p.clearedOn) && !can(user!.role, 'cheques.clear')) return errorResponse('FORBIDDEN', 403, 'Your role cannot mark a cheque as cleared');
     const inv = createInvoice(ctx, body);
     return V.invoiceDetail(db, inv.id);
   }),
   getInvoice: route('getInvoice', ({ db, params }) => V.invoiceDetail(db, params.id)),
-  updateInvoice: route('updateInvoice', ({ db, params, body, ctx }) => {
-    const inv = find(db.invoices, params.id, 'Invoice');
-    if (inv.status !== 'draft') throw invalidState('Only drafts can be edited; void and re-enter instead');
-    const before = { ...inv };
-    const { lines, ...header } = body;
-    Object.assign(inv, header, { updatedAt: ctx.now });
-    if (lines) {
-      const total = writeLines(ctx, inv.id, lines);
-      inv.subtotal = total;
-      inv.total = total;
-    }
-    audit(ctx, 'update', 'invoice', inv.id, before, { ...inv });
-    return V.invoiceDetail(db, inv.id);
+  updateInvoice: route('updateInvoice', ({ db, params, body, ctx, user }) => {
+    if (!canRecordRegister(user!.role, find(db.invoices, params.id, 'Invoice').register)) return errorResponse('FORBIDDEN', 403, 'Your role cannot record this register');
+    correctInvoice(ctx, user!.role, params.id, body);
+    return V.invoiceDetail(db, params.id);
   }),
   receiveInvoice: route('receiveInvoice', ({ db, params, body, ctx }) => {
     receiveInvoice(ctx, params.id, body.locationId);
@@ -542,8 +537,9 @@ export const handlers = {
       );
     return paginate(rows, query, (p) => `${p.supplierName ?? ''} ${p.chequeNo ?? ''} ${p.momoRef ?? ''} ${p.bankName ?? ''} ${p.invoiceNo ?? ''}`, '-paidOn');
   }),
-  createPayment: route('createPayment', ({ db, body, ctx }) => {
+  createPayment: route('createPayment', ({ db, body, ctx, user }) => {
     const { invoiceId, ...payment } = body;
+    if (payment.method === 'cheque' && payment.clearedOn && !can(user!.role, 'cheques.clear')) return errorResponse('FORBIDDEN', 403, 'Your role cannot mark a cheque as cleared');
     return V.paymentView(db, addPayment(ctx, invoiceId, payment));
   }),
   clearCheque: route('clearCheque', ({ db, params, body, ctx }) => {
@@ -768,6 +764,23 @@ export const handlers = {
       expiring: expiringSoon.slice(0, 6),
       recentActivity: db.audit.filter((a) => !a.action.startsWith('sign_')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((a) => V.activityView(db, a)),
     };
+  }),
+  registerBook: route('registerBook', ({ db, query, ctx }) => {
+    const book = buildRegisterBook(
+      db.invoices
+        .filter((i) => i.status !== 'voided' && inRange(i.invoiceDate, query.from, query.to))
+        .map((i) => ({
+          ...V.invoiceView(db, i),
+          lines: db.invoiceLines.filter((l) => l.invoiceId === i.id).sort((a, b) => a.lineNo - b.lineNo),
+          payments: V.paymentBriefs(db, i.id),
+        })),
+      { from: query.from ?? null, to: query.to ?? null, generatedAt: ctx.now },
+    );
+    if (query.format === 'json') return book;
+    audit(ctx, 'export', 'report', null, null, { name: 'purchase-register', format: query.format, from: query.from ?? null, to: query.to ?? null });
+    // As with reports, the demo's file is a CSV; the real API makes the Excel and PDF files.
+    const csv = book.sections.flatMap((x) => [x.title, x.columns.map((c) => c.label).join(','), ...x.rows.map((r) => x.columns.map((c) => JSON.stringify(r[c.key] ?? '')).join(',')), '']).join('\n');
+    return new HttpResponse(csv, { headers: { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="purchase-register.csv"' } });
   }),
   getReport: route('getReport', ({ db, params, query, user, ctx }) => {
     if (!can(user!.role, 'reports.export') && !(STOCK_REPORTS as readonly string[]).includes(params.name))

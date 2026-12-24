@@ -37,10 +37,14 @@ const PaymentFields = {
   momoRef: OptionalText(40),
   /** Bank transfer reference. */
   transferRef: OptionalText(60),
+  /** Cheques only: the date the bank cleared it, if it already has. */
+  clearedOn: IsoDate.nullable().optional(),
   notes: OptionalText(500),
 };
 
 type PaymentShape = {
+  paidOn: string;
+  clearedOn?: string | null;
   method: z.infer<typeof PaymentMethod>;
   bankId?: string | null;
   chequeNo?: string | null;
@@ -53,6 +57,8 @@ function checkPaymentDetails(v: PaymentShape, ctx: z.RefinementCtx, prefix: (str
     if (!v.bankId) ctx.addIssue({ code: 'custom', path: [...prefix, 'bankId'], message: 'Choose the bank' });
     if (!v.chequeNo)
       ctx.addIssue({ code: 'custom', path: [...prefix, 'chequeNo'], message: 'Enter the cheque number' });
+    if (v.clearedOn && v.clearedOn < v.paidOn)
+      ctx.addIssue({ code: 'custom', path: [...prefix, 'clearedOn'], message: 'This is before the cheque was paid' });
   }
   if (v.method === 'momo' && !v.momoRef)
     ctx.addIssue({ code: 'custom', path: [...prefix, 'momoRef'], message: 'Enter the MoMo reference' });
@@ -154,6 +160,8 @@ export const Invoice = z.object({
   notes: z.string().nullable(),
   receivedAt: IsoDateTime.nullable(),
   receivedBy: Id.nullable(),
+  /** Who recorded the entry; for old-register rows, the name written there. */
+  enteredByName: z.string().nullable(),
   receivedIntoLocationId: Id.nullable(),
   voidedAt: IsoDateTime.nullable(),
   voidReason: z.string().nullable(),
@@ -163,10 +171,25 @@ export const Invoice = z.object({
 });
 export type Invoice = z.infer<typeof Invoice>;
 
+/** How an entry was paid, as the registers show it (live payments only). */
+export const PaymentBrief = z.object({
+  id: Id,
+  method: PaymentMethod,
+  amount: Money,
+  bankName: z.string().nullable(),
+  chequeNo: z.string().nullable(),
+  momoRef: z.string().nullable(),
+  transferRef: z.string().nullable(),
+  status: PaymentStatus,
+  clearedOn: IsoDate.nullable(),
+});
+export type PaymentBrief = z.infer<typeof PaymentBrief>;
+
 export const InvoiceListItem = Invoice.extend({
   lineCount: z.number().int().min(0),
   /** First line's description, for the register table ("Paracetamol 500mg + 4 more"). */
   summary: z.string(),
+  payments: z.array(PaymentBrief),
 });
 export type InvoiceListItem = z.infer<typeof InvoiceListItem>;
 
@@ -213,6 +236,7 @@ function checkInvoice(
     register: z.infer<typeof Register>;
     supplierId?: string | null;
     lines?: z.infer<typeof InvoiceLineInput>[];
+    lumpSum?: boolean;
   },
   ctx: z.RefinementCtx,
   partial = false,
@@ -220,6 +244,13 @@ function checkInvoice(
   const supplierGiven = !partial || 'supplierId' in v;
   if (v.register !== 'service' && supplierGiven && !v.supplierId)
     ctx.addIssue({ code: 'custom', path: ['supplierId'], message: 'Choose the supplier' });
+  if (v.lumpSum) {
+    if (v.register !== 'medication')
+      ctx.addIssue({ code: 'custom', path: ['lumpSum'], message: 'Only medication purchases can be entered as one amount' });
+    if (v.lines && (v.lines.length !== 1 || v.lines[0]!.productId || v.lines[0]!.batchNo || v.lines[0]!.expiryDate))
+      ctx.addIssue({ code: 'custom', path: ['lines'], message: 'An amount-only purchase has one line and no stock details' });
+    return;
+  }
   v.lines?.forEach((line, i) => {
     if (v.register === 'service' && line.productId)
       ctx.addIssue({ code: 'custom', path: ['lines', i, 'productId'], message: 'Services have no product' });
@@ -237,6 +268,8 @@ function checkInvoice(
 export const CreateInvoiceRequest = z
   .object({
     ...InvoiceHeaderFields,
+    /** Medication recorded as one amount: no products or batches, and no stock is added. */
+    lumpSum: z.boolean().default(false),
     lines: z.array(InvoiceLineInput).min(1, 'Add at least one line').max(200),
     /** Receive into stock straight away (skips the draft step). */
     receiveIntoLocationId: Id.nullable().optional(),
@@ -245,6 +278,8 @@ export const CreateInvoiceRequest = z
   })
   .superRefine((v, ctx) => {
     checkInvoice(v, ctx);
+    if (v.lumpSum && v.receiveIntoLocationId)
+      ctx.addIssue({ code: 'custom', path: ['receiveIntoLocationId'], message: 'An amount-only purchase adds no stock' });
     // Refinements can run even when a field already failed, so only total up valid amounts.
     const cents = (m: unknown) => (typeof m === 'string' && Money.safeParse(m).success ? toPesewas(m) : null);
     const lineTotals = v.lines.map((l) => (l.lineTotal !== undefined ? cents(l.lineTotal) : cents(l.unitCost) === null ? null : Math.round(cents(l.unitCost)! * l.qty)));
@@ -258,10 +293,19 @@ export const CreateInvoiceRequest = z
 export type CreateInvoiceRequest = z.input<typeof CreateInvoiceRequest>;
 export type CreateInvoiceParsed = z.output<typeof CreateInvoiceRequest>;
 
-/** Only drafts can be edited; received invoices are corrected by voiding. */
+/** A correction to a payment already on the entry. */
+export const PaymentCorrection = z.object({ id: Id, ...PaymentFields }).superRefine((v, ctx) => checkPaymentDetails(v, ctx));
+export type PaymentCorrection = z.infer<typeof PaymentCorrection>;
+
+/**
+ * Corrects an entry, saved or received, together with its payments. Voided entries
+ * stay as they are. Changed quantities are posted to stock as corrections.
+ */
 export const UpdateInvoiceRequest = z
   .object({
     ...InvoiceHeaderFields,
+    lumpSum: z.boolean(),
+    payments: z.array(PaymentCorrection).max(50),
     lines: z.array(InvoiceLineInput).min(1).max(200),
   })
   .partial()

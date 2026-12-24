@@ -150,12 +150,15 @@ export const userHandlers: Handlers = {
     const u = await getUser(ctx, params.id);
     if (u.id === ctx.auth!.user.id) throw forbidden('Change your own secret from your account menu');
     const secret = await newSecret(u.role);
+    // They may have lost their phone, so a reset also turns 2FA off; they must set it up again
+    // (after choosing a new password) before anything else works.
+    const mfa = usesPassword(u.role) ? { totpSecretEnc: null, totpPendingEnc: null, totpLastStep: null, recoveryCodeHashes: [] } : {};
     await ctx.db
       .update(s.users)
-      .set({ ...secret.set, mustChangeSecret: true, failedAttempts: 0, lockedUntil: null, updatedAt: iso(ctx.now) })
+      .set({ ...secret.set, ...mfa, mustChangeSecret: true, failedAttempts: 0, lockedUntil: null, updatedAt: iso(ctx.now) })
       .where(eq(s.users.id, u.id));
     await revokeUserSessions(ctx.db, u.id, ctx.now);
-    await audit(ctx, 'reset_pin', 'user', u.id, null, { by: ctx.auth!.user.username, method: secret.temporaryPin ? 'pin' : 'password' });
+    await audit(ctx, 'reset_pin', 'user', u.id, null, { by: ctx.auth!.user.username, method: secret.temporaryPin ? 'pin' : 'password', ...(usesPassword(u.role) ? { mfaReset: true } : {}) });
     return { temporaryPin: secret.temporaryPin, temporaryPassword: secret.temporaryPassword };
   },
 

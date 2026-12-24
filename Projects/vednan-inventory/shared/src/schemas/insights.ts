@@ -100,6 +100,8 @@ export const ReportColumn = z.object({
   key: z.string(),
   label: z.string(),
   type: z.enum(['text', 'number', 'money', 'date']),
+  /** Left out of the PDF, where width is short. */
+  excelOnly: z.boolean().optional(),
 });
 
 /**
@@ -117,6 +119,37 @@ export const Report = z.object({
   totals: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).nullable(),
 });
 export type Report = z.infer<typeof Report>;
+
+/* ---------- Register book: all three registers in one file ---------- */
+
+export const RegisterBookQuery = z.object({ from: IsoDate.optional(), to: IsoDate.optional(), format: ReportFormat.default('json') });
+
+const BookRow = z.record(z.string(), z.union([z.string(), z.number(), z.null()]));
+export const RegisterBook = z.object({
+  title: z.string(),
+  from: IsoDate.nullable(),
+  to: IsoDate.nullable(),
+  generatedAt: IsoDateTime,
+  summary: z.object({
+    total: Money,
+    medication: Money,
+    general: Money,
+    service: Money,
+    entries: z.number().int(),
+    outstanding: Money,
+    pendingCheques: z.object({ count: z.number().int(), amount: Money }),
+  }),
+  sections: z.array(
+    z.object({
+      key: z.enum(['medication', 'general', 'service', 'monthly', 'suppliers', 'methods']),
+      title: z.string(),
+      columns: z.array(ReportColumn),
+      rows: z.array(BookRow),
+      totals: BookRow.nullable(),
+    }),
+  ),
+});
+export type RegisterBook = z.infer<typeof RegisterBook>;
 
 /* ---------- Audit log ---------- */
 

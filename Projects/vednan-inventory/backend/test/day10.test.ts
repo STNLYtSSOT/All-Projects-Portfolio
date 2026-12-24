@@ -166,7 +166,10 @@ describe('payments and cheques', () => {
 
   it('keeps payments to the right roles', async () => {
     const id = await invoice('50.00');
-    expect((await store.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'cash', paidOn: TODAY } })).status).toBe(403);
+    expect((await store.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'cash', paidOn: TODAY } })).status).toBe(201);
+    expect((await store.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'cheque', paidOn: TODAY, clearedOn: TODAY, bankId, chequeNo: '7100' } })).status).toBe(403);
+    const { browser: viewer } = await pinUser(admin, 'esi', 'viewer');
+    expect((await viewer.call('createPayment', { body: { invoiceId: id, amount: '1.00', method: 'cash', paidOn: TODAY } })).status).toBe(403);
     const { browser: accounts } = await pinUser(admin, 'yaw', 'accounts');
     const p = await accounts.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'momo', paidOn: TODAY, momoRef: 'MM123' } });
     expect(p.status).toBe(201);

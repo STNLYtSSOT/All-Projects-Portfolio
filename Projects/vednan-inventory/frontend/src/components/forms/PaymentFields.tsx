@@ -1,14 +1,15 @@
 /**
- * Payment details used in the invoice form and the "Record payment" dialog.
+ * Payment details used in the purchase forms, the edit form and the "Record payment" dialog.
  * Asks only for what the chosen method needs: cheques need a bank and number,
  * MoMo needs its reference, bank transfers need the bank.
  */
 import { useQuery } from '@tanstack/react-query';
 import { PAYMENT_METHODS, type PaymentMethod } from '@vednan/shared';
 import { Banknote, Landmark, ReceiptText, Smartphone, type LucideIcon } from 'lucide-react';
-import { useWatch, type FieldErrors, type UseFormReturn } from 'react-hook-form';
+import { get, useWatch, type FieldErrors, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { api } from '../../lib/api.ts';
 import { METHOD_LABEL, todayIso } from '../../lib/format.ts';
+import { useCan } from '../../lib/session.tsx';
 import { Field } from '../ui/form.tsx';
 
 export type PaymentDraft = {
@@ -20,21 +21,42 @@ export type PaymentDraft = {
   chequeDate: string;
   momoRef: string;
   transferRef: string;
+  /** Cheques: when the bank cleared it, if it has. */
+  clearedOn: string;
 };
 
 export function paymentDefaults(amount = ''): PaymentDraft {
-  return { amount, method: 'cheque', paidOn: todayIso(), bankId: '', chequeNo: '', chequeDate: '', momoRef: '', transferRef: '' };
+  return { amount, method: 'cheque', paidOn: todayIso(), bankId: '', chequeNo: '', chequeDate: '', momoRef: '', transferRef: '', clearedOn: '' };
+}
+
+const nul = (s: string) => (s.trim() === '' ? null : s.trim());
+
+/** Form boxes to the contract's payment: only what the method uses, and null for "nothing". */
+export function paymentRequest(p: PaymentDraft, canClear: boolean) {
+  const cheque = p.method === 'cheque';
+  return {
+    amount: p.amount.trim(),
+    method: p.method,
+    paidOn: p.paidOn,
+    bankId: cheque || p.method === 'bank_transfer' ? nul(p.bankId) : null,
+    chequeNo: cheque ? nul(p.chequeNo) : null,
+    chequeDate: cheque ? nul(p.chequeDate) : null,
+    momoRef: p.method === 'momo' ? nul(p.momoRef) : null,
+    transferRef: p.method === 'bank_transfer' ? nul(p.transferRef) : null,
+    ...(cheque && canClear ? { clearedOn: nul(p.clearedOn) } : {}),
+  };
 }
 
 const ICON: Record<PaymentMethod, LucideIcon> = { cheque: ReceiptText, momo: Smartphone, cash: Banknote, bank_transfer: Landmark };
 
-type Form = UseFormReturn<{ payment: PaymentDraft }>;
-
-export function PaymentFields({ form, prefix }: { form: Form; prefix: 'payment' }) {
+/** `prefix` is where the payment sits in the form: "payment", or "payments.0". */
+export function PaymentFields({ form, prefix }: { form: UseFormReturn<FieldValues>; prefix: string }) {
+  const { can } = useCan();
   const { register, control, formState, setValue } = form;
-  const method = useWatch({ control, name: `${prefix}.method` });
+  const method = useWatch({ control, name: `${prefix}.method` }) as PaymentMethod;
+  const bankId = useWatch({ control, name: `${prefix}.bankId` }) as string;
   const banks = useQuery({ queryKey: ['banks'], queryFn: () => api('listBanks') });
-  const e = (formState.errors as FieldErrors<{ payment: PaymentDraft }>)[prefix];
+  const e = get(formState.errors, prefix) as FieldErrors<PaymentDraft> | undefined;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
@@ -69,7 +91,7 @@ export function PaymentFields({ form, prefix }: { form: Form; prefix: 'payment' 
           <select className="select w-full" {...register(`${prefix}.bankId`)}>
             <option value="">Choose…</option>
             {banks.data
-              ?.filter((b) => b.isActive)
+              ?.filter((b) => b.isActive || b.id === bankId)
               .map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -86,6 +108,11 @@ export function PaymentFields({ form, prefix }: { form: Form; prefix: 'payment' 
           <Field label="Cheque date" hint="Only if post-dated" error={e?.chequeDate?.message}>
             <input className="input w-full" type="date" {...register(`${prefix}.chequeDate`)} />
           </Field>
+          {can('cheques.clear') && (
+            <Field label="Date cleared" hint="Leave empty while the cheque is pending" error={e?.clearedOn?.message}>
+              <input className="input w-full" type="date" max={todayIso()} {...register(`${prefix}.clearedOn`)} />
+            </Field>
+          )}
         </>
       )}
       {method === 'momo' && (

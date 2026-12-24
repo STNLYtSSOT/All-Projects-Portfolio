@@ -4,16 +4,19 @@
  * Money figures are left out of the dashboard for roles that cannot see
  * payments (Storekeeper), matching what their screen shows.
  */
-import { addMoney, can, STOCK_REPORTS, subtractMoney, toPesewas, type ActivityItem, type DashboardSummary, type MonthlySpend, type Report, type ReportName } from '@vednan/shared';
-import { and, desc, eq, gte, lte, ne, notInArray, notLike, sql, type SQL } from 'drizzle-orm';
+import { addMoney, buildRegisterBook, can, STOCK_REPORTS, subtractMoney, toPesewas, type ActivityItem, type DashboardSummary, type MonthlySpend, type RegisterBook, type Report, type ReportName } from '@vednan/shared';
+import { and, asc, desc, eq, gte, inArray, lte, ne, notInArray, notLike, sql, type SQL } from 'drizzle-orm';
 import { schema as s, type Db } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
 import { fileName, reportToPdf, reportToXlsx } from '../lib/export.ts';
+import { registerBookToPdf, registerBookToXlsx } from '../lib/register-files.ts';
 import { forbidden } from '../lib/errors.ts';
 import { iso, nextDay, todayOf } from '../lib/paging.ts';
+import { UNKNOWN_SUPPLIER } from '../lib/prototype.ts';
 import { expiring, lowStock } from './alerts.ts';
 import { audit } from './audit.ts';
 import { productViews } from './catalogue.ts';
+import { enteredBy, paymentBriefs } from './purchasing.ts';
 import { loadSettings } from './settings-store.ts';
 
 const rowsOf = <T>(result: unknown) => (result as { rows: T[] }).rows;
@@ -356,10 +359,55 @@ function monthsBetween(a: string, b: string) {
   return (by - ay) * 12 + (bm - am);
 }
 
+/** All three registers with their payment details, for the clinic's own file. Voided entries are left out. */
+export async function registerBook(db: Db, q: { from?: string; to?: string }, now: Date): Promise<RegisterBook> {
+  const rows = await db
+    .select({ i: s.invoices, supplierName: s.suppliers.name, userName: s.users.name })
+    .from(s.invoices)
+    .leftJoin(s.suppliers, eq(s.suppliers.id, s.invoices.supplierId))
+    .leftJoin(s.users, eq(s.users.id, s.invoices.createdBy))
+    .where(and(ne(s.invoices.status, 'voided'), q.from ? gte(s.invoices.invoiceDate, q.from) : undefined, q.to ? lte(s.invoices.invoiceDate, q.to) : undefined))
+    .orderBy(asc(s.invoices.invoiceDate), asc(s.invoices.createdAt));
+  const lines = new Map<string, (typeof s.invoiceLines.$inferSelect)[]>();
+  const payments: Awaited<ReturnType<typeof paymentBriefs>> = new Map();
+  const ids = rows.map((r) => r.i.id);
+  for (let k = 0; k < ids.length; k += 1000) {
+    const some = ids.slice(k, k + 1000);
+    for (const l of await db.select().from(s.invoiceLines).where(inArray(s.invoiceLines.invoiceId, some)).orderBy(asc(s.invoiceLines.lineNo))) lines.set(l.invoiceId, [...(lines.get(l.invoiceId) ?? []), l]);
+    for (const [id, p] of await paymentBriefs(db, some)) payments.set(id, p);
+  }
+  return buildRegisterBook(
+    rows.map(({ i, supplierName, userName }) => ({
+      ...i,
+      // The import files old general purchases with no supplier under a stand-in name.
+      supplierName: supplierName === UNKNOWN_SUPPLIER ? null : supplierName,
+      enteredByName: enteredBy(i, userName),
+      notes: i.isHistorical ? i.notes?.replace(/\s*Imported from the old register.*$/, '') || null : i.notes,
+      lines: lines.get(i.id) ?? [],
+      payments: payments.get(i.id) ?? [],
+    })),
+    { from: q.from ?? null, to: q.to ?? null, generatedAt: now.toISOString() },
+  );
+}
+
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' } as const;
 
 export const insightHandlers: Handlers = {
   dashboardSummary: async ({ ctx }) => dashboard(ctx.db, ctx.now, can(ctx.auth!.user.role, 'payments.view')),
+
+  registerBook: async ({ query, ctx }) => {
+    const book = await registerBook(ctx.db, query, ctx.now);
+    if (query.format === 'json') return book;
+    const { clinicName } = await loadSettings(ctx.db);
+    const file = query.format === 'xlsx' ? Buffer.from(registerBookToXlsx(book, clinicName)) : await registerBookToPdf(book, clinicName);
+    await audit(ctx, 'export', 'report', null, null, { name: 'purchase-register', format: query.format, from: query.from ?? null, to: query.to ?? null, entries: book.summary.entries });
+    await ctx.reply
+      .header('Content-Type', MIME[query.format])
+      .header('Content-Disposition', `attachment; filename="purchase-register-${todayOf(ctx.now)}.${query.format}"`)
+      .header('Cache-Control', 'no-store')
+      .send(file);
+    return undefined as never;
+  },
 
   getReport: async ({ params, query, ctx }) => {
     const role = ctx.auth!.user.role;

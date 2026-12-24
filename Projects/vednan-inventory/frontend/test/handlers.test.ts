@@ -86,7 +86,7 @@ describe('auth and roles', () => {
     expect((await call('dashboardSummary')).status).toBe(401);
     await signIn('efua'); // storekeeper
     expect((await call('listUsers')).status).toBe(403);
-    expect((await call('createPayment', { body: {} })).status).toBe(403);
+    expect((await call('listPayments')).status).toBe(403);
   });
 
   it('asks admins for their 2FA code', async () => {
@@ -187,9 +187,15 @@ describe('flows', () => {
     expect(created.json.status).toBe('received');
     expect(created.json.total).toBe('24.00');
 
-    // Edits after receiving are refused.
-    const edit = await call('updateInvoice', { params: { id: created.json.id }, body: { register: 'medication', notes: 'x' } });
-    expect(edit.status).toBe(409);
+    // A received entry can still be corrected; stock moves by the difference.
+    const edit = await call('updateInvoice', { params: { id: created.json.id }, body: { register: 'medication', lines: [
+      { productId: product.id, description: 'Zinc 20 mg', qty: 90, unitCost: '0.12', batchNo: 'ZN-EARLY', expiryDate: '2027-01-05' },
+      { productId: product.id, description: 'Zinc 20 mg', qty: 110, unitCost: '0.12', batchNo: 'ZN-LATE', expiryDate: '2028-01-05' },
+    ] } });
+    expect(edit.status, JSON.stringify(edit.json)).toBe(200);
+    expect(edit.json.total).toBe('24.00');
+    const levels = (await call('listProductBatches', { params: { id: product.id } })).json as ResponseOf<'listProductBatches'>;
+    expect(levels.filter((b) => b.batchNo.startsWith('ZN-')).map((b) => [b.batchNo, b.onHand]).sort()).toEqual(expect.arrayContaining([['ZN-EARLY', 90], ['ZN-LATE', 110]]));
 
     // FEFO: the earliest unexpired batch is proposed first.
     const preview = await call('previewIssue', { body: { locationId: store, lines: [{ productId: product.id, qty: 5 }] } });
@@ -219,6 +225,28 @@ describe('flows', () => {
     expect(cleared.json.status).toBe('cleared');
     const inv = await call('getInvoice', { params: { id: created.json.id } });
     expect(inv.json.paymentState).toBe('paid');
+  });
+
+  it('quick purchase → correct it with its payment → register book', async () => {
+    await signIn('yaw');
+    const db = getDb();
+    const sup = db.suppliers.find((s) => s.kind === 'medical')!;
+    const lines = (unitCost: string) => [{ description: 'Medication', qty: 1, unitCost }];
+    const made = await call('createInvoice', { body: { register: 'medication', lumpSum: true, supplierId: sup.id, invoiceDate: '2026-12-12', lines: lines('500.00'), payments: [{ amount: '500.00', method: 'cash', paidOn: '2026-12-12' }] } });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    expect(made.json).toMatchObject({ status: 'received', paymentState: 'paid', receivedIntoLocationId: null });
+
+    const id = made.json.id as string;
+    const pay = { id: made.json.payments[0].id, method: 'cheque', paidOn: '2026-12-12', bankId: db.banks[0]!.id, chequeNo: '888001' };
+    const low = await call('updateInvoice', { params: { id }, body: { register: 'medication', lumpSum: true, lines: lines('400.00') } });
+    expect(low.status).toBe(409);
+    expect((await call('getInvoice', { params: { id } })).json.total).toBe('500.00');
+    const fixed = await call('updateInvoice', { params: { id }, body: { register: 'medication', lumpSum: true, lines: lines('400.00'), payments: [{ ...pay, amount: '400.00' }] } });
+    expect(fixed.json, JSON.stringify(fixed.json)).toMatchObject({ total: '400.00', balance: '0.00', payments: [{ chequeNo: '888001', status: 'pending' }] });
+    expect((await call('listInvoices', { query: { q: '888001' } })).json.data.map((i: { id: string }) => i.id)).toEqual([id]);
+
+    const book = (await call('registerBook', { query: { from: '2026-12-12', to: '2026-12-12' } })).json as ResponseOf<'registerBook'>;
+    expect(book.sections[0]!.rows).toContainEqual(expect.objectContaining({ amount: '400.00', chequeNo: '888001', clearance: 'Pending' }));
   });
 
   it('adjustments need someone else to approve', async () => {

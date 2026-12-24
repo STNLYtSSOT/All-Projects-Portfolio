@@ -3,7 +3,7 @@
  * 401 from the API clears it so the app returns to the sign-in screen.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { can, canAny, type LoginRequest, type Permission, type Session } from '@vednan/shared';
+import { can, canAny, canRecordRegister, type LoginRequest, type Permission, type Session, type Register } from '@vednan/shared';
 import { api, isApiError } from './api.ts';
 
 export const sessionKey = ['session'] as const;
@@ -49,5 +49,6 @@ export function useCan() {
   return {
     can: (p: Permission) => !!data && can(data.user.role, p),
     canAny: (ps: readonly Permission[]) => !!data && canAny(data.user.role, ps),
+    canRecord: (r: Register) => !!data && canRecordRegister(data.user.role, r),
   };
 }

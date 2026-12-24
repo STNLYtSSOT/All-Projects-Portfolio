@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -31,8 +32,47 @@ function noMocksInRealBuild(): Plugin {
   };
 }
 
+/**
+ * Security headers for the web app, as the _headers file Cloudflare Pages (and Netlify) read.
+ * Only the app's own code may run, it may only talk to its own API, and no other site may show
+ * it in a frame. The one inline script (the theme, in index.html) is allowed by its hash.
+ */
+function securityHeaders(): Plugin {
+  let outDir = 'dist';
+  let api = '';
+  return {
+    name: 'vednan-security-headers',
+    apply: 'build',
+    configResolved(c) {
+      outDir = c.build.outDir.startsWith('/') ? c.build.outDir : join(c.root, c.build.outDir);
+      const url = loadEnv(c.mode, c.root, 'VITE_').VITE_API_URL ?? '';
+      api = /^https?:/.test(url) ? ` ${new URL(url).origin}` : '';
+    },
+    async closeBundle() {
+      const html = await readFile(join(outDir, 'index.html'), 'utf8');
+      const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => ` 'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`);
+      const csp = [
+        "default-src 'self'",
+        `script-src 'self'${hashes.join('')}`,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        `connect-src 'self'${api}`,
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join('; ');
+      await writeFile(
+        join(outDir, '_headers'),
+        ['/*', `  Content-Security-Policy: ${csp}`, '  X-Frame-Options: DENY', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '  Permissions-Policy: camera=(), microphone=(), geolocation=()', '  Strict-Transport-Security: max-age=31536000', ''].join('\n'),
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), noMocksInRealBuild()],
+  plugins: [react(), tailwindcss(), noMocksInRealBuild(), securityHeaders()],
   server: {
     port: 5173,
     // The real API (npm run dev -w backend).

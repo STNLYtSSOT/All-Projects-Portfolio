@@ -1,11 +1,11 @@
-/** Storekeeper: stock work only. No money, no staff, stock reports only. */
+/** Storekeeper: stock work, and paying for what they buy. No cheque clearing, no staff, stock reports only. */
 import { api, expect, navLinks, stateFor, test } from '../helpers.ts';
 
 test.use({ storageState: stateFor('efua') });
 
 test('sees stock screens only', async ({ page }) => {
   await page.goto('/app');
-  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Receive stock', 'Issue stock', 'Counts & adjustments', 'Registers', 'Suppliers', 'Reports']);
+  expect(await navLinks(page)).toEqual(['Dashboard', 'Stock', 'Receive stock', 'Record purchase', 'Issue stock', 'Counts & adjustments', 'Registers', 'Suppliers', 'Reports']);
   await expect(page.getByText('Spend by month')).toHaveCount(0);
   await page.goto('/app/audit');
   await expect(page.getByText('Not available for your role')).toBeVisible();

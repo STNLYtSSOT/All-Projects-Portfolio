@@ -80,7 +80,7 @@ time unless `--force` is added.
 ### Backups
 
 Every night after `BACKUP_HOUR` (default 01:00) the server writes the whole database to
-`BACKUP_DIR` as one gzipped JSON file and keeps the newest `BACKUP_KEEP` (default 14). Render and
+`BACKUP_DIR` as one encrypted file (gzipped JSON, AES-256-GCM with a key made from `APP_KEY`) and keeps the newest `BACKUP_KEEP` (default 14). Render and
 Railway disks are wiped on redeploy, so also set `BACKUP_S3_URL`, `BACKUP_S3_KEY_ID` and
 `BACKUP_S3_SECRET` to copy each file to a bucket ([Cloudflare R2](https://developers.cloudflare.com/r2/)
 gives 10 GB free). Neon also keeps its own point-in-time history.
@@ -88,24 +88,28 @@ gives 10 GB free). Neon also keeps its own point-in-time history.
 ```bash
 npm run backup -w backend                                       # take one now
 DATABASE_URL=pglite://./.data/restore-test \
-  npm run restore -w backend -- backups/vednan-2026-12-19T0100.json.gz --yes
+  npm run restore -w backend -- backups/vednan-2026-12-19T0100.json.gz.enc --yes
 ```
 
 Restore only loads into an empty database (a new Neon branch, or a local PGlite folder as
-above), so it can never overwrite live data. Practise it once a month. Backup files hold staff
-password hashes: keep them private.
+above), so it can never overwrite live data. Practise it once a month. Use the same
+`APP_KEY` the backup was made with, and keep a copy of that key away from the server: **without it
+a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 
 ## Security
 
 - Admin and Manager: password (12+ characters) and a 6-digit authenticator code; ten one-time recovery codes. A code cannot be used twice.
 - Storekeeper, Accounts, Viewer: 6-digit PIN, only in a browser an administrator approved for that person. A new browser shows up under Devices, waiting.
 - New and reset accounts must choose their own PIN or password before anything else works; Admin and Manager must also turn on 2FA. The server enforces this, not only the screens.
-- 5 wrong tries lock the account for 15 minutes; sign-in is also limited to 10 tries a minute per address. Other requests are limited per signed-in session (`REQUEST_LIMIT_PER_MINUTE`, default 600), not per address, because the whole clinic usually shares one internet address. Wrong username and wrong secret get the same answer and take the same time.
+- 5 wrong tries lock the account for 15 minutes, on the sign-in page and when changing a PIN or password (there it also signs the person out). Tries are counted before they are checked, so sending many at once does not help. Sign-in is also limited to 10 tries a minute per address. Other requests are limited per signed-in session (`REQUEST_LIMIT_PER_MINUTE`, default 600), not per address, because the whole clinic usually shares one internet address. Wrong username and wrong secret get the same answer and take the same time (only a locked account says so).
+- An administrator's reset gives a one-time password and turns 2FA off, for someone who lost their phone; both must be set again before anything else works.
+- Behind a proxy (`TRUST_PROXY`) only the address the host itself adds is believed, so visitors cannot fake theirs.
+- The web app's build writes a `_headers` file (content security policy, no framing) that Cloudflare Pages applies by itself.
 - Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, Secure in production; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
 - Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions).
 - Requests that change data must come from the web app's own address (Origin check), plus CORS and Helmet headers.
 - Every reply is parsed with the contract before it leaves, so a hash or secret can never be sent by mistake; the audit log drops any field that looks like a secret.
-- The audit log and stock ledger cannot be changed or deleted, even directly in the database.
+- The audit log and stock ledger cannot be changed or deleted by the app or by ordinary database commands. Someone with the database owner's password could still switch those rules off, so keep `DATABASE_URL` private.
 
 ## Tests
 

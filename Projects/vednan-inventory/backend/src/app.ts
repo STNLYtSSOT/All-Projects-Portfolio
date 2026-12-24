@@ -28,13 +28,27 @@ import { userHandlers } from './modules/users.ts';
 
 export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers, ...countHandlers, ...insightHandlers };
 
+/** Loopback, private and carrier-grade ranges: where a host's own proxy connects from. */
+const PRIVATE = /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^::1$|^f[cd]/i;
+
+/**
+ * Believe only the last `count` addresses of X-Forwarded-For, and only when the connection
+ * itself comes from the host's private network. A visitor who reaches the server directly,
+ * or adds made-up addresses in front, is still counted and logged under their real one.
+ */
+function trustedProxies(count: number | false) {
+  return count ? (address: string, hop: number) => hop < count && (hop > 0 || PRIVATE.test(address)) : false;
+}
+
 export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers }) {
   const { db, config } = opts;
   const app = Fastify({
     logger: opts.logger ?? config.env !== 'test' ? { level: config.env === 'production' ? 'info' : 'debug', redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
-    trustProxy: config.trustProxy,
+    trustProxy: trustedProxies(config.trustProxy),
     bodyLimit: 1_000_000,
   });
+
+  const liveSessions = new Set<string>();
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cors, { origin: config.webOrigins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
@@ -42,12 +56,15 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
   await app.register(rateLimit, {
     // Counted per signed-in session, not per address: the whole clinic usually shares one
     // internet address, so a per-address limit would let one busy screen block everyone.
-    // Signed-out requests are counted per address. Sign-in has its own, stricter limit.
+    // Signed-out requests are counted per address, and so is any session cookie the server has
+    // not confirmed: a made-up one must not get its own allowance. Sign-in has its own,
+    // stricter limit, always per address (see registerContract).
     max: config.requestLimitPerMinute,
     timeWindow: '1 minute',
     keyGenerator: (req) => {
       const session = req.cookies[SESSION_COOKIE];
-      return session ? `s:${sha256(session)}` : `ip:${req.ip}`;
+      const key = session ? sha256(session) : null;
+      return key && liveSessions.has(key) ? `s:${key}` : `ip:${req.ip}`;
     },
     errorResponseBuilder: () => ({ statusCode: 429, error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait a minute and try again.' } }),
   });
@@ -60,7 +77,7 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
     if (origin && !config.webOrigins.includes(origin)) throw new AppError('FORBIDDEN', 403, 'Request from an unknown site');
   });
 
-  sessionPlugin(app, { db, config });
+  sessionPlugin(app, { db, config, liveSessions });
 
   registerContract(app, { db, config, handlers: { ...handlers, ...opts.extraHandlers } });
 

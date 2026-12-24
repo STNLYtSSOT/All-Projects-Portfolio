@@ -1,7 +1,7 @@
 /** One register entry: lines, payments, and the actions its state allows. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatGHS, toPesewas } from '@vednan/shared';
-import { ArrowLeft, Ban, CheckCircle2, PackageCheck, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, PackageCheck, PencilLine, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { PaymentActions } from '../components/forms/PaymentActions.tsx';
@@ -48,7 +48,7 @@ function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: (
         </>
       }
     >
-      <p className="text-muted text-sm">Each line becomes a batch on the shelf. This cannot be edited afterwards, only voided.</p>
+      <p className="text-muted text-sm">Each line becomes a batch on the shelf. You can still correct it later, as long as the stock has not been issued.</p>
       {receive.isError && <div className="alert alert-error alert-soft mt-3">{receive.error.message}</div>}
       <Field label="Into" className="mt-4">
         <select className="select w-full" value={chosen} onChange={(e) => setLoc(e.target.value)}>
@@ -67,9 +67,9 @@ function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: (
 
 function InvoiceScreen({ id }: { id: string }) {
   const qc = useQueryClient();
-  const { can } = useCan();
+  const { can, canRecord } = useCan();
   const location = useLocation();
-  const created = (location.state as { created?: boolean } | null)?.created;
+  const { created, edited } = (location.state as { created?: boolean; edited?: boolean } | null) ?? {};
   const [dialog, setDialog] = useState<'receive' | 'void' | 'pay' | null>(null);
   const inv = useQuery({ queryKey: ['invoice', id], queryFn: () => api('getInvoice', { params: { id } }) });
 
@@ -98,6 +98,8 @@ function InvoiceScreen({ id }: { id: string }) {
   const owing = toPesewas(d.balance) > 0 && d.status !== 'voided';
   const canReceive = d.status === 'draft' && can('invoices.receive');
   const canPay = owing && can('payments.record');
+  const holdsStock = d.register === 'medication' && d.lines.some((l) => l.productId);
+  const canEdit = d.status !== 'voided' && canRecord(d.register) && (!holdsStock || can('invoices.receive'));
   const canVoid = d.status !== 'voided' && can('records.void');
 
   return (
@@ -113,6 +115,7 @@ function InvoiceScreen({ id }: { id: string }) {
         sub={
           <span className="flex flex-wrap items-center gap-2">
             {REGISTER_LABEL[d.register]} · {formatDate(d.invoiceDate)}
+            {d.enteredByName && ` · entered by ${d.enteredByName}`}
             {d.status !== 'received' && <InvoiceStatusBadge status={d.status} />}
             {d.status !== 'voided' && <PaymentStateBadge state={d.paymentState} />}
           </span>
@@ -129,6 +132,11 @@ function InvoiceScreen({ id }: { id: string }) {
                 <Wallet className="size-4" /> Record payment
               </button>
             )}
+            {canEdit && (
+              <Link to={`/app/registers/${d.id}/edit`} className="btn btn-sm">
+                <PencilLine className="size-4" /> Edit
+              </Link>
+            )}
             {canVoid && (
               <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => setDialog('void')}>
                 <Ban className="size-4" /> Void
@@ -141,7 +149,12 @@ function InvoiceScreen({ id }: { id: string }) {
       {created && (
         <div role="status" className="alert alert-success alert-soft mb-6">
           <CheckCircle2 className="size-5" />
-          {d.status === 'received' && d.register === 'medication' ? 'Saved and received. The batches are now in stock.' : d.status === 'draft' ? 'Saved. Receive it when the delivery arrives.' : 'Saved to the register.'}
+          {d.status === 'received' && holdsStock ? 'Saved and received. The batches are now in stock.' : d.status === 'draft' ? 'Saved. Receive it when the delivery arrives.' : 'Saved to the register.'}
+        </div>
+      )}
+      {edited && (
+        <div role="status" className="alert alert-success alert-soft mb-6">
+          <CheckCircle2 className="size-5" /> Changes saved. The audit log keeps the entry as it was before.
         </div>
       )}
       {d.status === 'voided' && (
@@ -169,7 +182,7 @@ function InvoiceScreen({ id }: { id: string }) {
             <thead>
               <tr>
                 <th>Item</th>
-                {d.register === 'medication' && <th>Batch</th>}
+                {holdsStock && <th>Batch</th>}
                 <th className="text-right">Qty</th>
                 <th className="text-right">Unit cost</th>
                 <th className="text-right">Total</th>
@@ -187,7 +200,7 @@ function InvoiceScreen({ id }: { id: string }) {
                       l.description
                     )}
                   </td>
-                  {d.register === 'medication' && (
+                  {holdsStock && (
                     <td>
                       <span className="font-mono text-sm">{l.batchNo ?? '—'}</span>
                       <span className="text-muted block text-xs">{l.expiryDate ? `Expires ${formatDate(l.expiryDate)}` : ''}</span>
@@ -201,7 +214,7 @@ function InvoiceScreen({ id }: { id: string }) {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={d.register === 'medication' ? 4 : 3}>Total</td>
+                <td colSpan={holdsStock ? 4 : 3}>Total</td>
                 <td className="text-right tabular-nums">{formatGHS(d.total)}</td>
               </tr>
             </tfoot>
@@ -257,7 +270,7 @@ function InvoiceScreen({ id }: { id: string }) {
         open={dialog === 'void'}
         onClose={() => setDialog(null)}
         title="Void this entry?"
-        text={d.status === 'received' && d.register === 'medication' ? 'Its stock is taken back off the shelf. This only works if none of it has been issued yet.' : 'It stays in the register, crossed out, with your reason.'}
+        text={d.status === 'received' && holdsStock ? 'Its stock is taken back off the shelf. This only works if none of it has been issued yet.' : 'It stays in the register, crossed out, with your reason.'}
         confirm="Void entry"
         onConfirm={async (reason) => {
           await api('voidInvoice', { params: { id: d.id }, body: { reason } });

@@ -7,6 +7,10 @@ on:
   pull_request:
     paths: ['Projects/vednan-inventory/**', '.github/workflows/vednan-inventory.yml']
 
+# The checks only read the code.
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: Projects/vednan-inventory

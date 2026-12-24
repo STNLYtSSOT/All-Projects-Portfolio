@@ -82,9 +82,13 @@ describe('database rules', () => {
     expect(lvl!.onHand).toBe(500);
   });
 
-  it('freezes received invoices and their lines', async () => {
-    await rejects(db.update(s.invoices).set({ total: '1.00' }).where(eq(s.invoices.id, invoiceId)), /only be voided/);
-    await rejects(db.update(s.invoiceLines).set({ qty: 1 }).where(eq(s.invoiceLines.invoiceId, invoiceId)), /cannot be changed/);
+  it('lets a received invoice be corrected, but its total must still equal its lines', async () => {
+    await rejects(db.update(s.invoices).set({ total: '1.00' }).where(eq(s.invoices.id, invoiceId)), /does not equal its lines/);
+    await rejects(db.update(s.invoiceLines).set({ lineTotal: '1.00' }).where(eq(s.invoiceLines.invoiceId, invoiceId)), /does not equal its lines/);
+    await rejects(db.delete(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, invoiceId)), /at least one line|foreign key/);
+    await rejects(db.update(s.invoices).set({ status: 'draft' }).where(eq(s.invoices.id, invoiceId)), /cannot go back to draft/);
+    await rejects(db.update(s.invoices).set({ register: 'general' }).where(eq(s.invoices.id, invoiceId)), /another register/);
+    await db.update(s.invoices).set({ notes: 'Checked against the paper copy' }).where(eq(s.invoices.id, invoiceId));
   });
 
   it('refuses movements that would take a batch below zero', async () => {
