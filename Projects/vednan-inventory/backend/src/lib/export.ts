@@ -125,6 +125,9 @@ ${r.rows.length ? `<autoFilter ref="A4:${colName(r.columns.length - 1)}${last}"/
 
 const FONT = fileURLToPath(new URL('../../assets/fonts/Carlito-Regular.ttf', import.meta.url));
 const FONT_BOLD = fileURLToPath(new URL('../../assets/fonts/Carlito-Bold.ttf', import.meta.url));
+/** The clinic's logo (white background, so it suits the white page). */
+const LOGO = fileURLToPath(new URL('../../assets/logo.png', import.meta.url));
+const LOGO_HEIGHT = 58;
 const INK = '#2A2622';
 const MUTED = '#6B625A';
 const RULE = '#D9CFC2';
@@ -178,10 +181,12 @@ export function reportToPdf(r: Report, clinicName: string): Promise<Buffer> {
     return y + h;
   };
 
-  doc.font('body').fontSize(10).fillColor(MUTED).text(clinicName, left, doc.page.margins.top);
+  const top = doc.page.margins.top;
+  doc.image(LOGO, doc.page.width - doc.page.margins.right - LOGO_HEIGHT * (762 / 893), top - 6, { height: LOGO_HEIGHT });
+  doc.font('body').fontSize(10).fillColor(MUTED).text(clinicName, left, top);
   doc.font('bold').fontSize(18).fillColor(INK).text(r.title);
   doc.font('body').fontSize(10).fillColor(MUTED).text(`${periodLabel(r)} · generated ${formatDay(r.generatedAt.slice(0, 10))} at ${r.generatedAt.slice(11, 16)} UTC`);
-  let y = header(doc.y + 14);
+  let y = header(Math.max(doc.y + 14, top + LOGO_HEIGHT));
 
   if (!r.rows.length) {
     doc.font('body').fontSize(10).fillColor(MUTED).text('Nothing to show for this period.', left, y + 10);
