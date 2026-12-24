@@ -13,7 +13,8 @@ import { connect, migrate, schema as s } from './db/client.ts';
 import { hashSecret, tempPassword } from './lib/crypto.ts';
 
 const { values } = parseArgs({ options: { name: { type: 'string' }, username: { type: 'string' }, email: { type: 'string' }, store: { type: 'string', default: 'Main store' }, counter: { type: 'string', default: 'Pharmacy counter' } } });
-const input = CreateUserRequest.safeParse({ name: values.name, username: values.username, email: values.email, role: 'admin' });
+const password = tempPassword();
+const input = CreateUserRequest.safeParse({ name: values.name, username: values.username, email: values.email, role: 'admin', password });
 if (!input.success) {
   console.error('Give --name, --username and --email for the first administrator.');
   for (const i of input.error.issues) console.error(`  ${i.path.join('.')}: ${i.message}`);
@@ -32,10 +33,10 @@ if ((admins?.n ?? 0) > 0) {
   process.exit(1);
 }
 
-const password = tempPassword();
+const { password: _, ...person } = input.data;
 const [admin] = await db
   .insert(s.users)
-  .values({ ...input.data, email: input.data.email ?? null, passwordHash: await hashSecret(password), mustChangeSecret: true })
+  .values({ ...person, email: person.email ?? null, passwordHash: await hashSecret(password), mustChangeSecret: true })
   .returning({ id: s.users.id });
 const [locations] = await db.select({ n: count() }).from(s.locations);
 if ((locations?.n ?? 0) === 0) {
