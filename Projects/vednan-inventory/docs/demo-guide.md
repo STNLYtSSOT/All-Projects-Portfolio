@@ -16,6 +16,7 @@ sent to a server, and every change stays in that browser tab until you reset it
 | Person | Role | How they sign in |
 |---|---|---|
 | Ama Owusu (`ama`) | Administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
+| Adwoa Sarpong (`adwoa`) | Second administrator | Password `Vednan-Demo-2026`, then any 6-digit code |
 | Kwame Asante (`kwame`) | Manager | Password `Vednan-Demo-2026`, then any 6-digit code |
 | Efua Boateng (`efua`) | Storekeeper | PIN `246810` |
 | Yaw Darko (`yaw`) | Accounts | PIN `246810` |
@@ -29,6 +30,8 @@ The sign-in page has buttons that fill these in.
    - Dashboard: stock value, what needs reordering, what is expiring.
    - **Receive stock**: enter a medication invoice with two lines, a batch number and expiry for each. Save and receive.
    - **Issue stock**: send Hydrocortisone to Ward A. The plan shows it skips expired batches and takes the earliest expiry first.
+   - **Move stock**: the dashboard says the pharmacy counter has run out of Paracetamol syrup. Press Move, enter a quantity and send it from the main store.
+   - **Stock → All places**: choose Pharmacy counter to see only what is kept there.
    - **Counts & adjustments → Stock counts**: start a count, type what is on the shelf, submit.
 2. **Accounts (yaw)**
    - **Record purchase**: supplier, amount and payment only, with nothing added to stock. Then open it and use **Edit** to correct the amount.
@@ -36,17 +39,18 @@ The sign-in page has buttons that fill these in.
    - **Payments & cheques**: the cheques not yet cleared. Mark one cleared.
    - Open an unpaid invoice from **Registers** and record a MoMo payment.
 3. **Manager (kwame)**
-   - **Counts & adjustments**: approve the waiting write-off and the count. Stock changes only now.
    - **Reports**: monthly spend, supplier summary; try the Excel button.
    - **Audit log**: every step above, with who did it and what changed.
 4. **Administrator (ama)**
+   - **Counts & adjustments**: approve the waiting write-off and the count. Stock changes only now.
+   - **Voids**: Kwame asked to void an entry typed in twice; approve it. Then open another entry, choose **Void**, and see that Ama cannot approve her own request: sign in as Adwoa for that.
+   - **Suppliers**: medication and general suppliers are separate lists, and each form only offers its own list.
    - **Users & settings**: add a staff member and see the one-time PIN; approve a device; change the alert settings.
 
 ## What to ask the client
 
 - Are the three registers (medication, general items, services) and their columns right?
-- Are the locations (Main store, OPD pharmacy, wards) and categories right?
-- Who should approve write-offs and counts?
+- Are the categories right, and how much of each product should the pharmacy counter keep?
 - Which reports does the accountant need, and in which format?
 - How many days before expiry should the warning start?
 

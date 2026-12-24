@@ -59,6 +59,15 @@ describe('roles match the plan', () => {
       expect(can(role, 'settings.manage')).toBe(role === 'admin');
     }
   });
+  it('only admin approves adjustments, counts and voids; a manager may ask', () => {
+    for (const role of Object.keys(ROLE_PERMISSIONS) as (keyof typeof ROLE_PERMISSIONS)[]) {
+      expect(can(role, 'adjustments.approve')).toBe(role === 'admin');
+      expect(can(role, 'records.void')).toBe(role === 'admin');
+    }
+    expect(can('manager', 'voids.request')).toBe(true);
+    expect(can('manager', 'adjustments.request')).toBe(true);
+    expect(can('accounts', 'voids.request')).toBe(false);
+  });
   it('storekeepers move stock and pay for what they buy, but cannot approve, clear cheques or void', () => {
     expect(can('storekeeper', 'stock.move')).toBe(true);
     expect(can('storekeeper', 'adjustments.approve')).toBe(false);

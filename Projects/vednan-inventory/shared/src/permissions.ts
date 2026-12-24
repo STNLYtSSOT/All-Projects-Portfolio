@@ -14,15 +14,16 @@ export const PERMISSIONS = [
   'invoices.view',
   'invoices.receive', // record medication/general invoices and receive them into stock
   'purchases.record', // record medication (amount only) and general purchases, without touching stock
-  'stock.move', // issue and transfer
+  'stock.move', // issue, and move between places
   'counts.record',
   'adjustments.request',
-  'adjustments.approve', // approve adjustments and stock counts
+  'adjustments.approve', // approve adjustments and stock counts (administrators only)
   'payments.view',
   'payments.record',
   'cheques.clear',
   'services.record', // services & allowances register
-  'records.void',
+  'voids.request', // ask for an entry or payment to be voided
+  'records.void', // approve a void someone else asked for (administrators only)
   'reports.export',
   'reports.export_stock_only', // storekeeper: stock reports only ("own area")
   'audit.view',
@@ -36,7 +37,7 @@ const ALL = PERMISSIONS.filter((p) => p !== 'catalogue.propose' && p !== 'report
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: ALL,
-  manager: ALL.filter((p) => !['users.manage', 'devices.manage', 'settings.manage'].includes(p)),
+  manager: ALL.filter((p) => !['users.manage', 'devices.manage', 'settings.manage', 'adjustments.approve', 'records.void'].includes(p)),
   storekeeper: [
     'dashboard.view',
     'stock.view',

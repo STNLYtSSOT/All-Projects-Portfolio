@@ -405,23 +405,38 @@ async function createInvoice(ctx: TxCtx, input: CreateInvoiceParsed) {
   return id;
 }
 
-async function voidInvoice(ctx: TxCtx, invoiceId: string, reason: string) {
-  const userId = ctx.auth!.user.id;
+/**
+ * Lock an entry and check it can be voided, returning the stock to take back out.
+ * While it is only being asked for, payments already waiting to be voided are fine.
+ */
+export async function checkVoidable(ctx: TxCtx, invoiceId: string, asking: boolean) {
   const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, invoiceId)).for('update');
   if (!inv) throw notFound('Invoice');
   if (inv.status === 'voided') throw invalidState('Already voided');
   const [live] = await ctx.db
     .select({ id: s.payments.id })
     .from(s.payments)
-    .where(and(eq(s.payments.invoiceId, invoiceId), inArray(s.payments.status, ['pending', 'cleared'])))
+    .where(
+      and(
+        eq(s.payments.invoiceId, invoiceId),
+        inArray(s.payments.status, ['pending', 'cleared']),
+        asking ? sql`NOT EXISTS (SELECT 1 FROM ${s.voidRequests} vr WHERE vr.payment_id = ${s.payments.id} AND vr.status = 'pending')` : undefined,
+      ),
+    )
     .limit(1);
   if (live) throw invalidState('Void its payments first');
   // Reverse received stock, only if all of it is still on the shelf.
   const received = (await netReceived(ctx, invoiceId)).filter((m) => m.qty > 0);
   for (const m of received) {
     const [level] = await ctx.db.select({ onHand: s.stockLevels.onHand }).from(s.stockLevels).where(and(eq(s.stockLevels.batchId, m.batchId), eq(s.stockLevels.locationId, m.locationId)));
-    if ((level?.onHand ?? 0) < m.qty) throw invalidState('Some of this stock has already been issued; record a return instead');
+    if ((level?.onHand ?? 0) < m.qty) throw invalidState('Some of this stock has already been issued or moved; bring it back first, or record a return instead');
   }
+  return { inv, received };
+}
+
+export async function voidInvoice(ctx: TxCtx, invoiceId: string, reason: string) {
+  const userId = ctx.auth!.user.id;
+  const { inv, received } = await checkVoidable(ctx, invoiceId, false);
   for (const m of received)
     await ctx.db.insert(s.stockMovements).values({
       batchId: m.batchId,
@@ -496,10 +511,6 @@ export const purchasingHandlers: Handlers = {
   },
   receiveInvoice: async ({ params, body, ctx }) => {
     await inTx(ctx, (tx) => receive(tx, params.id, body.locationId));
-    return invoiceDetail(ctx.db, params.id);
-  },
-  voidInvoice: async ({ params, body, ctx }) => {
-    await inTx(ctx, (tx) => voidInvoice(tx, params.id, body.reason));
     return invoiceDetail(ctx.db, params.id);
   },
 

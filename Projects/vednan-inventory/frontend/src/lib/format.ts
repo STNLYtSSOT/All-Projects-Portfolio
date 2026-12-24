@@ -60,7 +60,7 @@ export const EXPIRY_LABEL: Record<ExpiryStatus, string> = {
   ok: 'Good',
 };
 
-export const SUPPLIER_KIND_LABEL: Record<SupplierKind, string> = { medical: 'Medical', general: 'General items', service: 'Services' };
+export const SUPPLIER_KIND_LABEL: Record<SupplierKind, string> = { medical: 'Medication', general: 'General items', service: 'Services' };
 
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
   receive: 'Received',
@@ -86,6 +86,8 @@ export function capitalise(s: string) {
 export const REGISTER_LABEL: Record<'medication' | 'general' | 'service', string> = { medication: 'Medication', general: 'General items', service: 'Services & allowances' };
 
 export const PAYMENT_STATE_LABEL: Record<'unpaid' | 'part_paid' | 'paid', string> = { unpaid: 'Unpaid', part_paid: 'Part paid', paid: 'Paid' };
+
+export const APPROVAL_LABEL: Record<'pending' | 'approved' | 'rejected', string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected' };
 
 export const METHOD_LABEL: Record<'cheque' | 'momo' | 'cash' | 'bank_transfer', string> = { cheque: 'Cheque', momo: 'MoMo', cash: 'Cash', bank_transfer: 'Bank transfer' };
 

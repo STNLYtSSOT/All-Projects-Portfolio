@@ -1,6 +1,7 @@
 import type { Permission } from '@vednan/shared';
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   ArrowUpFromLine,
   BookOpenText,
   ClipboardCheck,
@@ -32,6 +33,7 @@ export const NAV: NavItem[] = [
   { to: '/app/receive', label: 'Receive stock', icon: ArrowDownToLine, needs: ['invoices.receive'], primary: true, group: 'Daily work' },
   { to: '/app/purchase', label: 'Record purchase', icon: ShoppingBag, needs: ['invoices.receive', 'purchases.record'], group: 'Daily work' },
   { to: '/app/issue', label: 'Issue stock', icon: ArrowUpFromLine, needs: ['stock.move'], primary: true, group: 'Daily work' },
+  { to: '/app/transfer', label: 'Move stock', icon: ArrowLeftRight, needs: ['stock.move'], group: 'Daily work' },
   { to: '/app/counts', label: 'Counts & adjustments', icon: ClipboardCheck, needs: ['counts.record', 'adjustments.request', 'adjustments.approve'], group: 'Daily work' },
   { to: '/app/registers', label: 'Registers', icon: BookOpenText, needs: ['invoices.view'], group: 'Money' },
   { to: '/app/payments', label: 'Payments & cheques', icon: Wallet, needs: ['payments.view'], primary: true, group: 'Money' },

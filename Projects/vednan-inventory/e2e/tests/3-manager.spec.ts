@@ -1,4 +1,4 @@
-/** Manager: approves what others record; no staff or device management. */
+/** Manager: sees everything and asks; administrators approve. No staff or device management. */
 import { api, expect, navLinks, stateFor, test } from '../helpers.ts';
 
 test.use({ storageState: stateFor('kwame') });
@@ -13,13 +13,11 @@ test('sees all daily work but not staff and devices', async ({ page }) => {
   expect((await api(page, 'GET', '/devices')).status).toBe(403);
 });
 
-test("approves the storekeeper's count", async ({ page }) => {
-  await page.goto('/app');
-  const before = (await api(page, 'GET', '/products?q=Amoxicillin')).json.data[0].onHand as number;
+test('sees what is waiting but cannot approve it', async ({ page }) => {
   await page.goto('/app/counts?tab=counts&cstatus=submitted');
   await page.getByRole('row').filter({ hasText: 'Waiting for approval' }).getByRole('link').first().click();
-  await page.getByRole('button', { name: 'Approve and post' }).click();
-  await expect(page.getByText('Approved').first()).toBeVisible();
-  const after = (await api(page, 'GET', '/products?q=Amoxicillin')).json.data[0].onHand as number;
-  expect(after).toBe(before - 5);
+  await expect(page.getByText('Waiting for approval').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve and post' })).toHaveCount(0);
+  const id = new URL(page.url()).pathname.split('/').pop();
+  expect((await api(page, 'POST', `/counts/${id}/approve`, {})).status).toBe(403);
 });

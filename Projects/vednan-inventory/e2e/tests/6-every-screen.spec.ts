@@ -5,7 +5,7 @@
 import { PEOPLE } from '../people.ts';
 import { expect, navLinks, stateFor, test } from '../helpers.ts';
 
-for (const person of PEOPLE) {
+for (const person of PEOPLE.filter((p, i) => PEOPLE.findIndex((x) => x.role === p.role) === i)) {
   test(`${person.role} opens every screen cleanly`, async ({ browser }) => {
     const context = await browser.newContext({ storageState: stateFor(person.username) });
     const page = await context.newPage();

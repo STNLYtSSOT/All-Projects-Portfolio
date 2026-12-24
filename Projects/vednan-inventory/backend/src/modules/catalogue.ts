@@ -13,6 +13,7 @@ import type { Ctx, Handlers } from '../http/route.ts';
 import { conflict, notFound } from '../lib/errors.ts';
 import { iso, nextDay, paginate, todayOf } from '../lib/paging.ts';
 import { audit } from './audit.ts';
+import { groupBy, minimums, placeLevels, productPlaces, setMinimum } from './places.ts';
 
 type ProductRow = typeof s.products.$inferSelect;
 type SupplierRow = typeof s.suppliers.$inferSelect;
@@ -24,8 +25,11 @@ const pgCode = (err: unknown) => (err as { cause?: { code?: string } }).cause?.c
 
 /* ---------- Products ---------- */
 
-/** Every product (or one) with its usable stock, value and nearest expiry, in one query. */
-export async function productViews(db: Db, today: string, where?: SQL): Promise<ProductListItem[]> {
+/**
+ * Every product (or one) with its usable stock, value and nearest expiry. With a
+ * location, the figures are for that place alone and only what is kept there is listed.
+ */
+export async function productViews(db: Db, today: string, where?: SQL, locationId?: string): Promise<ProductListItem[]> {
   const rows = await db
     .select({
       p: s.products,
@@ -36,19 +40,26 @@ export async function productViews(db: Db, today: string, where?: SQL): Promise<
     })
     .from(s.products)
     .innerJoin(s.categories, eq(s.categories.id, s.products.categoryId))
-    .leftJoin(s.stockLevels, and(eq(s.stockLevels.productId, s.products.id), sql`${s.stockLevels.onHand} > 0`))
+    .leftJoin(s.stockLevels, and(eq(s.stockLevels.productId, s.products.id), sql`${s.stockLevels.onHand} > 0`, locationId ? eq(s.stockLevels.locationId, locationId) : undefined))
     .leftJoin(s.batches, eq(s.batches.id, s.stockLevels.batchId))
     .where(where)
     .groupBy(s.products.id, s.categories.name);
-  return rows.map(({ p, categoryName, onHand, stockValue, nearestExpiry }) => ({
-    ...productOut(p),
-    categoryName,
-    onHand: Number(onHand),
-    stockValue,
-    stockStatus: stockStatus(Number(onHand), p.reorderLevel),
-    nearestExpiry,
-    nearestExpiryStatus: nearestExpiry ? expiryStatus(nearestExpiry, today) : null,
-  }));
+  const levels = await placeLevels(db, today);
+  const mins = locationId ? await minimums(db) : [];
+  const minHere = new Map(mins.filter((m) => m.locationId === locationId).map((m) => [m.productId, m.minLevel]));
+  const byProduct = groupBy(levels, (l) => l.productId);
+  return rows
+    .filter(({ p }) => !locationId || minHere.has(p.id) || byProduct.get(p.id)?.some((l) => l.locationId === locationId))
+    .map(({ p, categoryName, onHand, stockValue, nearestExpiry }) => ({
+      ...productOut(p),
+      categoryName,
+      onHand: Number(onHand),
+      byLocation: (byProduct.get(p.id) ?? []).filter((l) => l.onHand > 0).map(({ productId: _p, ...l }) => l),
+      stockValue,
+      stockStatus: stockStatus(Number(onHand), locationId ? (minHere.get(p.id) ?? 0) : p.reorderLevel),
+      nearestExpiry,
+      nearestExpiryStatus: nearestExpiry ? expiryStatus(nearestExpiry, today) : null,
+    }));
 }
 
 async function oneProduct(ctx: Ctx, id: string) {
@@ -209,6 +220,7 @@ export const catalogueHandlers: Handlers = {
         ctx.db,
         todayOf(ctx.now),
         and(query.categoryId ? eq(s.products.categoryId, query.categoryId) : undefined, query.active ? eq(s.products.isActive, query.active === 'true') : undefined),
+        query.locationId,
       )
     ).filter((p) => !query.stockStatus || p.stockStatus === query.stockStatus);
     return paginate(rows, query, (p) => `${p.name} ${p.genericName ?? ''} ${p.strength ?? ''} ${p.barcode ?? ''}`, 'name');
@@ -233,6 +245,15 @@ export const catalogueHandlers: Handlers = {
   listProductMovements: async ({ params, query, ctx }) => {
     await oneProduct(ctx, params.id);
     return movementPage(ctx, query, params.id);
+  },
+  listProductPlaces: async ({ params, ctx }) => {
+    await oneProduct(ctx, params.id);
+    return productPlaces(ctx.db, todayOf(ctx.now), params.id);
+  },
+  updateProductPlace: async ({ params, body, ctx }) => {
+    await oneProduct(ctx, params.id);
+    await setMinimum(ctx, params.id, params.locationId, body.minLevel);
+    return productPlaces(ctx.db, todayOf(ctx.now), params.id);
   },
 
   listSuppliers: async ({ query, ctx }) => {

@@ -232,6 +232,23 @@ export const contract = {
     query: K.MovementListQuery,
     response: Paged(K.StockMovement),
   }),
+  listProductPlaces: def({
+    method: 'GET',
+    path: '/products/:id/places',
+    access: ['stock.view'],
+    summary: 'Usable stock and the minimum level at each open place.',
+    params: IdParam,
+    response: z.array(K.ProductPlace),
+  }),
+  updateProductPlace: def({
+    method: 'PATCH',
+    path: '/products/:id/places/:locationId',
+    access: ['catalogue.manage'],
+    summary: 'Set the minimum level a place should keep (null clears it, 0 turns its warning off).',
+    params: z.object({ id: Id, locationId: Id }),
+    body: K.UpdateProductPlaceRequest,
+    response: z.array(K.ProductPlace),
+  }),
 
   /* ---------- Suppliers ---------- */
   listSuppliers: def({
@@ -323,14 +340,15 @@ export const contract = {
     body: P.ReceiveInvoiceRequest,
     response: P.InvoiceDetail,
   }),
-  voidInvoice: def({
+  requestInvoiceVoid: def({
     method: 'POST',
-    path: '/invoices/:id/void',
-    access: ['records.void'],
-    summary: 'Void with a reason; reverses its stock if none has been issued.',
+    path: '/invoices/:id/void-request',
+    access: ['voids.request'],
+    summary: 'Ask for an entry to be voided, with a reason. Nothing changes until another administrator approves.',
     params: IdParam,
     body: ReasonBody,
-    response: P.InvoiceDetail,
+    response: P.VoidRequest,
+    status: 201,
   }),
 
   /* ---------- Payments and cheques ---------- */
@@ -369,14 +387,15 @@ export const contract = {
     body: P.BounceChequeRequest,
     response: P.PaymentListItem,
   }),
-  voidPayment: def({
+  requestPaymentVoid: def({
     method: 'POST',
-    path: '/payments/:id/void',
-    access: ['records.void'],
-    summary: 'Void a payment recorded in error.',
+    path: '/payments/:id/void-request',
+    access: ['voids.request'],
+    summary: 'Ask for a payment recorded in error to be voided. Nothing changes until another administrator approves.',
     params: IdParam,
     body: ReasonBody,
-    response: P.PaymentListItem,
+    response: P.VoidRequest,
+    status: 201,
   }),
   listCheques: def({
     method: 'GET',
@@ -385,6 +404,34 @@ export const contract = {
     summary: 'Cheques across all registers: status=pending|cleared|bounced|all.',
     query: P.ChequeListQuery,
     response: Paged(P.PaymentListItem),
+  }),
+
+  /* ---------- Void requests ---------- */
+  listVoidRequests: def({
+    method: 'GET',
+    path: '/void-requests',
+    access: ['voids.request', 'records.void'],
+    summary: 'Requests to void an entry or payment; status=pending for the approval queue.',
+    query: P.VoidRequestListQuery,
+    response: Paged(P.VoidRequest),
+  }),
+  approveVoidRequest: def({
+    method: 'POST',
+    path: '/void-requests/:id/approve',
+    access: ['records.void'],
+    summary: 'Approve: voids the record, and takes back its stock if none was issued. Cannot approve your own request.',
+    params: IdParam,
+    body: K.DecisionNote,
+    response: P.VoidRequest,
+  }),
+  rejectVoidRequest: def({
+    method: 'POST',
+    path: '/void-requests/:id/reject',
+    access: ['records.void'],
+    summary: 'Reject with a note; the record stays as it is.',
+    params: IdParam,
+    body: K.DecisionNote,
+    response: P.VoidRequest,
   }),
 
   /* ---------- Stock ---------- */
@@ -428,6 +475,14 @@ export const contract = {
     body: K.CreateIssueRequest,
     response: K.Issue,
     status: 201,
+  }),
+  listTransfers: def({
+    method: 'GET',
+    path: '/transfers',
+    access: ['stock.view'],
+    summary: 'Stock moved between places, newest first.',
+    query: K.TransferListQuery,
+    response: Paged(K.Transfer),
   }),
   createTransfer: def({
     method: 'POST',
@@ -543,6 +598,13 @@ export const contract = {
     access: ['stock.view'],
     summary: 'Products at or below reorder level, with a suggested order quantity.',
     response: z.array(I.LowStockAlert),
+  }),
+  placeStockAlerts: def({
+    method: 'GET',
+    path: '/alerts/places',
+    access: ['stock.view'],
+    summary: 'Places running low or out of a product, and where it could be moved from.',
+    response: z.array(I.PlaceStockAlert),
   }),
   expiringAlerts: def({
     method: 'GET',

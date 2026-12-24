@@ -27,6 +27,17 @@ export function stockStatus(onHand: number, reorderLevel: number): StockStatus {
   return 'ok';
 }
 
+/**
+ * Whether one place (the pharmacy counter, say) needs topping up. A minimum set for
+ * the place decides; 0 means "never tell me". With no minimum, a pharmacy that has run
+ * out of something another place still holds is worth saying.
+ */
+export function placeStatus(p: { onHand: number; minLevel: number | null; elsewhere: number; isPharmacy: boolean }): StockStatus {
+  if (p.minLevel === 0) return 'ok';
+  if (p.minLevel !== null) return stockStatus(p.onHand, p.minLevel);
+  return p.isPharmacy && p.onHand <= 0 && p.elsewhere > 0 ? 'out' : 'ok';
+}
+
 export function suggestedOrderQty(onHand: number, reorderLevel: number, reorderQty: number): number {
   const toLevel = Math.max(0, reorderLevel - onHand + 1);
   return Math.max(reorderQty, toLevel);

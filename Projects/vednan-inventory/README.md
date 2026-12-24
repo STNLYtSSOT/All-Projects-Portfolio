@@ -35,7 +35,7 @@ Browser tests: `cd e2e && npx playwright install chromium` once, then `npm run e
 the project folder. They start their own API (port 3100, fresh database each run) and web
 app (port 5180), so they don't touch your data.
 
-Demo sign-in (`dev:demo` and the demo build only): `ama` (admin) or `kwame` (manager) with password `Vednan-Demo-2026` and any 6-digit code; `efua` (storekeeper), `yaw` (accounts), `akosua` (viewer) with PIN `246810`.
+Demo sign-in (`dev:demo` and the demo build only): `ama` and `adwoa` (admins) or `kwame` (manager) with password `Vednan-Demo-2026` and any 6-digit code; `efua` (storekeeper), `yaw` (accounts), `akosua` (viewer) with PIN `246810`.
 
 ## How the contract works
 

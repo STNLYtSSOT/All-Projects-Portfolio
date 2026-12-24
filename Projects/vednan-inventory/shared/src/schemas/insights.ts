@@ -22,6 +22,24 @@ export const LowStockAlert = z.object({
 });
 export type LowStockAlert = z.infer<typeof LowStockAlert>;
 
+/** A place that needs topping up, and where the stock could come from. */
+export const PlaceStockAlert = z.object({
+  productId: Id,
+  productName: z.string(),
+  unit: Unit,
+  locationId: Id,
+  locationName: z.string(),
+  onHand: z.number().int(),
+  minLevel: z.number().int().nullable(),
+  status: z.enum(['low', 'out']),
+  /** Usable stock at all other places. */
+  elsewhere: z.number().int(),
+  /** The other place holding the most, if any. */
+  fromLocationId: Id.nullable(),
+  fromLocationName: z.string().nullable(),
+});
+export type PlaceStockAlert = z.infer<typeof PlaceStockAlert>;
+
 export const ExpiryAlert = z.object({
   batchId: Id,
   batchNo: z.string(),

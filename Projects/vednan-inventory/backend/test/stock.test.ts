@@ -5,11 +5,12 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as s from '../src/db/schema.ts';
-import { Browser, adminWithMfa, db, pinUser, storeId, useApi } from './harness.ts';
+import { Browser, adminWithMfa, db, pinUser, storeId, useApi, voidRecord } from './harness.ts';
 
 useApi();
 
 let admin: Browser;
+let admin2: Browser;
 let productId: string;
 let supplierId: string;
 let bankId: string;
@@ -33,6 +34,7 @@ const onHand = async () => (await admin.call('getProduct', { params: { id: produ
 
 beforeAll(async () => {
   ({ browser: admin } = await adminWithMfa('ama'));
+  ({ browser: admin2 } = await adminWithMfa('nana'));
   const cat = await admin.call('createCategory', { body: { name: 'Analgesics', kind: 'medication' } });
   const product = await admin.call('createProduct', {
     body: { name: 'Paracetamol', strength: '500 mg', form: 'tablet', unit: 'tablet', categoryId: cat.json.id, reorderLevel: 100 },
@@ -138,12 +140,13 @@ describe('receiving an invoice', () => {
     });
     expect(paid.json).toMatchObject({ paymentState: 'paid', balance: '0.00' });
     expect(paid.json.payments[0]).toMatchObject({ status: 'cleared', clearedOn: '2026-12-10' });
-    const refused = await admin.call('voidInvoice', { params: { id: paid.json.id }, body: { reason: 'Wrong supplier' } });
+    const refused = await admin.call('requestInvoiceVoid', { params: { id: paid.json.id }, body: { reason: 'Wrong supplier' } });
     expect(refused.json.error).toMatchObject({ code: 'INVALID_STATE', message: 'Void its payments first' });
 
     const inv = await admin.call('createInvoice', { body: medInvoice([{ batchNo: 'PCM-V2', qty: 30, unitCost: '1.00' }], { receiveIntoLocationId: storeId }) });
     expect(await onHand()).toBe(start + 40);
-    const voided = await admin.call('voidInvoice', { params: { id: inv.json.id }, body: { reason: 'Entered twice' } });
+    expect((await voidRecord(admin, admin2, { invoice: inv.json.id }, 'Entered twice')).status).toBe(200);
+    const voided = await admin.call('getInvoice', { params: { id: inv.json.id } });
     expect(voided.json).toMatchObject({ status: 'voided', voidReason: 'Entered twice', balance: '0.00' });
     expect(await onHand()).toBe(start + 10);
     const reversal = (await admin.call('listMovements', { query: { type: 'adjust' } })).json.data[0];
@@ -155,8 +158,8 @@ describe('receiving an invoice', () => {
     const third = await admin.call('createInvoice', { body: medInvoice([{ batchNo: 'PCM-V3', qty: 5, unitCost: '1.00' }], { receiveIntoLocationId: storeId }) });
     const batch = (await admin.call('listProductBatches', { params: { id: productId } })).json.find((b: { batchNo: string }) => b.batchNo === 'PCM-V3');
     await db.insert(s.stockMovements).values({ batchId: batch.id, productId, locationId: storeId, qty: -2, type: 'issue', refType: 'issue', refId: randomUUID() });
-    const blocked = await admin.call('voidInvoice', { params: { id: third.json.id }, body: { reason: 'Mistake' } });
-    expect(blocked.json.error.message).toBe('Some of this stock has already been issued; record a return instead');
+    const blocked = await admin.call('requestInvoiceVoid', { params: { id: third.json.id }, body: { reason: 'Mistake' } });
+    expect(blocked.json.error.message).toBe('Some of this stock has already been issued or moved; bring it back first, or record a return instead');
   });
 
   it('the database itself refuses stock going below zero, with a clear message', async () => {

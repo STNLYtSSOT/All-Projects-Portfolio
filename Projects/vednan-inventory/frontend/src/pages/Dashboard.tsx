@@ -8,6 +8,7 @@ import { formatGHS, toPesewas, type DashboardSummary } from '@vednan/shared';
 import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Boxes, CalendarClock, CheckCircle2, Clock3, type LucideIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router';
+import { ApprovalsWaiting } from '../components/ApprovalsWaiting.tsx';
 import { SpendChart } from '../components/charts/SpendChart.tsx';
 import { Panel } from '../components/ui/list.tsx';
 import { ExpiryBadge } from '../components/ui/StatusBadge.tsx';
@@ -130,6 +131,39 @@ function AllClear({ text }: { text: string }) {
   );
 }
 
+/** Places that need stock moved to them. Hidden while there is nothing to move. */
+function TopUps() {
+  const { can } = useCan();
+  const alerts = useQuery({ queryKey: ['alerts', 'places'], queryFn: () => api('placeStockAlerts'), staleTime: 60_000 });
+  if (!alerts.data?.length) return null;
+  return (
+    <Panel title="Top up from another place" className="mt-6" bodyClass="px-5 py-1" action={<span className="text-muted text-xs">{plural(alerts.data.length, 'product')}</span>}>
+      <ul className="divide-base-300 divide-y">
+        {alerts.data.slice(0, 6).map((a) => (
+          <li key={`${a.locationId}-${a.productId}`} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3 text-sm">
+            <div className="min-w-48 flex-1">
+              <Link to={`/app/stock/${a.productId}`} className="font-medium hover:underline">
+                {a.productName}
+              </Link>
+              <span className="text-muted block text-xs">
+                {a.locationName}
+                {a.minLevel ? `, minimum ${formatInt(a.minLevel)}` : ''}
+              </span>
+            </div>
+            <span className={`tabular-nums ${a.onHand <= 0 ? 'text-error font-medium' : ''}`}>{a.onHand <= 0 ? 'None left' : `${formatInt(a.onHand)} ${unitLabel(a.unit, a.onHand)} left`}</span>
+            <span className="text-muted flex-1 sm:min-w-40 sm:flex-none sm:text-right">{a.fromLocationName ? `${formatInt(a.elsewhere)} in ${a.fromLocationName}` : 'None elsewhere, reorder'}</span>
+            {can('stock.move') && a.fromLocationId && (
+              <Link to={`/app/transfer?from=${a.fromLocationId}&to=${a.locationId}&product=${a.productId}`} className="btn btn-xs">
+                Move
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 export function DashboardPage() {
   const { data: session } = useSession();
   const { can } = useCan();
@@ -146,6 +180,8 @@ export function DashboardPage() {
       </h2>
 
       {summary.isError && <div className="alert alert-error alert-soft mt-6">{summary.error.message}</div>}
+
+      <ApprovalsWaiting />
 
       <div className={`mt-6 grid gap-4 sm:grid-cols-2 ${canMoney ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         {!d ? Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-32 rounded-2xl" />) : tiles(d.kpis, canStock, canMoney).map((t, i) => <KpiTile key={t.label} t={t} i={i} />)}
@@ -270,6 +306,8 @@ export function DashboardPage() {
           )}
         </Panel>
       </div>
+
+      {canStock && <TopUps />}
 
       <Panel title="Recent activity" className="mt-6" bodyClass="px-5 py-2">
         {!d ? (

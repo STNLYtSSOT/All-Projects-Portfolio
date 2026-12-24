@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CreateInvoiceRequest, formatGHS, fromPesewas, REGISTERS, type CreateInvoiceParsed, type Register } from '@vednan/shared';
 import { ArrowLeft, PackagePlus, Plus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import { api } from '../lib/api.ts';
 import { REGISTER_LABEL, todayIso } from '../lib/format.ts';
 import { useCan } from '../lib/session.tsx';
 import { ShieldX } from 'lucide-react';
+import { SUPPLIER_LIST_HINT, useSupplierPicker } from '../lib/suppliers.ts';
 
 type FormValues = {
   register: Register;
@@ -84,19 +85,13 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
   const watchedLines = useWatch({ control, name: 'lines' });
 
   const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => api('listProducts', { query: { limit: 100, active: 'true' } }) });
-  const suppliers = useQuery({ queryKey: ['suppliers', 'picker'], queryFn: () => api('listSuppliers', { query: { limit: 100, active: 'true' } }) });
+  const suppliers = useSupplierPicker(reg);
   const locations = useQuery({ queryKey: ['locations'], queryFn: () => api('listLocations') });
 
   useEffect(() => {
     const first = locations.data?.find((l) => l.isActive);
     if (first && !form.getValues('locationId')) setValue('locationId', first.id);
   }, [locations.data, form, setValue]);
-
-  const kind = reg === 'medication' ? 'medical' : reg;
-  const supplierOptions = useMemo(() => {
-    const all = suppliers.data?.data ?? [];
-    return [...all.filter((s) => s.kind === kind), ...all.filter((s) => s.kind !== kind)];
-  }, [suppliers.data, kind]);
 
   const total = (watchedLines ?? []).reduce((s, l) => s + (lineAmount(l) ?? 0), 0);
   useEffect(() => {
@@ -128,13 +123,13 @@ function ReceiveForm({ registers }: { registers: Register[] }) {
           {registers.length > 1 && (
             <div className="sm:col-span-2">
               <span className="fieldset-legend pb-1 text-[13px] font-medium">Register</span>
-              <Segmented<Register> label="Register" value={reg} onChange={(r) => r && setValue('register', r)} options={registers.map((r) => ({ value: r, label: REGISTER_LABEL[r] }))} />
+              <Segmented<Register> label="Register" value={reg} onChange={(r) => r && r !== reg && (setValue('register', r), setValue('supplierId', ''))} options={registers.map((r) => ({ value: r, label: REGISTER_LABEL[r] }))} />
             </div>
           )}
-          <Field label={reg === 'service' ? 'Paid to (optional)' : 'Supplier'} error={e.supplierId?.message}>
+          <Field label={reg === 'service' ? 'Paid to (optional)' : 'Supplier'} hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
             <select className="select w-full" {...register('supplierId')}>
               <option value="">{reg === 'service' ? 'Staff or other' : 'Choose…'}</option>
-              {supplierOptions.map((s) => (
+              {suppliers.data?.data.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

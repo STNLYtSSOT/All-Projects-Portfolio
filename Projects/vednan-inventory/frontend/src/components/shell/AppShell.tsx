@@ -138,11 +138,13 @@ function AlertsBell() {
   const { can } = useCan();
   const enabled = can('stock.view');
   const low = useQuery({ queryKey: ['alerts', 'low-stock'], queryFn: () => api('lowStockAlerts'), enabled, staleTime: 60_000 });
+  const places = useQuery({ queryKey: ['alerts', 'places'], queryFn: () => api('placeStockAlerts'), enabled, staleTime: 60_000 });
   const exp = useQuery({ queryKey: ['alerts', 'expiring', 30], queryFn: () => api('expiringAlerts', { query: { days: 30 } }), enabled, staleTime: 60_000 });
   const reduce = useReducedMotion();
   if (!enabled) return null;
   const items = [
     ...(low.data ?? []).map((a) => ({ key: `l-${a.productId}`, title: a.productName, note: a.onHand <= 0 ? 'Out of stock' : `${a.onHand} left, reorder at ${a.reorderLevel}`, tone: a.onHand <= 0 ? 'badge-error' : 'badge-warning' })),
+    ...(places.data ?? []).map((a) => ({ key: `p-${a.locationId}-${a.productId}`, title: a.productName, note: `${a.onHand <= 0 ? 'None' : a.onHand} at ${a.locationName}`, tone: a.onHand <= 0 ? 'badge-error' : 'badge-warning' })),
     ...(exp.data ?? []).map((a) => ({ key: `e-${a.batchId}`, title: `${a.productName} · ${a.batchNo}`, note: a.daysToExpiry < 0 ? 'Expired' : `Expires in ${a.daysToExpiry} days`, tone: a.daysToExpiry < 0 ? 'badge-error' : 'badge-warning' })),
   ];
   return (

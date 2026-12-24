@@ -1,7 +1,7 @@
 /** Add or edit a supplier. Validation is the shared contract schema. */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CreateSupplierRequest, SUPPLIER_KINDS, type Supplier } from '@vednan/shared';
+import { CreateSupplierRequest, SUPPLIER_KINDS, type Supplier, type SupplierKind } from '@vednan/shared';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -19,7 +19,7 @@ type Out = z.output<typeof Form>;
 
 const blank: In = { name: '', kind: 'medical', phone: '', email: '', address: '', tin: '', contactPerson: '', notes: '' };
 
-export function SupplierFormModal({ open, onClose, supplier, onSaved }: { open: boolean; onClose: () => void; supplier?: Supplier; onSaved?: (s: Supplier) => void }) {
+export function SupplierFormModal({ open, onClose, supplier, kind = 'medical', onSaved }: { open: boolean; onClose: () => void; supplier?: Supplier; /** The list a new supplier goes on. */ kind?: SupplierKind; onSaved?: (s: Supplier) => void }) {
   const qc = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const { register, handleSubmit, reset, setError, formState } = useForm<In, unknown, Out>({ resolver: zodResolver(Form), defaultValues: blank, mode: 'onTouched' });
@@ -31,9 +31,9 @@ export function SupplierFormModal({ open, onClose, supplier, onSaved }: { open: 
     reset(
       supplier
         ? { name: supplier.name, kind: supplier.kind, phone: supplier.phone ?? '', email: supplier.email ?? '', address: supplier.address ?? '', tin: supplier.tin ?? '', contactPerson: supplier.contactPerson ?? '', notes: supplier.notes ?? '' }
-        : blank,
+        : { ...blank, kind },
     );
-  }, [open, supplier, reset]);
+  }, [open, supplier, kind, reset]);
 
   const save = useMutation({
     mutationFn: (body: Out) => (supplier ? api('updateSupplier', { params: { id: supplier.id }, body }) : api('createSupplier', { body })),
@@ -68,7 +68,7 @@ export function SupplierFormModal({ open, onClose, supplier, onSaved }: { open: 
         <Field label="Name" error={e.name?.message} className="sm:col-span-2">
           <input className="input w-full" {...register('name')} placeholder="e.g. Ernest Chemists" autoFocus />
         </Field>
-        <Field label="Supplies" error={e.kind?.message}>
+        <Field label="Supplier list" error={e.kind?.message}>
           <select className="select w-full" {...register('kind')}>
             {SUPPLIER_KINDS.map((k) => (
               <option key={k} value={k}>

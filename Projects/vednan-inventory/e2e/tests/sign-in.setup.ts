@@ -11,9 +11,11 @@ setup('every role signs in', async ({ browser }) => {
   await expect(admin.getByRole('heading', { name: /Good (morning|afternoon|evening), Ama/ })).toBeVisible();
   await admin.context().storageState({ path: stateFor('ama') });
 
-  const manager = await (await browser.newContext()).newPage();
-  await signInWithPassword(manager, 'kwame');
-  await manager.context().storageState({ path: stateFor('kwame') });
+  for (const username of ['adwoa', 'kwame']) {
+    const page = await (await browser.newContext()).newPage();
+    await signInWithPassword(page, username);
+    await page.context().storageState({ path: stateFor(username) });
+  }
 
   for (const username of ['efua', 'yaw', 'akosua']) {
     const page = await (await browser.newContext()).newPage();
@@ -44,6 +46,8 @@ setup('every role signs in', async ({ browser }) => {
   const bank = await api(admin, 'POST', '/banks', { name: 'GCB Bank' });
   const store = (await api(admin, 'GET', '/locations')).json.find((l: { name: string }) => l.name === 'Main store');
   await api(admin, 'POST', '/locations', { name: 'Ward A', type: 'ward' });
+  await api(admin, 'POST', '/locations', { name: 'Pharmacy counter', type: 'pharmacy' });
+  await api(admin, 'POST', '/suppliers', { name: 'Accra Office World', kind: 'general' });
   const inv = await api(admin, 'POST', '/invoices', {
     register: 'medication',
     supplierId: sup.json.id,

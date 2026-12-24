@@ -18,7 +18,7 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | Reference data | `locations`, `categories`, `banks`, `settings` |
 | Catalogue | `products`, `suppliers` |
 | Purchasing | `invoices` (the three registers: medication, general, service), `invoice_lines`, `payments` |
-| Stock | `batches`, `stock_movements`, `stock_levels`, `issues`, `issue_lines`, `transfers`, `transfer_lines`, `stock_adjustments`, `stock_counts`, `stock_count_lines` |
+| Stock | `batches`, `stock_movements`, `stock_levels`, `issues`, `issue_lines`, `transfers`, `transfer_lines`, `location_minimums`, `stock_adjustments`, `stock_counts`, `stock_count_lines` |
 | Audit | `audit_log` |
 
 ## Rules Postgres enforces (`drizzle/0001_rules.sql` + checks)
@@ -33,7 +33,8 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | A correction changes stock with a new `adjust` movement for the difference, never by editing the ledger, and cannot take back stock already issued | API, then triggers → `INSUFFICIENT_STOCK` |
 | Cheques need bank + number; MoMo needs a reference; transfers need a bank | Check constraints |
 | Live payments never exceed the invoice total; payments are never deleted | Deferred trigger; delete trigger |
-| Nobody approves their own adjustment or stock count | Check constraints |
+| Nobody approves their own adjustment, stock count or void | Check constraints |
+| Only one void request can wait on the same entry or payment | Partial unique indexes on `void_requests` |
 | Admin and Manager accounts must have a password | Check constraint |
 | Unique: username, supplier name per kind, invoice no. per supplier, batch no. per product, cheque no. per bank | Unique indexes |
 
@@ -44,9 +45,11 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | Plan said | Built | Why |
 | --- | --- | --- |
 | `stock_levels` materialised view | Summary table kept by trigger | Always current, instant reads, no refresh job |
-| Adjustments post a movement directly | `stock_adjustments` table with pending → approved | The Roles table says adjustments need Manager/Admin approval |
+| Adjustments post a movement directly | `stock_adjustments` table with pending → approved | The client's survey says administrators approve |
+| Voids happen at once | `void_requests` table with pending → approved | The proposal promised a second person's approval; the record counts until then |
+| One reorder level per product | `location_minimums` adds a minimum per place | The clinic keeps stock in the main store and at the pharmacy counter |
 | Transfers not listed as tables | `transfers` + `transfer_lines` | Each movement needs a reference row |
-| — | `POST /payments/:id/bounce`, `/payments/:id/void` | Bounced cheques and mistakes are recorded, never deleted |
+| — | `POST /payments/:id/bounce`, `/payments/:id/void-request` | Bounced cheques and mistakes are recorded, never deleted |
 | — | `/devices` endpoints | Admin approves devices for PIN sign-in (Security section) |
 | — | `POST /issues/preview` | The issue screen shows which batches FEFO will use before saving |
 | `purchase_orders` | Not created yet | Phase 3 in the plan |

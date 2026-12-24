@@ -42,6 +42,8 @@ export type Product = z.infer<typeof Product>;
 export const ProductListItem = Product.extend({
   categoryName: z.string(),
   onHand: z.number().int(),
+  /** Usable stock at each place that has some. */
+  byLocation: z.array(z.object({ locationId: Id, locationName: z.string(), onHand: z.number().int() })),
   stockValue: Money,
   stockStatus: StockStatus,
   nearestExpiry: IsoDate.nullable(),
@@ -51,6 +53,8 @@ export type ProductListItem = z.infer<typeof ProductListItem>;
 
 export const ProductListQuery = ListQuery.extend({
   categoryId: Id.optional(),
+  /** Figures for one place only: products kept there, with its own minimum deciding the status. */
+  locationId: Id.optional(),
   stockStatus: StockStatus.optional(),
   active: z.enum(['true', 'false']).optional(),
 });

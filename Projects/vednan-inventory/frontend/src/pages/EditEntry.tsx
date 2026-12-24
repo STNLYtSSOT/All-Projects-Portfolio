@@ -21,6 +21,7 @@ import { PageHeader, Panel, TableSkeleton } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { todayIso } from '../lib/format.ts';
 import { useCan } from '../lib/session.tsx';
+import { useSupplierPicker } from '../lib/suppliers.ts';
 
 type PaymentEdit = PaymentDraft & { paymentId: string };
 type Values = { supplierId: string; invoiceNo: string; invoiceDate: string; notes: string; lines: LineDraft[]; payments: PaymentEdit[] };
@@ -126,8 +127,6 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
   });
 
   const e = formState.errors;
-  const kind = d.register === 'medication' ? 'medical' : d.register;
-  const sorted = [...suppliers.filter((s) => s.kind === kind), ...suppliers.filter((s) => s.kind !== kind)];
   return (
     <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-6">
       {formError && (
@@ -150,8 +149,9 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
           <Field label={d.register === 'service' ? 'Paid to (optional)' : 'Supplier'} error={e.supplierId?.message}>
             <select className="select w-full" {...register('supplierId')}>
               <option value="">{d.register === 'service' ? 'Staff or other' : 'Choose…'}</option>
+              {/* The one already on the entry stays, even if it is on another list. */}
               {d.supplierId && !suppliers.some((s) => s.id === d.supplierId) && <option value={d.supplierId}>{d.supplierName}</option>}
-              {sorted.map((s) => (
+              {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -224,7 +224,7 @@ function EditScreen({ id }: { id: string }) {
   // Always start from what is saved now, not an earlier copy.
   const inv = useQuery({ queryKey: ['invoice', id, 'edit'], queryFn: () => api('getInvoice', { params: { id } }), gcTime: 0, refetchOnWindowFocus: false });
   // The lists load first: a select drops a value it has no option for.
-  const suppliers = useQuery({ queryKey: ['suppliers', 'picker'], queryFn: () => api('listSuppliers', { query: { limit: 100, active: 'true' } }) });
+  const suppliers = useSupplierPicker(inv.data?.register);
   const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => api('listProducts', { query: { limit: 100, active: 'true' } }) });
   const banks = useQuery({ queryKey: ['banks'], queryFn: () => api('listBanks') });
   const d = inv.data;

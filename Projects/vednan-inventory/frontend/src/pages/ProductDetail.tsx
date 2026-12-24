@@ -8,6 +8,7 @@ import { ArrowLeft, Pencil, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ProductFormModal } from '../components/forms/ProductForm.tsx';
+import { ProductPlaces } from '../components/forms/ProductPlaces.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { PageHeader, Pager, Panel, TableSkeleton } from '../components/ui/list.tsx';
 import { ExpiryBadge, StockBadge } from '../components/ui/StatusBadge.tsx';
@@ -119,6 +120,8 @@ function ProductScreen({ id }: { id: string }) {
           </>
         )}
       </div>
+
+      {p && <ProductPlaces productId={p.id} unit={p.unit} />}
 
       <Panel title="Batches" action={<span className="text-muted text-xs">Use from the top: first to expire, first out</span>} className="mt-6" bodyClass="p-0">
         {batches.isPending ? (

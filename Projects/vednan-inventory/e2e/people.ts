@@ -8,6 +8,7 @@ export const TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 export type Role = 'admin' | 'manager' | 'storekeeper' | 'accounts' | 'viewer';
 export const PEOPLE: { username: string; name: string; role: Role }[] = [
   { username: 'ama', name: 'Ama Owusu', role: 'admin' },
+  { username: 'adwoa', name: 'Adwoa Sarpong', role: 'admin' },
   { username: 'kwame', name: 'Kwame Asante', role: 'manager' },
   { username: 'efua', name: 'Efua Boateng', role: 'storekeeper' },
   { username: 'yaw', name: 'Yaw Mensah', role: 'accounts' },

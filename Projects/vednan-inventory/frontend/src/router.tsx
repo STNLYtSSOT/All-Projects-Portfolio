@@ -40,6 +40,7 @@ export const router = createBrowserRouter([
       { path: 'purchase', lazy: () => import('./pages/RecordPurchase.tsx').then((m) => ({ Component: m.RecordPurchasePage })) },
       { path: 'receive', lazy: () => import('./pages/ReceiveStock.tsx').then((m) => ({ Component: m.ReceiveStockPage })) },
       { path: 'issue', lazy: () => import('./pages/IssueStock.tsx').then((m) => ({ Component: m.IssueStockPage })) },
+      { path: 'transfer', lazy: () => import('./pages/MoveStock.tsx').then((m) => ({ Component: m.MoveStockPage })) },
       { path: 'payments', lazy: () => import('./pages/Payments.tsx').then((m) => ({ Component: m.PaymentsPage })) },
       { path: 'counts', lazy: () => import('./pages/Counts.tsx').then((m) => ({ Component: m.CountsPage })) },
       { path: 'counts/:id', lazy: () => import('./pages/CountDetail.tsx').then((m) => ({ Component: m.CountDetailPage })) },

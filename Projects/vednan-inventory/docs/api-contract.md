@@ -4,7 +4,7 @@ Generated from `shared/src/contract.ts` by `npm run docs -w shared`. Do not edit
 
 All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and return `{ data, page, limit, total }`. Errors return `{ error: { code, message, fields? } }`. Money is a decimal string in GH₵ ("1250.50").
 
-73 endpoints.
+80 endpoints.
 
 ## /auth
 
@@ -47,6 +47,8 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | `updateProduct` | PATCH | `/products/:id` | `catalogue.manage` | Edit or deactivate a product. |
 | `listProductBatches` | GET | `/products/:id/batches` | `stock.view` | Batches of a product, earliest expiry first. |
 | `listProductMovements` | GET | `/products/:id/movements` | `stock.view` | Movement history of a product, newest first. |
+| `listProductPlaces` | GET | `/products/:id/places` | `stock.view` | Usable stock and the minimum level at each open place. |
+| `updateProductPlace` | PATCH | `/products/:id/places/:locationId` | `catalogue.manage` | Set the minimum level a place should keep (null clears it, 0 turns its warning off). |
 
 ## /suppliers
 
@@ -67,7 +69,7 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | `getInvoice` | GET | `/invoices/:id` | `invoices.view` | Invoice with lines and payments. |
 | `updateInvoice` | PATCH | `/invoices/:id` | `invoices.receive` or `purchases.record` or `services.record` | Correct an entry and its payments, saved or received. The audit log keeps the old and new values; stock already issued is protected. |
 | `receiveInvoice` | POST | `/invoices/:id/receive` | `invoices.receive` | Create batches and receive movements for every product line. |
-| `voidInvoice` | POST | `/invoices/:id/void` | `records.void` | Void with a reason; reverses its stock if none has been issued. |
+| `requestInvoiceVoid` | POST | `/invoices/:id/void-request` | `voids.request` | Ask for an entry to be voided, with a reason. Nothing changes until another administrator approves. |
 
 ## /payments
 
@@ -77,13 +79,21 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | `createPayment` | POST | `/payments` | `payments.record` | Record a (part-)payment against an invoice. |
 | `clearCheque` | POST | `/payments/:id/clear` | `cheques.clear` | Mark a pending cheque as cleared on a date. |
 | `bounceCheque` | POST | `/payments/:id/bounce` | `cheques.clear` | Mark a pending cheque as bounced; the invoice balance goes back up. |
-| `voidPayment` | POST | `/payments/:id/void` | `records.void` | Void a payment recorded in error. |
+| `requestPaymentVoid` | POST | `/payments/:id/void-request` | `voids.request` | Ask for a payment recorded in error to be voided. Nothing changes until another administrator approves. |
 
 ## /cheques
 
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
 | `listCheques` | GET | `/cheques` | `payments.view` | Cheques across all registers: status=pending|cleared|bounced|all. |
+
+## /void-requests
+
+| Name | Method | Path | Who | What |
+| --- | --- | --- | --- | --- |
+| `listVoidRequests` | GET | `/void-requests` | `voids.request` or `records.void` | Requests to void an entry or payment; status=pending for the approval queue. |
+| `approveVoidRequest` | POST | `/void-requests/:id/approve` | `records.void` | Approve: voids the record, and takes back its stock if none was issued. Cannot approve your own request. |
+| `rejectVoidRequest` | POST | `/void-requests/:id/reject` | `records.void` | Reject with a note; the record stays as it is. |
 
 ## /stock
 
@@ -104,6 +114,7 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
+| `listTransfers` | GET | `/transfers` | `stock.view` | Stock moved between places, newest first. |
 | `createTransfer` | POST | `/transfers` | `stock.move` | Move batches between locations. |
 
 ## /adjustments
@@ -132,6 +143,7 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
 | `lowStockAlerts` | GET | `/alerts/low-stock` | `stock.view` | Products at or below reorder level, with a suggested order quantity. |
+| `placeStockAlerts` | GET | `/alerts/places` | `stock.view` | Places running low or out of a product, and where it could be moved from. |
 | `expiringAlerts` | GET | `/alerts/expiring` | `stock.view` | Batches with stock expiring within ?days (default 90), plus expired. |
 
 ## /dashboard
