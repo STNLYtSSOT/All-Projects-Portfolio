@@ -15,6 +15,8 @@ import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
 import { AppError, forbidden } from '../lib/errors.ts';
 import type { Mailer } from '../lib/mail.ts';
+import { CHANGES_NOTHING, SHARED, shareAnswersOf } from '../lib/shared-answers.ts';
+import { gzipped, squeeze } from './gzip.ts';
 import type { Auth } from './session.ts';
 
 export interface Ctx {
@@ -67,6 +69,7 @@ export function describeDevice(ua: string | undefined): string | null {
 }
 
 export function registerContract(app: FastifyInstance, deps: { db: Db; config: Config; mail: Mailer; handlers: Handlers }) {
+  const shared = shareAnswersOf(deps.db, deps.config.sharedAnswerSeconds * 1000);
   for (const name of Object.keys(contract) as EndpointName[]) {
     const e = contract[name] as E[EndpointName];
     const handler = deps.handlers[name] as Handler<EndpointName> | undefined;
@@ -101,13 +104,29 @@ export function registerContract(app: FastifyInstance, deps: { db: Db; config: C
             device: describeDevice(req.headers['user-agent']),
           },
         } as Input<EndpointName>;
-        const result = await handler(input);
-        if (reply.sent) return reply;
-        const out = e.response.safeParse(result);
-        if (!out.success) {
+        const checked = (result: unknown) => {
+          const out = e.response.safeParse(result);
+          if (out.success) return out;
           req.log.error({ endpoint: name, issues: out.error.issues }, 'response does not match the contract');
           throw new AppError('INTERNAL', 500, 'Something went wrong on the server');
+        };
+        if (auth && SHARED.has(name)) {
+          const key = JSON.stringify([name, auth.user.role, input.ctx.now.toISOString().slice(0, 10), input.params, input.query]);
+          const answer = (await shared.get(key, async () => {
+            const json = JSON.stringify(checked(await handler(input)).data);
+            return { json, gz: await squeeze(json) };
+          })) as { json: string; gz: Buffer | null };
+          reply.type('application/json; charset=utf-8');
+          return answer.gz && gzipped(req, reply) ? reply.send(answer.gz) : reply.send(answer.json);
         }
+        let result;
+        try {
+          result = await handler(input);
+        } finally {
+          if (e.method !== 'GET' && !CHANGES_NOTHING.has(name)) shared.forget();
+        }
+        if (reply.sent) return reply;
+        const out = checked(result);
         return reply.status('status' in e && e.status ? e.status : 200).send(out.data);
       },
     });

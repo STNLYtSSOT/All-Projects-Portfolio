@@ -11,7 +11,7 @@
 import { fileURLToPath } from 'node:url';
 import { formatGHS, type Report } from '@vednan/shared';
 import { strToU8, zipSync } from 'fflate';
-import PDFDocument from 'pdfkit';
+import { writePdf, type Sheet as Sheets } from './pdf.ts';
 
 type Cell = string | number | null | undefined;
 type Column = Report['columns'][number];
@@ -169,17 +169,19 @@ function pdfText(c: Column, v: Cell): string {
 }
 
 export function reportToPdf(r: Report, clinicName: string): Promise<Buffer> {
-  const landscape = r.columns.length > 5;
-  const doc = new PDFDocument({ size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 40, bufferPages: true, info: { Title: r.title, Author: clinicName, CreationDate: new Date(r.generatedAt) } });
-  doc.registerFont('body', FONT);
-  doc.registerFont('bold', FONT_BOLD);
-  const chunks: Buffer[] = [];
-  doc.on('data', (b: Buffer) => chunks.push(b));
-  const done = new Promise<Buffer>((resolve, reject) => {
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
+  const layout = r.columns.length > 5 ? ('landscape' as const) : ('portrait' as const);
+  const rowHeights = new Map<number, number>();
+  return writePdf({ size: 'A4', layout, margin: 40, info: { Title: r.title, Author: clinicName, CreationDate: new Date(r.generatedAt) } }, (sheet) => composeReport(r, clinicName, sheet, rowHeights), (doc, n, pages) => {
+    const left = doc.page.margins.left;
+    const width = doc.page.width - left - doc.page.margins.right;
+    const fy = doc.page.height - 40 - 10;
+    doc.font('body').fontSize(8.5).fillColor(MUTED);
+    doc.text(`${clinicName} · ${r.title}`, left, fy, { width: width / 2, lineBreak: false });
+    doc.text(`Page ${n} of ${pages}`, left + width / 2, fy, { width: width / 2, align: 'right', lineBreak: false });
   });
+}
 
+async function composeReport(r: Report, clinicName: string, { pen, doc, newPage, breathe }: Sheets, rowHeights: Map<number, number>) {
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
   const bottom = () => doc.page.height - doc.page.margins.bottom - 24;
@@ -195,12 +197,15 @@ export function reportToPdf(r: Report, clinicName: string): Promise<Buffer> {
   const xs = widths.map((_, i) => left + widths.slice(0, i).reduce((a, b) => a + b, 0));
   const numeric = (c: Column) => c.type === 'money' || c.type === 'number';
 
-  const drawRow = (cells: string[], y: number, font: 'body' | 'bold', fill?: string) => {
+  const heightOf = (cells: string[], font: 'body' | 'bold') => {
     doc.font(font).fontSize(9.5);
-    const h = Math.max(18, ...cells.map((t, i) => doc.heightOfString(t, { width: widths[i]! - 10 }) + 8));
-    if (fill) doc.rect(left, y, width, h).fill(fill);
-    doc.fillColor(INK);
-    cells.forEach((t, i) => doc.text(t, xs[i]! + 5, y + 4, { width: widths[i]! - 10, align: numeric(r.columns[i]!) ? 'right' : 'left', lineBreak: true }));
+    return Math.max(18, ...cells.map((t, i) => doc.heightOfString(t, { width: widths[i]! - 10 }) + 8));
+  };
+  const drawRow = (cells: string[], y: number, font: 'body' | 'bold', fill?: string, h = heightOf(cells, font)) => {
+    pen.font(font).fontSize(9.5);
+    if (fill) pen.rect(left, y, width, h).fill(fill);
+    pen.fillColor(INK);
+    cells.forEach((t, i) => pen.text(t, xs[i]! + 5, y + 4, { width: widths[i]! - 10, align: numeric(r.columns[i]!) ? 'right' : 'left', lineBreak: true }));
     return h;
   };
   const header = (y: number) => {
@@ -209,46 +214,34 @@ export function reportToPdf(r: Report, clinicName: string): Promise<Buffer> {
   };
 
   const top = doc.page.margins.top;
-  doc.image(LOGO, doc.page.width - doc.page.margins.right - LOGO_HEIGHT * (762 / 893), top - 6, { height: LOGO_HEIGHT });
-  doc.font('body').fontSize(10).fillColor(MUTED).text(clinicName, left, top);
-  doc.font('bold').fontSize(18).fillColor(INK).text(r.title);
-  doc.font('body').fontSize(10).fillColor(MUTED).text(`${periodLabel(r)} · generated ${formatDay(r.generatedAt.slice(0, 10))} at ${r.generatedAt.slice(11, 16)} UTC`);
-  let y = header(Math.max(doc.y + 14, top + LOGO_HEIGHT));
+  pen.image(LOGO, doc.page.width - doc.page.margins.right - LOGO_HEIGHT * (762 / 893), top - 6, { height: LOGO_HEIGHT });
+  // The three heading lines follow each other, so where they end is worked out rather than asked of the page.
+  const headingEnd = top + 2 * doc.font('body').fontSize(10).currentLineHeight(true) + doc.font('bold').fontSize(18).currentLineHeight(true);
+  pen.font('body').fontSize(10).fillColor(MUTED).text(clinicName, left, top);
+  pen.font('bold').fontSize(18).fillColor(INK).text(r.title);
+  pen.font('body').fontSize(10).fillColor(MUTED).text(`${periodLabel(r)} · generated ${formatDay(r.generatedAt.slice(0, 10))} at ${r.generatedAt.slice(11, 16)} UTC`);
+  let y = header(Math.max(headingEnd + 14, top + LOGO_HEIGHT));
 
   if (!r.rows.length) {
-    doc.font('body').fontSize(10).fillColor(MUTED).text('Nothing to show for this period.', left, y + 10);
+    pen.font('body').fontSize(10).fillColor(MUTED).text('Nothing to show for this period.', left, y + 10);
   }
-  r.rows.forEach((data, j) => {
+  for (const [j, data] of r.rows.entries()) {
+    await breathe();
     const cells = r.columns.map((c) => pdfText(c, data[c.key]));
-    doc.font('body').fontSize(9.5);
-    const h = Math.max(18, ...cells.map((t, i) => doc.heightOfString(t, { width: widths[i]! - 10 }) + 8));
+    const h = rowHeights.get(j) ?? heightOf(cells, 'body');
+    rowHeights.set(j, h);
     if (y + h > bottom()) {
-      doc.addPage();
+      newPage();
       y = header(doc.page.margins.top);
     }
-    y += drawRow(cells, y, 'body', j % 2 ? '#FAF8F5' : undefined);
-  });
+    y += drawRow(cells, y, 'body', j % 2 ? '#FAF8F5' : undefined, h);
+  }
   if (r.totals && r.rows.length) {
     if (y + 20 > bottom()) {
-      doc.addPage();
+      newPage();
       y = header(doc.page.margins.top);
     }
-    doc.moveTo(left, y).lineTo(left + width, y).lineWidth(0.8).strokeColor(RULE).stroke();
+    pen.moveTo(left, y).lineTo(left + width, y).lineWidth(0.8).strokeColor(RULE).stroke();
     y += drawRow(r.columns.map((c) => pdfText(c, r.totals![c.key])), y + 2, 'bold');
   }
-
-  const pages = doc.bufferedPageRange();
-  for (let i = 0; i < pages.count; i++) {
-    doc.switchToPage(pages.start + i);
-    // Writing inside the bottom margin would otherwise start a new page.
-    const margin = doc.page.margins.bottom;
-    doc.page.margins.bottom = 0;
-    const fy = doc.page.height - margin - 10;
-    doc.font('body').fontSize(8.5).fillColor(MUTED);
-    doc.text(`${clinicName} · ${r.title}`, left, fy, { width: width / 2, lineBreak: false });
-    doc.text(`Page ${i + 1} of ${pages.count}`, left + width / 2, fy, { width: width / 2, align: 'right', lineBreak: false });
-    doc.page.margins.bottom = margin;
-  }
-  doc.end();
-  return done;
 }

@@ -1,9 +1,12 @@
 /**
- * Backups: every table as JSON, gzipped, in one file. Works the same on Neon,
+ * Backups: every table as JSON, gzipped, in one file. Works the same on Render,
  * any Postgres and PGlite, with no pg_dump needed on the server.
  *
+ * Rows are read, packed and restored a few hundred at a time. Reading whole tables at once
+ * brought the 256 MB database down when it was tested with three years of records.
+ *
  * Restore only goes into an empty database that has the same migrations applied
- * (a fresh Neon branch, or a new local database), so it can never mix two
+ * (a new Render database, or a new local one), so it can never mix two
  * clinics' data or overwrite live records. Sign-in sessions are not restored:
  * everyone signs in again afterwards.
  *
@@ -11,9 +14,11 @@
  * everything, staff PIN hashes included. Without APP_KEY a backup cannot be read.
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { createGunzip, createGzip } from 'node:zlib';
 import { sql } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import { schema as s, type Db } from '../db/client.ts';
@@ -23,13 +28,17 @@ const SKIP = new Set(['sessions']);
 const CHUNK = 500;
 
 type Row = Record<string, unknown>;
-interface BackupFile {
+/** The first line of the file. */
+interface Header {
   format: typeof FORMAT;
-  version: 1;
+  version: 2;
   createdAt: string;
   migrations: number;
-  tables: Record<string, Row[]>;
 }
+/** Every other line: some rows of one table, tables in an order they can be loaded in. The last line says how many rows there should be. */
+type Part = { table: string; rows: Row[] } | { end: true; rows: number };
+/** What backups looked like before: everything in one object. */
+type OldFile = Omit<Header, 'version'> & { version: 1; tables: Record<string, Row[]> };
 
 const rowsOf = <T>(r: unknown) => (r as { rows: T[] }).rows;
 const ident = (name: string) => sql.raw(`"${name.replace(/"/g, '""')}"`);
@@ -67,35 +76,75 @@ async function migrationCount(db: Db) {
   }
 }
 
-/** The whole database as a gzipped JSON file. */
+/** The whole database as a gzipped file. */
 export async function createBackup(db: Db, now = new Date()): Promise<{ data: Buffer; rows: number; tables: number }> {
   const { order } = await tablesInOrder(db);
-  const file: BackupFile = { format: FORMAT, version: 1, createdAt: now.toISOString(), migrations: await migrationCount(db), tables: {} };
+  const header: Header = { format: FORMAT, version: 2, createdAt: now.toISOString(), migrations: await migrationCount(db) };
+  const zip = createGzip();
+  const chunks: Buffer[] = [];
+  zip.on('data', (c: Buffer) => chunks.push(c));
+  const packed = new Promise<void>((resolve, reject) => zip.on('end', resolve).on('error', reject));
+  const write = (line: Header | Part) => new Promise<void>((resolve, reject) => zip.write(`${JSON.stringify(line)}\n`, (err) => (err ? reject(err) : resolve())));
+
+  const tables = order.filter((t) => !SKIP.has(t));
   let rows = 0;
+  await write(header);
   await db.transaction(async (tx) => {
     // One consistent snapshot of every table.
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`);
-    for (const t of order) {
-      if (SKIP.has(t)) continue;
-      const [r] = rowsOf<{ data: Row[] }>(await tx.execute(sql`SELECT coalesce(json_agg(t), '[]'::json) AS data FROM ${ident(t)} t`));
-      file.tables[t] = r?.data ?? [];
-      rows += file.tables[t].length;
+    for (const table of tables) {
+      await tx.execute(sql`DECLARE backup_rows NO SCROLL CURSOR FOR SELECT row_to_json(t) AS r FROM ${ident(table)} t`);
+      for (;;) {
+        const part = rowsOf<{ r: Row }>(await tx.execute(sql`FETCH ${sql.raw(String(CHUNK))} FROM backup_rows`)).map((x) => x.r);
+        if (part.length) await write({ table, rows: part });
+        rows += part.length;
+        if (part.length < CHUNK) break;
+      }
+      await tx.execute(sql`CLOSE backup_rows`);
     }
   });
-  return { data: gzipSync(JSON.stringify(file)), rows, tables: Object.keys(file.tables).length };
+  await write({ end: true, rows });
+  zip.end();
+  await packed;
+  return { data: Buffer.concat(chunks), rows, tables: tables.length };
+}
+
+const NOT_A_BACKUP = 'This is not a Vednan backup file (it could not be read).';
+
+/** Read a backup file line by line, whichever version wrote it. */
+async function readBackup(gz: Buffer): Promise<{ header: Header | OldFile; parts: AsyncGenerator<Part> }> {
+  const unzip = createGunzip();
+  // Trouble while unpacking (not a gzip file, or cut short) ends the lines, and next() reports it.
+  let damaged = false;
+  unzip.on('error', () => (damaged = true));
+  const each = createInterface({ input: Readable.from([gz]).pipe(unzip), crlfDelay: Infinity })[Symbol.asyncIterator]();
+  const next = async () => {
+    try {
+      const { value, done } = await each.next();
+      if (!done && !damaged) return JSON.parse(value) as unknown;
+      if (!damaged) return null;
+    } catch {
+      /* the same message for every kind of damage */
+    }
+    throw new Error(NOT_A_BACKUP);
+  };
+  const header = (await next()) as Header | OldFile | null;
+  if (header?.format !== FORMAT || (header.version !== 1 && header.version !== 2)) throw new Error('This is not a Vednan backup file.');
+  async function* parts(): AsyncGenerator<Part> {
+    if (header!.version === 1) {
+      for (const [table, rows] of Object.entries((header as OldFile).tables)) for (let i = 0; i < rows.length; i += CHUNK) yield { table, rows: rows.slice(i, i + CHUNK) };
+      return;
+    }
+    for (let part = await next(); part; part = await next()) yield part as Part;
+  }
+  return { header, parts: parts() };
 }
 
 /** Load a backup into an empty database with the same migrations applied. */
 export async function restoreBackup(db: Db, gz: Buffer): Promise<{ rows: number; createdAt: string }> {
-  let file: BackupFile;
-  try {
-    file = JSON.parse(gunzipSync(gz).toString('utf8'));
-  } catch {
-    throw new Error('This is not a Vednan backup file (it could not be read).');
-  }
-  if (file.format !== FORMAT || file.version !== 1) throw new Error('This is not a Vednan backup file.');
+  const { header, parts } = await readBackup(gz);
   const here = await migrationCount(db);
-  if (file.migrations !== here) throw new Error(`The backup was taken at database version ${file.migrations} but this database is at version ${here}. Restore into a database on the same app version.`);
+  if (header.migrations !== here) throw new Error(`The backup was taken at database version ${header.migrations} but this database is at version ${here}. Restore into a database on the same app version.`);
   const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.users);
   if (Number(n) > 0) throw new Error('This database already has users. Restore only into a new, empty database.');
 
@@ -105,24 +154,28 @@ export async function restoreBackup(db: Db, gz: Buffer): Promise<{ rows: number;
     // The rows were already checked when they were first written; the stock and
     // invoice rules would refuse them now (e.g. lines on a received invoice).
     for (const t of order) await tx.execute(sql`ALTER TABLE ${ident(t)} DISABLE TRIGGER USER`);
-    for (const t of order) {
-      const data = file.tables[t];
-      if (!data?.length) continue;
-      const selfCols = selfRefs.get(t) ?? [];
-      // A table that refers to itself (users.created_by): insert without those links, then add them.
-      const first = selfCols.length ? data.map((r) => ({ ...r, ...Object.fromEntries(selfCols.map((c) => [c, null])) })) : data;
-      for (let i = 0; i < first.length; i += CHUNK) {
-        await tx.execute(sql`INSERT INTO ${ident(t)} SELECT * FROM json_populate_recordset(NULL::${ident(t)}, ${JSON.stringify(first.slice(i, i + CHUNK))}::json)`);
+    // A table that refers to itself (users.created_by): its rows go in without those links, which are added at the end.
+    const links: { table: string; col: string; pairs: { id: unknown; ref: unknown }[] }[] = [];
+    let expected = header.version === 1 ? null : -1;
+    for await (const part of parts) {
+      if ('end' in part) {
+        expected = part.rows;
+        continue;
       }
-      for (const c of selfCols) {
-        const links = data.filter((r) => r[c] != null).map((r) => ({ id: r.id, ref: r[c] }));
-        if (links.length) await tx.execute(sql`UPDATE ${ident(t)} SET ${ident(c)} = l.ref FROM json_to_recordset(${JSON.stringify(links)}::json) AS l(id uuid, ref uuid) WHERE ${ident(t)}.id = l.id`);
-      }
+      if (!order.includes(part.table)) throw new Error(`The backup has a table this database does not: ${part.table}`);
+      const selfCols = selfRefs.get(part.table) ?? [];
+      for (const col of selfCols) links.push({ table: part.table, col, pairs: part.rows.filter((r) => r[col] != null).map((r) => ({ id: r.id, ref: r[col] })) });
+      const data = selfCols.length ? part.rows.map((r) => ({ ...r, ...Object.fromEntries(selfCols.map((c) => [c, null])) })) : part.rows;
+      await tx.execute(sql`INSERT INTO ${ident(part.table)} SELECT * FROM json_populate_recordset(NULL::${ident(part.table)}, ${JSON.stringify(data)}::json)`);
       rows += data.length;
     }
+    // Rolls everything back: a file that was cut short must not look like a good restore.
+    if (expected !== null && expected !== rows) throw new Error('The backup file is not complete. Nothing was restored; use another one.');
+    for (const { table, col, pairs } of links)
+      if (pairs.length) await tx.execute(sql`UPDATE ${ident(table)} SET ${ident(col)} = l.ref FROM json_to_recordset(${JSON.stringify(pairs)}::json) AS l(id uuid, ref uuid) WHERE ${ident(table)}.id = l.id`);
     for (const t of order) await tx.execute(sql`ALTER TABLE ${ident(t)} ENABLE TRIGGER USER`);
   });
-  return { rows, createdAt: file.createdAt };
+  return { rows, createdAt: header.createdAt };
 }
 
 const MAGIC = Buffer.from('VEDNANBK1');
@@ -151,8 +204,16 @@ export function openBackup(appKey: Buffer, file: Buffer): Buffer {
 
 export const backupName = (now: Date) => `vednan-${now.toISOString().slice(0, 16).replace(':', '')}.json.gz.enc`;
 
-/** Write a backup to BACKUP_DIR, copy it off-site when a bucket is set, and keep the newest BACKUP_KEEP. */
-export async function saveBackup(db: Db, config: Config, now = new Date(), log: (msg: string) => void = () => {}) {
+/**
+ * Folders in the bucket, each with its own rule there for how long files are kept
+ * (docs/hosting.md): every night 30 days, the first of each month a year, and one from
+ * just before every update that changes the database.
+ */
+export type BackupKind = 'nightly' | 'before-update' | 'by-hand';
+const foldersFor = (kind: BackupKind, now: Date) => (kind === 'nightly' && now.getUTCDate() === 1 ? ['nightly', 'monthly'] : [kind]);
+
+/** Write a backup to BACKUP_DIR (newest BACKUP_KEEP stay there) and copy it to the bucket when one is set. */
+export async function saveBackup(db: Db, config: Config, now = new Date(), log: (msg: string) => void = () => {}, kind: BackupKind = 'by-hand') {
   const { data: plain, rows } = await createBackup(db, now);
   const data = sealBackup(config.appKey, plain);
   const name = backupName(now);
@@ -163,7 +224,7 @@ export async function saveBackup(db: Db, config: Config, now = new Date(), log: 
   for (const f of old) await rm(join(config.backup.dir, f));
   let uploaded = false;
   if (config.backup.s3) {
-    await uploadBackup(config.backup.s3, name, data);
+    for (const folder of foldersFor(kind, now)) await uploadBackup(config.backup.s3, `${folder}/${name}`, data);
     uploaded = true;
   }
   log(`Backup saved: ${name}, ${rows} rows, ${(data.length / 1024).toFixed(0)} KB${uploaded ? ', copied to the bucket' : ''}`);
@@ -190,11 +251,28 @@ export async function runNightlyBackup(db: Db, config: Config, now = new Date(),
     .returning({ key: s.settings.key });
   if (!claimed.length) return 'not_due' as const;
   try {
-    const saved = await saveBackup(db, config, now, log);
+    const saved = await saveBackup(db, config, now, log, 'nightly');
     await db.insert(s.auditLog).values({ action: 'backup', entity: 'database', after: { file: saved.name, rows: saved.rows, bytes: saved.bytes, uploaded: saved.uploaded } });
     return 'saved' as const;
   } catch (err) {
     await db.delete(s.settings).where(sql`${s.settings.key} = ${LAST_BACKUP_KEY}`);
     throw err;
   }
+}
+
+/**
+ * Called when the server starts, before migrations: if this version is about to change the
+ * database, take a backup first. When that fails the server does not start, so the host keeps
+ * the version that was running. Off when backups are off (the test site).
+ */
+export async function backupBeforeUpdate(db: Db, config: Config, log: (msg: string) => void = () => {}): Promise<boolean> {
+  if (config.backup.hour === null) return false;
+  const journal = JSON.parse(await readFile(new URL('../../drizzle/meta/_journal.json', import.meta.url), 'utf8')) as { entries: unknown[] };
+  const applied = await migrationCount(db);
+  // Nothing there yet, or nothing new to apply.
+  if (applied === 0 || applied >= journal.entries.length) return false;
+  const [people] = rowsOf<{ n: number }>(await db.execute(sql`SELECT count(*)::int AS n FROM users`));
+  if (!Number(people?.n)) return false;
+  await saveBackup(db, config, new Date(), log, 'before-update');
+  return true;
 }

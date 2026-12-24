@@ -36,7 +36,7 @@ function noMocksInRealBuild(): Plugin {
 const TURNSTILE = 'https://challenges.cloudflare.com';
 
 /**
- * Security headers for the web app, as the _headers file Cloudflare Pages (and Netlify) read.
+ * Security headers for the web app, as the _headers file Cloudflare reads.
  * Only the app's own code may run, it may only talk to its own API, and no other site may show
  * it in a frame. Search engines are asked not to list any of it. The one inline script (the theme, in index.html) is allowed by its hash.
  */

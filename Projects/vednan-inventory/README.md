@@ -9,10 +9,10 @@ Plan: https://claude.ai/artifact/YEDUUf9HATm68oScQ94CBe
 | Folder | What goes there |
 |---|---|
 | `shared/` | Zod schemas, enums, permissions and the API contract used by both sides |
-| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Every endpoint of the contract: sign-in, staff and devices, stock, purchases and payments, counts, dashboard, reports (Excel and PDF), old register import, nightly backups. See backend/README.md |
+| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres. Runs on Render. Every endpoint of the contract: sign-in, staff and devices, stock, purchases and payments, counts, dashboard, reports (Excel and PDF), old register import, nightly backups. See backend/README.md |
 | `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI, React Router, TanStack Query, Motion. Landing page, sign-in, app shell, dashboard (Recharts), stock, supplier, register, receiving, issuing, payment, counts and adjustments, reports, audit log and users & settings screens, on the real API. A separate demo build runs on sample data in the browser (`npm run build:demo -w frontend`, see docs/demo-guide.md); the real build carries no mock code |
 | `e2e/` | Browser tests (Playwright): every role signs in and does its daily work against the real API on a fresh database |
-| `docs/` | Data model, API contract (generated), client documents |
+| `docs/` | [Hosting](docs/hosting.md), data model, API contract (generated), client documents |
 | `design/` | Palette, fonts, mockups, icons and images |
 
 ## Getting started
@@ -45,12 +45,14 @@ Demo sign-in (`dev:demo` and the demo build only): `nana`, `kwabena` or `akosua`
 - The **backend** (day 8 onwards) registers its Fastify routes from the same entries.
 - `npm run docs -w shared` regenerates [docs/api-contract.md](docs/api-contract.md).
 
+Live and test site, updates, backups and costs: [docs/hosting.md](docs/hosting.md).
+
 See [docs/data-model.md](docs/data-model.md) for the tables and the rules Postgres enforces.
 
 ## Database
 
 ```bash
-cp backend/.env.example backend/.env   # add the Neon connection string
+cp backend/.env.example backend/.env   # set DATABASE_URL; pglite://./.data/dev needs no database server
 npm run db:generate                     # after changing backend/src/db/schema.ts
 npm run db:migrate -w backend
 ```

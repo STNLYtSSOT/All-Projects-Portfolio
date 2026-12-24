@@ -304,7 +304,8 @@ export const invoices = pgTable(
     uniqueIndex('invoices_supplier_no_uq')
       .on(t.supplierId, sql`lower(${t.invoiceNo})`)
       .where(sql`${t.invoiceNo} IS NOT NULL AND ${t.status} <> 'voided'`),
-    index('invoices_register_date_idx').on(t.register, t.invoiceDate),
+    // In the order the registers list them, newest first.
+    index('invoices_register_newest_idx').on(t.register, sql`${t.invoiceDate} DESC NULLS LAST`, sql`${t.createdAt} DESC`, t.id),
     index('invoices_supplier_idx').on(t.supplierId),
     check('invoices_supplier_required', sql`${t.register} = 'service' OR ${t.supplierId} IS NOT NULL`),
     check('invoices_totals_non_negative', sql`${t.subtotal} >= 0 AND ${t.total} >= 0`),
@@ -368,6 +369,7 @@ export const payments = pgTable(
   },
   (t) => [
     index('payments_invoice_idx').on(t.invoiceId),
+    index('payments_newest_idx').on(sql`${t.paidOn} DESC NULLS LAST`, sql`${t.createdAt} DESC`, t.id),
     index('payments_cheques_idx').on(t.status).where(sql`${t.method} = 'cheque'`),
     uniqueIndex('payments_cheque_uq')
       .on(t.bankId, t.chequeNo)
@@ -470,7 +472,9 @@ export const stockLevels = pgTable(
   },
   (t) => [
     primaryKey({ name: 'stock_levels_pk', columns: [t.batchId, t.locationId] }),
-    index('stock_levels_product_idx').on(t.productId),
+    index('stock_levels_product_location_idx').on(t.productId, t.locationId),
+    // Used-up batches are kept for ever; this finds the ones that still hold stock.
+    index('stock_levels_in_stock_idx').on(t.productId).where(sql`${t.onHand} > 0`),
     check('stock_levels_non_negative', sql`${t.onHand} >= 0`),
   ],
 );
@@ -506,7 +510,7 @@ export const issues = pgTable(
     issuedAt: ts('issued_at').notNull().defaultNow(),
     ...audited(),
   },
-  (t) => [index('issues_location_date_idx').on(t.locationId, t.issuedAt)],
+  (t) => [index('issues_location_date_idx').on(t.locationId, t.issuedAt), index('issues_newest_idx').on(sql`${t.issuedAt} DESC`, t.id)],
 );
 
 export const issueLines = pgTable(

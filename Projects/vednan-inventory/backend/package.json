@@ -8,6 +8,7 @@
     "start": "tsx src/server.ts",
     "setup": "tsx --env-file-if-exists=.env src/setup.ts",
     "import:prototype": "tsx --env-file-if-exists=.env --no-warnings=ExperimentalWarning src/import-prototype.ts",
+    "load-test": "tsx --env-file-if-exists=.env src/load-test.ts",
     "backup": "tsx --env-file-if-exists=.env src/backup-cli.ts backup",
     "restore": "tsx --env-file-if-exists=.env src/backup-cli.ts restore",
     "typecheck": "tsc --noEmit",

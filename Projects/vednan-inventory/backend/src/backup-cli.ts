@@ -7,7 +7,7 @@
  * Files are encrypted with APP_KEY: restore with the same APP_KEY the backup was made with.
  *
  * To test a restore without touching the live database, point DATABASE_URL at a
- * new Neon branch or at pglite://./.data/restore-test first.
+ * new, empty database or at pglite://./.data/restore-test first.
  */
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';

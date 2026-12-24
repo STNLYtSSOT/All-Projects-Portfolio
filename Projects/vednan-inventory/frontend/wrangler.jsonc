@@ -1,0 +1,22 @@
+// The web app on Cloudflare Workers, as plain files: free, whatever the number of visits.
+// Live is built from `main`, the test site from `test` (docs/hosting.md).
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "vednan-web",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Every page of the app is index.html; the app itself finds the right screen.
+    "not_found_handling": "single-page-application"
+  },
+  // Only the clinic's own address, no workers.dev copies: the server refuses those anyway.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "vednanmedicalcentre.org", "custom_domain": true }],
+  "env": {
+    "test": {
+      "name": "vednan-web-test",
+      "routes": [{ "pattern": "test.vednanmedicalcentre.org", "custom_domain": true }]
+    }
+  }
+}

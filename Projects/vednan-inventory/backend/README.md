@@ -1,6 +1,6 @@
 # backend
 
-The API server: Fastify + TypeScript + Drizzle ORM on Postgres (Neon in production).
+The API server: Fastify + TypeScript + Drizzle ORM on Postgres (Render in production).
 Every route comes from the shared contract (`shared/src/contract.ts`), so the web
 app, the mocks and the server cannot disagree. Every endpoint in the contract is built.
 
@@ -105,10 +105,12 @@ time unless `--force` is added.
 ### Backups
 
 Every night after `BACKUP_HOUR` (default 01:00) the server writes the whole database to
-`BACKUP_DIR` as one encrypted file (gzipped JSON, AES-256-GCM with a key made from `APP_KEY`) and keeps the newest `BACKUP_KEEP` (default 14). Render and
-Railway disks are wiped on redeploy, so also set `BACKUP_S3_URL`, `BACKUP_S3_KEY_ID` and
+`BACKUP_DIR` as one encrypted file (gzipped JSON, AES-256-GCM with a key made from `APP_KEY`) and keeps the newest `BACKUP_KEEP` (default 14). Render wipes
+that disk on every update, so also set `BACKUP_S3_URL`, `BACKUP_S3_KEY_ID` and
 `BACKUP_S3_SECRET` to copy each file to a bucket ([Cloudflare R2](https://developers.cloudflare.com/r2/)
-gives 10 GB free). Neon also keeps its own point-in-time history.
+gives 10 GB free). In the bucket, `nightly/` has every night, `monthly/` the first of each month,
+`before-update/` one from just before every update that changes the database, and `by-hand/` the ones you
+take yourself; rules on the bucket decide how long each is kept (docs/hosting.md). Render also keeps 3 days of its own point-in-time history.
 
 ```bash
 npm run backup -w backend                                       # take one now
@@ -116,7 +118,7 @@ DATABASE_URL=pglite://./.data/restore-test \
   npm run restore -w backend -- backups/vednan-2026-12-19T0100.json.gz.enc --yes
 ```
 
-Restore only loads into an empty database (a new Neon branch, or a local PGlite folder as
+Restore only loads into an empty database (a new Render database, or a local PGlite folder as
 above), so it can never overwrite live data. Practise it once a month. Use the same
 `APP_KEY` the backup was made with, and keep a copy of that key away from the server: **without it
 a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
@@ -130,7 +132,7 @@ a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 - An administrator's reset sets a password they type, which the person must replace at the next sign-in. The phone code stays on, unless they say the phone is lost too; then 2FA is set up again as well.
 - Nobody can remove their own access or the last administrator's, even when two do it at the same moment.
 - Behind a proxy (`TRUST_PROXY`) only the address the host itself adds is believed, so visitors cannot fake theirs.
-- The web app's build writes a `_headers` file (content security policy, no framing, `noindex`) that Cloudflare Pages applies by itself.
+- The web app's build writes a `_headers` file (content security policy, no framing, `noindex`) that Cloudflare applies by itself.
 - Search engines are asked not to list the site: a `noindex` tag on every page and a header on the site and the API. `robots.txt` blocks nothing on purpose, because a search engine has to open a page to read the tag.
 - Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, Secure in production; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
 - Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions).

@@ -5,7 +5,7 @@
  * "Email low-stock alerts" is on and there is something to report.
  */
 import { daysUntil, expiryStatus, multiplyMoney, suggestedOrderQty, type ExpiryAlert, type LowStockAlert, type PlaceStockAlert } from '@vednan/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import { schema as s, type Db } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
@@ -16,7 +16,7 @@ import { placeAlerts } from './places.ts';
 import { loadSettings } from './settings-store.ts';
 
 export async function lowStock(db: Db, today: string): Promise<LowStockAlert[]> {
-  const products = (await productViews(db, today, eq(s.products.isActive, true))).filter((p) => p.stockStatus !== 'ok');
+  const products = (await productViews(db, today)).filter((p) => p.isActive && p.stockStatus !== 'ok');
   if (!products.length) return [];
   // The supplier of each product's most recent invoice line, for "order from".
   type Row = { product_id: string; supplier_id: string | null; supplier_name: string | null };
@@ -25,7 +25,7 @@ export async function lowStock(db: Db, today: string): Promise<LowStockAlert[]> 
     FROM invoice_lines l
     JOIN invoices i ON i.id = l.invoice_id AND i.status <> 'voided'
     LEFT JOIN suppliers sup ON sup.id = i.supplier_id
-    WHERE l.product_id IS NOT NULL
+    WHERE ${inArray(sql`l.product_id`, products.map((p) => p.id))}
     ORDER BY l.product_id, i.invoice_date DESC, i.created_at DESC`);
   // Both drivers (pg and PGlite) return { rows }.
   const bySupplier = new Map((result as unknown as { rows: Row[] }).rows.map((r) => [r.product_id, r]));
@@ -63,9 +63,8 @@ export async function expiring(db: Db, today: string, days: number, includeExpir
     .from(s.batches)
     .innerJoin(s.products, eq(s.products.id, s.batches.productId))
     .innerJoin(s.stockLevels, eq(s.stockLevels.batchId, s.batches.id))
-    .where(and(sql`${s.batches.expiryDate} <= ${last}`, includeExpired ? undefined : sql`${s.batches.expiryDate} >= ${today}`))
-    .groupBy(s.batches.id, s.products.name)
-    .having(sql`sum(${s.stockLevels.onHand}) > 0`);
+    .where(and(gt(s.stockLevels.onHand, 0), sql`${s.batches.expiryDate} <= ${last}`, includeExpired ? undefined : sql`${s.batches.expiryDate} >= ${today}`))
+    .groupBy(s.batches.id, s.products.name);
   return rows
     .map(({ unitCost, ...b }) => ({
       ...b,

@@ -2,13 +2,16 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate } from './db/client.ts';
-import { runNightlyBackup } from './lib/backup.ts';
+import { backupBeforeUpdate, runNightlyBackup } from './lib/backup.ts';
 import { mailerFor } from './lib/mail.ts';
 import { runDailyDigest } from './modules/alerts.ts';
+import { fillTestSite } from './sample-data.ts';
 
 const config = loadConfig();
-const handle = await connect(config.databaseUrl);
+const handle = await connect(config.databaseUrl, config.databaseConnections);
+await backupBeforeUpdate(handle.db, config, console.log);
 await migrate(handle, config.databaseUrl);
+if (config.samplePassword && (await fillTestSite(handle.db, config.samplePassword))) console.log('Sample records loaded: this is the test site');
 const app = await buildApp({ db: handle.db, config });
 
 // The daily alert email: checked every 10 minutes, sent once a day after DIGEST_HOUR.

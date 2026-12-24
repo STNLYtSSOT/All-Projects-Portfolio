@@ -8,6 +8,8 @@
     "dev:api": "vite",
     "dev:demo": "vite --mode demo",
     "build": "vite build",
+    "build:live": "vite build --mode live",
+    "build:testsite": "vite build --mode testsite",
     "build:demo": "vite build --mode demo",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
