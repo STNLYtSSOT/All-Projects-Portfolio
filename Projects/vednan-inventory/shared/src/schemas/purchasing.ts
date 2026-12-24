@@ -217,7 +217,7 @@ export const InvoiceLineInput = z.object({
   productId: Id.nullable().optional(),
   description: RequiredText(200),
   qty: Qty,
-  /** General items give this. Medication gives only the total, and the server works this out. */
+  /** General items give this or the total. Medication gives only the total, and the server works this out. */
   unitCost: NonNegativeMoney.optional(),
   /** The line's total. With a unit cost as well, it overrides qty × unitCost (a discount) and is flagged in the audit log. */
   lineTotal: NonNegativeMoney.optional(),

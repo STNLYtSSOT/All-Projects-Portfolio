@@ -84,6 +84,40 @@ test.describe('accounts', () => {
     await expect(popUp).toBeHidden();
   });
 
+  test('takes a general item by its total or its unit cost', async ({ page }) => {
+    await page.goto('/app/registers?register=general');
+    const popUp = page.getByRole('dialog', { name: 'New entry' });
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await popUp.locator('select[name=supplierId]').selectOption({ label: 'Accra Office World' });
+    await popUp.locator('input[name="lines.0.description"]').fill('Gloves by the box');
+    const qty = popUp.locator('input[name="lines.0.qty"]');
+    const unit = popUp.locator('input[name="lines.0.unitCost"]');
+    const total = popUp.locator('input[name="lines.0.lineTotal"]');
+    await qty.fill('12');
+    await unit.pressSequentially('2.50');
+    await expect(total).toHaveValue('30.00');
+    await total.fill('');
+    await total.pressSequentially('100');
+    await expect(unit).toHaveValue('8.33');
+    await qty.fill('6');
+    await expect(unit).toHaveValue('16.67');
+    await expect(total).toHaveValue('100');
+    await popUp.getByRole('radio', { name: 'Cash' }).click();
+    await popUp.getByRole('button', { name: 'Save to register' }).click();
+    await expect(popUp).toBeHidden();
+
+    // Saved exactly, and it opens again the way it was entered.
+    await page.getByRole('status').getByRole('link', { name: 'Open it' }).click();
+    await expect(page.locator('tfoot')).toContainText('100.00');
+    await page.goto(`${page.url()}/edit`);
+    await expect(page.locator('input[name="lines.0.lineTotal"]')).toHaveValue('100.00');
+    await page.locator('input[name="lines.0.unitCost"]').fill('17');
+    await expect(page.locator('input[name="lines.0.lineTotal"]')).toHaveValue('102.00');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
+    await expect(page.locator('tfoot')).toContainText('102.00');
+  });
+
   test('downloads the registers as PDF and Excel', async ({ page }) => {
     await page.goto('/app/registers');
     for (const [name, ext, magic] of [['PDF', 'pdf', '%PDF'], ['Excel', 'xlsx', 'PK']] as const) {
