@@ -57,9 +57,9 @@ services:
         generateValue: true
       - key: WEB_ORIGIN
         value: https://vednanmedicalcentre.org
-      # Render has three proxies in front of the server. Checked at launch: the audit log must show people's own addresses.
+      # Render adds two addresses to X-Forwarded-For. Measured on the live server on 2026-12-24: with 3, a made-up address was believed.
       - key: TRUST_PROXY
-        value: "3"
+        value: "2"
       # The clinic shares one internet address, and a whole shift may sign in at the same time.
       - key: LOGIN_LIMIT_PER_MINUTE
         value: "30"
@@ -111,7 +111,7 @@ services:
       - key: WEB_ORIGIN
         value: https://test.vednanmedicalcentre.org
       - key: TRUST_PROXY
-        value: "3"
+        value: "2"
       # Fills the empty database with made-up records and three administrators.
       - key: SAMPLE_DATA
         value: "true"

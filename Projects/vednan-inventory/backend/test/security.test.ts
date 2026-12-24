@@ -61,6 +61,16 @@ describe('guessing PINs and passwords', () => {
     await proxied.close();
   });
 
+  it('with two proxies in front, as on Render, the address before them is the one that is logged', async () => {
+    const proxied = await buildApp({ db, config: { ...config, trustProxy: 2 }, logger: false });
+    proxied.get('/ip', async (req) => req.ip);
+    const seen = async (forwarded: string) => (await proxied.inject({ url: '/ip', remoteAddress: '10.1.2.3', headers: { 'x-forwarded-for': forwarded } })).body;
+    expect(await seen('41.66.1.1, 172.70.0.1')).toBe('41.66.1.1');
+    expect(await seen('1.2.3.4, 41.66.1.1, 172.70.0.1')).toBe('41.66.1.1');
+    expect(await seen('5.5.5.5, 6.6.6.6, 41.66.1.1, 172.70.0.1')).toBe('41.66.1.1');
+    await proxied.close();
+  });
+
   it('someone at an unlocked screen cannot keep guessing the current PIN', async () => {
     const { browser: admin } = await adminWithMfa('unlock');
     const { browser } = await pinUser(admin, 'walkaway', 'storekeeper');
