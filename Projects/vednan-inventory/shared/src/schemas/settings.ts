@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CategoryKind, LocationType } from '../enums.ts';
-import { Id, OptionalText, Phone, RequiredText, Timestamps } from '../primitives.ts';
+import { Id, IsoDate, OptionalText, Phone, RequiredText, Timestamps } from '../primitives.ts';
 
 export const Location = z.object({
   id: Id,
@@ -56,6 +56,8 @@ export const Settings = z.object({
   alertEmails: z.array(z.email()).max(10),
   sessionIdleMinutes: z.number().int().min(5).max(240),
   defaultLocationId: Id,
+  /** When the clinic's web address runs out, as Namecheap shows it. Drives the renewal reminder. */
+  webAddressExpiresOn: IsoDate,
 });
 export type Settings = z.infer<typeof Settings>;
 

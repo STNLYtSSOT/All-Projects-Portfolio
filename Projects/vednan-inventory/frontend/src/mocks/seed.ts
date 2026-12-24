@@ -3,7 +3,7 @@
  * with a fixed seed so every load shows the same records (dates move with today).
  * All names of people and companies are invented.
  */
-import { DEFAULT_BANKS, fromPesewas, toPesewas, type ProductForm, type SupplierKind, type Unit } from '@vednan/shared';
+import { DEFAULT_BANKS, fromPesewas, toPesewas, WEB_ADDRESS_FIRST_EXPIRY, type ProductForm, type SupplierKind, type Unit } from '@vednan/shared';
 import { addDays, at, createRandom, isoToday } from './random.ts';
 import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, transferStock, type Ctx } from './ops.ts';
 import type { MockDb, UserRow } from './store.ts';
@@ -208,6 +208,7 @@ export function createSeedDb(today = isoToday()): MockDb {
       alertEmails: ['nana.yeboah@vednan.example'],
       sessionIdleMinutes: 30,
       defaultLocationId: mainStore.id,
+      webAddressExpiresOn: WEB_ADDRESS_FIRST_EXPIRY,
     },
     products,
     suppliers,

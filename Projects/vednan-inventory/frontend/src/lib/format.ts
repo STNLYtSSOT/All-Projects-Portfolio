@@ -14,6 +14,11 @@ export function formatDate(d: string | null | undefined) {
   return dateFmt.format(new Date(d.length === 10 ? `${d}T00:00:00` : d));
 }
 
+/** "24 December 2027" */
+export function formatLongDate(d: string) {
+  return new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
 export function formatDateTime(d: string) {
   return dateTimeFmt.format(new Date(d));
 }

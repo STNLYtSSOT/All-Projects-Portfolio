@@ -8,6 +8,9 @@
 | Built from | branch `main` | branch `test` |
 | Data | the clinic's | made up (`backend/src/sample-data.ts`) |
 
+The test site's database has 100 free compute hours a month and sleeps when nobody asks it anything. So the
+test server runs no timed jobs (no alert emails, no backups). If the hours ever run out, only the test site stops, until the next month.
+
 The web app and its server must stay on the same domain, or browsers drop the sign-in cookie.
 `render.yaml` describes everything on Render, `frontend/wrangler.jsonc` everything on Cloudflare.
 

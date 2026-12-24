@@ -62,6 +62,13 @@ is something to report. Set `RESEND_API_KEY` and `MAIL_FROM` (a sender on a doma
 [Resend](https://resend.com), free for 100 emails a day). Without a key the email is written to the
 server log instead.
 
+### Web address renewal
+
+The clinic's web address is renewed by hand. From 60 days before it expires, administrators see a
+notice in the app, and each gets an email at 60, 30, 14, 7, 3 and 1 days (whatever the alert
+settings say). Both stop when someone enters the new expiry date. The app cannot check the date
+with Namecheap: it goes by what was typed. The rules are in `shared/src/renewal.ts`.
+
 ### Email when an account is locked
 
 When 5 wrong tries lock an account, every active administrator with an email address is told who,
