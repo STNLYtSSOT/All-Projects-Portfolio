@@ -1,0 +1,243 @@
+/**
+ * The signed-in layout: sidebar on desktop, bottom bar on phones, top bar with
+ * search, alerts, theme switch and the user menu. Menu items follow the role.
+ */
+import { useQuery } from '@tanstack/react-query';
+import { ROLE_LABELS } from '@vednan/shared';
+import { Bell, ChevronsUpDown, LogOut, Menu, Moon, MoreHorizontal, Search, Sun } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useMemo, useRef, type FormEvent } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { api } from '../../lib/api.ts';
+import { app, ease } from '../../lib/motion.ts';
+import { useCan, useLogout, useSession } from '../../lib/session.tsx';
+import { useTheme } from '../../lib/theme.ts';
+import { Logo } from '../ui/Logo.tsx';
+import { NAV, type NavItem } from './nav.ts';
+
+const DRAWER_ID = 'app-drawer';
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+}
+
+function closeDrawer() {
+  const box = document.getElementById(DRAWER_ID) as HTMLInputElement | null;
+  if (box) box.checked = false;
+}
+
+function useVisibleNav() {
+  const { canAny } = useCan();
+  return useMemo(() => NAV.filter((n) => canAny(n.needs)), [canAny]);
+}
+
+function Sidebar({ items }: { items: NavItem[] }) {
+  const { data } = useSession();
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const groups = [...new Set(items.map((i) => i.group))];
+  return (
+    <aside className="bg-base-200 border-base-300 flex min-h-full w-72 flex-col border-r lg:w-64">
+      <Link to="/app" className="px-5 pt-5 pb-4" onClick={closeDrawer}>
+        <Logo />
+      </Link>
+      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
+        {groups.map((g) => (
+          <div key={g} className="mt-4 first:mt-1">
+            <p className="text-muted px-3 pb-1.5 font-mono text-[10px] tracking-[0.18em] uppercase">{g}</p>
+            <ul className="menu w-full gap-0.5 p-0">
+              {items
+                .filter((i) => i.group === g)
+                .map((i) => (
+                  <li key={i.to}>
+                    <NavLink
+                      to={i.to}
+                      end={i.to === '/app'}
+                      onClick={closeDrawer}
+                      className={({ isActive }) => `rounded-[10px] py-2 ${isActive ? 'bg-primary text-primary-content font-semibold' : 'hover:bg-base-300/60'}`}
+                    >
+                      <i.icon className="size-4.5" strokeWidth={1.6} />
+                      {i.label}
+                    </NavLink>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      {data && (
+        <div className="border-base-300 border-t p-3">
+          <div className="dropdown dropdown-top w-full">
+            <button type="button" tabIndex={0} className="hover:bg-base-300/60 flex w-full items-center gap-3 rounded-xl p-2 text-left">
+              <span className="bg-neutral text-neutral-content grid size-9 place-items-center rounded-full text-xs font-semibold">{initials(data.user.name)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{data.user.name}</span>
+                <span className="text-muted block text-xs">{ROLE_LABELS[data.user.role]}</span>
+              </span>
+              <ChevronsUpDown className="text-muted size-4" />
+            </button>
+            <ul tabIndex={0} className="menu dropdown-content rounded-box border-base-300 bg-base-100 z-20 mb-2 w-full border p-2 shadow-lg">
+              <li>
+                <button
+                  type="button"
+                  onClick={() =>
+                    logout.mutate(undefined, {
+                      onSettled: () => navigate('/sign-in', { replace: true }),
+                    })
+                  }
+                >
+                  <LogOut className="size-4" /> Sign out
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function AlertsBell() {
+  const { can } = useCan();
+  const enabled = can('stock.view');
+  const low = useQuery({ queryKey: ['alerts', 'low-stock'], queryFn: () => api('lowStockAlerts'), enabled, staleTime: 60_000 });
+  const exp = useQuery({ queryKey: ['alerts', 'expiring', 30], queryFn: () => api('expiringAlerts', { query: { days: 30 } }), enabled, staleTime: 60_000 });
+  const reduce = useReducedMotion();
+  if (!enabled) return null;
+  const items = [
+    ...(low.data ?? []).map((a) => ({ key: `l-${a.productId}`, title: a.productName, note: a.onHand <= 0 ? 'Out of stock' : `${a.onHand} left, reorder at ${a.reorderLevel}`, tone: a.onHand <= 0 ? 'badge-error' : 'badge-warning' })),
+    ...(exp.data ?? []).map((a) => ({ key: `e-${a.batchId}`, title: `${a.productName} · ${a.batchNo}`, note: a.daysToExpiry < 0 ? 'Expired' : `Expires in ${a.daysToExpiry} days`, tone: a.daysToExpiry < 0 ? 'badge-error' : 'badge-warning' })),
+  ];
+  return (
+    <div className="dropdown dropdown-end">
+      <button type="button" tabIndex={0} className="btn btn-ghost btn-circle btn-sm relative" aria-label={`Alerts: ${items.length}`}>
+        <Bell className="size-4.5" strokeWidth={1.6} />
+        {items.length > 0 && (
+          <motion.span
+            initial={reduce ? false : { scale: 0.6 }}
+            animate={{ scale: [1.25, 1] }}
+            transition={{ duration: 0.4 }}
+            className="bg-error text-error-content absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold"
+          >
+            {items.length}
+          </motion.span>
+        )}
+      </button>
+      <div tabIndex={0} className="dropdown-content border-base-300 bg-base-100 z-30 mt-3 w-80 rounded-2xl border p-2 shadow-xl">
+        <p className="text-muted px-2 pt-1 pb-2 font-mono text-[10px] tracking-widest uppercase">Needs attention</p>
+        {items.length === 0 ? (
+          <p className="text-muted px-2 pb-3 text-sm">Nothing to act on. Stock and expiry dates look fine.</p>
+        ) : (
+          <ul className="max-h-80 overflow-y-auto">
+            {items.map((i) => (
+              <li key={i.key} className="hover:bg-base-200 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm">
+                <span className="truncate">{i.title}</span>
+                <span className={`badge badge-soft badge-sm shrink-0 ${i.tone}`}>{i.note}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TopBar({ title }: { title: string }) {
+  const { isDark, toggle } = useTheme();
+  const navigate = useNavigate();
+  const search = useRef<HTMLInputElement>(null);
+  // "/" jumps to search from anywhere except while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) && !t.isContentEditable) {
+        e.preventDefault();
+        search.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const onSearch = (e: FormEvent) => {
+    e.preventDefault();
+    const q = search.current?.value.trim();
+    if (q) navigate(`/app/stock?q=${encodeURIComponent(q)}`);
+  };
+  return (
+    <header className="border-base-300 bg-base-100/85 sticky top-0 z-20 flex h-16 items-center gap-2 border-b px-4 backdrop-blur-md sm:px-6">
+      <label htmlFor={DRAWER_ID} className="btn btn-ghost btn-circle btn-sm lg:hidden" aria-label="Open menu">
+        <Menu className="size-5" strokeWidth={1.6} />
+      </label>
+      <h1 className="font-display truncate text-lg font-semibold">{title}</h1>
+      <form onSubmit={onSearch} className="ml-auto hidden md:block" role="search">
+        <label className="input input-sm bg-base-200 w-72 rounded-full border-transparent">
+          <Search className="text-muted size-4" strokeWidth={1.6} />
+          <input ref={search} type="search" placeholder="Search products and batches" aria-label="Search products and batches" />
+          <kbd className="kbd kbd-xs">/</kbd>
+        </label>
+      </form>
+      <div className="ml-auto flex items-center gap-1 md:ml-2">
+        <AlertsBell />
+        <button type="button" onClick={toggle} className="btn btn-ghost btn-circle btn-sm" aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
+          {isDark ? <Sun className="size-4.5" strokeWidth={1.6} /> : <Moon className="size-4.5" strokeWidth={1.6} />}
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function BottomBar({ items }: { items: NavItem[] }) {
+  const primary = items.filter((i) => i.primary).slice(0, 4);
+  return (
+    <nav className="dock dock-md bg-base-100 border-base-300 z-30 border-t lg:hidden" aria-label="Quick">
+      {primary.map((i) => (
+        <NavLink key={i.to} to={i.to} end={i.to === '/app'} className={({ isActive }) => (isActive ? 'dock-active text-base-content' : 'text-muted')}>
+          <i.icon className="size-5" strokeWidth={1.6} />
+          <span className="dock-label">{i.label.replace(' stock', '').replace(' & cheques', '')}</span>
+        </NavLink>
+      ))}
+      <label htmlFor={DRAWER_ID} className="text-muted cursor-pointer">
+        <MoreHorizontal className="size-5" strokeWidth={1.6} />
+        <span className="dock-label">More</span>
+      </label>
+    </nav>
+  );
+}
+
+export function AppShell() {
+  const items = useVisibleNav();
+  const location = useLocation();
+  const reduce = useReducedMotion();
+  const current = [...NAV].sort((a, b) => b.to.length - a.to.length).find((n) => location.pathname === n.to || location.pathname.startsWith(`${n.to}/`));
+  return (
+    <div className="drawer lg:drawer-open">
+      <input id={DRAWER_ID} type="checkbox" className="drawer-toggle" aria-label="Menu" />
+      <div className="drawer-content flex min-h-dvh flex-col">
+        <TopBar title={current?.label ?? 'Vednan'} />
+        <main className="flex-1 px-4 pt-6 pb-28 sm:px-6 lg:pb-10">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={location.pathname}
+              initial={reduce ? false : { opacity: 0, y: app.rise }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? undefined : { opacity: 0 }}
+              transition={{ duration: app.duration, ease }}
+            >
+              <Outlet />
+            </motion.div>
+          </AnimatePresence>
+        </main>
+        <BottomBar items={items} />
+      </div>
+      <div className="drawer-side z-40">
+        <label htmlFor={DRAWER_ID} aria-label="Close menu" className="drawer-overlay" />
+        <Sidebar items={items} />
+      </div>
+    </div>
+  );
+}
