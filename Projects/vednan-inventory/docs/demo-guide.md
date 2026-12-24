@@ -8,7 +8,7 @@ sent to a server, and every change stays in that browser tab until you reset it
 
 | Where | How |
 |---|---|
-| On your computer | `npm install`, then `npm run dev:web` from the project folder. Open http://localhost:5173 |
+| On your computer | `npm install`, then `npm run dev:demo` from the project folder. Open http://localhost:5173 |
 | As a link for the client | `npm run build:demo -w frontend`, then upload `frontend/dist/` to Cloudflare Pages (free). `_redirects` is included so page links work. |
 
 ## Sign-in accounts

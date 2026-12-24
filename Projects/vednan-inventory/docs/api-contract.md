@@ -22,7 +22,7 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
-| `listUsers` | GET | `/users` | `users.manage` | All staff accounts. |
+| `listUsers` | GET | `/users` | `users.manage` or `audit.view` | All staff accounts. |
 | `createUser` | POST | `/users` | `users.manage` | Create an account; returns a one-time PIN or password. |
 | `updateUser` | PATCH | `/users/:id` | `users.manage` | Rename, change email or role. |
 | `disableUser` | POST | `/users/:id/disable` | `users.manage` | Disable an account and end its sessions. History is kept. |

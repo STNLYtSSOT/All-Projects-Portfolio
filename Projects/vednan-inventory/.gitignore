@@ -6,7 +6,7 @@ dist/
 # Frontend build modes hold no secrets (only VITE_ flags), so they are shared.
 !frontend/.env.development
 !frontend/.env.demo
-!frontend/.env.api
+!frontend/.env.production
 *.log
 .DS_Store
 coverage/

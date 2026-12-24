@@ -3,13 +3,21 @@
  * and staff devices only download the app once they sign in.
  */
 import { createBrowserRouter, Navigate } from 'react-router';
-import { NAV } from './components/shell/nav.ts';
 import { NotFoundInApp, RouteError } from './pages/RouteError.tsx';
 
-/** Screens that exist; the rest of the menu shows a placeholder until its day. */
-const BUILT = new Set(['/app', '/app/stock', '/app/suppliers', '/app/registers', '/app/receive', '/app/issue', '/app/payments', '/app/counts', '/app/reports', '/app/audit', '/app/settings']);
+/** Shown for the moment a screen's code is loading on first visit (the page's own skeletons follow). */
+function Loading() {
+  return (
+    <div className="grid min-h-dvh place-items-center" role="status" aria-label="Loading">
+      <span className="loading loading-spinner loading-md text-base-content/40" />
+    </div>
+  );
+}
 
 export const router = createBrowserRouter([
+  {
+    HydrateFallback: Loading,
+    children: [
   { path: '/', lazy: () => import('./pages/Landing.tsx').then((m) => ({ Component: m.LandingPage })) },
   { path: '/sign-in', lazy: () => import('./pages/SignIn.tsx').then((m) => ({ Component: m.SignInPage })) },
   {
@@ -36,14 +44,12 @@ export const router = createBrowserRouter([
       { path: 'reports', lazy: () => import('./pages/Reports.tsx').then((m) => ({ Component: m.ReportsPage })) },
       { path: 'audit', lazy: () => import('./pages/AuditLog.tsx').then((m) => ({ Component: m.AuditLogPage })) },
       { path: 'settings', lazy: () => import('./pages/Settings.tsx').then((m) => ({ Component: m.SettingsPage })) },
-      ...NAV.filter((n) => !BUILT.has(n.to)).map((n) => ({
-        path: n.to.replace('/app/', ''),
-        lazy: () => import('./pages/Placeholder.tsx').then((m) => ({ Component: () => <m.GuardedPlaceholder item={n} /> })),
-      })),
       { path: '*', element: <NotFoundInApp /> },
         ],
       },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
 ]);

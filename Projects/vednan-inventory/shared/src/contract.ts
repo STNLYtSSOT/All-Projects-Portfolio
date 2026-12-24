@@ -106,7 +106,8 @@ export const contract = {
   listUsers: def({
     method: 'GET',
     path: '/users',
-    access: ['users.manage'],
+    // Audit log readers need the names for its "Person" filter.
+    access: ['users.manage', 'audit.view'],
     summary: 'All staff accounts.',
     query: A.UserListQuery,
     response: Paged(A.User),

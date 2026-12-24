@@ -6,7 +6,8 @@
   "workspaces": [
     "shared",
     "backend",
-    "frontend"
+    "frontend",
+    "e2e"
   ],
   "engines": {
     "node": ">=22.13"
@@ -17,6 +18,8 @@
     "dev:web": "npm run dev -w frontend",
     "db:generate": "npm run db:generate -w backend",
     "dev:api": "npm run dev -w backend",
-    "dev:web:api": "npm run dev:api -w frontend"
+    "dev:web:api": "npm run dev -w frontend",
+    "dev:demo": "npm run dev:demo -w frontend",
+    "e2e": "npm run e2e -w e2e"
   }
 }

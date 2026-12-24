@@ -337,7 +337,9 @@ describe('flows', () => {
 
   it('keeps managers out of staff accounts but lets them approve counts', async () => {
     await signIn('kwame');
-    expect((await call('listUsers')).status).toBe(403);
+    // They may read the staff list (for the audit log's Person filter) but not change it.
+    expect((await call('listUsers')).status).toBe(200);
+    expect((await call('createUser', { body: { name: 'Kofi', username: 'kofi', role: 'viewer' } })).status).toBe(403);
     expect((await call('listCounts')).status).toBe(200);
   });
 });

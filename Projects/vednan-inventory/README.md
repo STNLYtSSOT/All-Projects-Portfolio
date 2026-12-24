@@ -9,8 +9,9 @@ Plan: https://claude.ai/artifact/YEDUUf9HATm68oScQ94CBe
 | Folder | What goes there |
 |---|---|
 | `shared/` | Zod schemas, enums, permissions and the API contract used by both sides |
-| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Database schema and rules; sign-in (PIN on approved devices, password + 2FA), staff, devices, settings, reference lists and audit log. See backend/README.md |
-| `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI, React Router, TanStack Query, Motion. Landing page, sign-in, app shell, dashboard (Recharts), stock, supplier, register, receiving, issuing, payment, counts and adjustments, reports, audit log and users & settings screens, a demo reset and a shareable demo build (`npm run build:demo -w frontend`, see docs/demo-guide.md), served by the MSW mock API until the backend lands |
+| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Every endpoint of the contract: sign-in, staff and devices, stock, purchases and payments, counts, dashboard, reports (Excel and PDF), old register import, nightly backups. See backend/README.md |
+| `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI, React Router, TanStack Query, Motion. Landing page, sign-in, app shell, dashboard (Recharts), stock, supplier, register, receiving, issuing, payment, counts and adjustments, reports, audit log and users & settings screens, on the real API. A separate demo build runs on sample data in the browser (`npm run build:demo -w frontend`, see docs/demo-guide.md); the real build carries no mock code |
+| `e2e/` | Browser tests (Playwright): every role signs in and does its daily work against the real API on a fresh database |
 | `docs/` | Data model, API contract (generated), client documents |
 | `design/` | Palette, fonts, mockups, icons and images |
 
@@ -22,15 +23,19 @@ Needs Node 22+. If `npm install` stops with a message about esbuild's install sc
 
 ```bash
 npm install
-npm run dev:web      # http://localhost:5173, served by the mock API
-# or, against the real API (see backend/README.md):
-npm run dev:api      # API on :3000
-npm run dev:web:api  # web app using it
+npm run dev:api      # API on :3000 (first time: see backend/README.md for .env and setup)
+npm run dev:web      # web app on http://localhost:5173, using that API
+npm run dev:demo     # or: the sample-data demo, no server needed
 npm run typecheck    # all workspaces
-npm test             # contract, database rules (real Postgres via PGlite), mocks
+npm test             # contract, database rules and API (real Postgres via PGlite), mocks
+npm run e2e          # browser tests for every role (see below)
 ```
 
-Demo sign-in (mock data only): `ama` (admin) or `kwame` (manager) with password `Vednan-Demo-2026` and any 6-digit code; `efua` (storekeeper), `yaw` (accounts), `akosua` (viewer) with PIN `246810`.
+Browser tests: `cd e2e && npx playwright install chromium` once, then `npm run e2e` from
+the project folder. They start their own API (port 3100, fresh database each run) and web
+app (port 5180), so they don't touch your data.
+
+Demo sign-in (`dev:demo` and the demo build only): `ama` (admin) or `kwame` (manager) with password `Vednan-Demo-2026` and any 6-digit code; `efua` (storekeeper), `yaw` (accounts), `akosua` (viewer) with PIN `246810`.
 
 ## How the contract works
 

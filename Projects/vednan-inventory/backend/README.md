@@ -11,7 +11,7 @@ npm install                   # if npm blocks esbuild's install script (newer np
 cp .env.example .env          # set DATABASE_URL and APP_KEY
 npm run setup -w backend -- --name "Ama Owusu" --username ama --email ama@example.com
 npm run dev -w backend        # http://localhost:3000, migrations run on start
-npm run dev:api -w frontend   # web app on the real API (http://localhost:5173)
+npm run dev -w frontend       # web app on the real API (http://localhost:5173)
 ```
 
 `setup` creates the main store and the first administrator and prints a one-time
@@ -45,7 +45,12 @@ authenticator app.
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
 stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
 zero. Voiding an invoice takes its stock back out, but only if none of it has been issued
-and its payments were voided first. Stock counts, reports and the dashboard answer 501 until day 11.
+and its payments were voided first.
+
+A stock count compares each batch's counted quantity with what the system expected at the
+moment the count was submitted. Stock that moves between counting and approval (an issue during
+the count, say) is allowed for, so approving never undoes real movements. The person who submitted
+a count can't approve it.
 
 ### Daily alert email
 
@@ -95,7 +100,7 @@ password hashes: keep them private.
 - Admin and Manager: password (12+ characters) and a 6-digit authenticator code; ten one-time recovery codes. A code cannot be used twice.
 - Storekeeper, Accounts, Viewer: 6-digit PIN, only in a browser an administrator approved for that person. A new browser shows up under Devices, waiting.
 - New and reset accounts must choose their own PIN or password before anything else works; Admin and Manager must also turn on 2FA. The server enforces this, not only the screens.
-- 5 wrong tries lock the account for 15 minutes; sign-in is also limited to 10 tries a minute per address. Wrong username and wrong secret get the same answer and take the same time.
+- 5 wrong tries lock the account for 15 minutes; sign-in is also limited to 10 tries a minute per address. Other requests are limited per signed-in session (`REQUEST_LIMIT_PER_MINUTE`, default 600), not per address, because the whole clinic usually shares one internet address. Wrong username and wrong secret get the same answer and take the same time.
 - Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, Secure in production; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
 - Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions).
 - Requests that change data must come from the web app's own address (Origin check), plus CORS and Helmet headers.
