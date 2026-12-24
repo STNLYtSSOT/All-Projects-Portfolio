@@ -3,6 +3,7 @@ export * from './primitives.ts';
 export * from './money.ts';
 export * from './permissions.ts';
 export * from './stock-rules.ts';
+export * from './renewal.ts';
 export * from './schemas/auth.ts';
 export * from './schemas/settings.ts';
 export * from './schemas/catalogue.ts';

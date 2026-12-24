@@ -28,6 +28,8 @@ describe('sentences', () => {
     ['removed Akosua Boateng’s access', entry('disable', 'user', { entityId: USER })],
     ['gave Akosua Boateng a new PIN', entry('reset_pin', 'user', { entityId: USER, after: { method: 'pin' } })],
     ['changed their own password', entry('update', 'user', { entityId: ME, after: { passwordChanged: true } })],
+    ['entered a new expiry date for the web address', entry('update', 'settings', { before: { clinicName: 'V', webAddressExpiresOn: '2027-12-24' }, after: { clinicName: 'V', webAddressExpiresOn: '2028-12-24' } })],
+    ['changed the clinic settings', entry('update', 'settings', { before: { clinicName: 'V' }, after: { clinicName: 'W' } })],
     ['signed in', entry('sign_in', 'session', { after: { method: 'password' } })],
   ])('%s', (text, e) => expect(auditSentence(e)).toBe(text));
 

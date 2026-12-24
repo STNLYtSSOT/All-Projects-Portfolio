@@ -127,6 +127,7 @@ function changed(e: AuditEntry) {
     if (a.mfaEnabled === true && !e.before) return 'set up the authenticator app';
   }
   if (e.entity === 'product' && 'minLevel' in a) return join(`changed the minimum stock of ${named(e, e.entityId) ?? 'a product'}`, whom('at', named(e, a.locationId)));
+  if (e.entity === 'settings' && !same(e.before?.webAddressExpiresOn, a.webAddressExpiresOn)) return 'entered a new expiry date for the web address';
   return `changed ${thing(e)}`;
 }
 
@@ -230,6 +231,7 @@ const LABEL: Record<string, string> = {
   alertEmails: 'Emails for alerts',
   sessionIdleMinutes: 'Sign out after, minutes',
   defaultLocationId: 'Usual place for new stock',
+  webAddressExpiresOn: 'Web address expires on',
   greetingName: 'Dashboard greeting',
   mfaEnabled: 'Authenticator app',
   recoveryCodesLeft: 'Recovery codes left',

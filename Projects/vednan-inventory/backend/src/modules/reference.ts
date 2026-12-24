@@ -1,9 +1,11 @@
 /** Clinic settings and the short reference lists: banks, categories, locations. */
+import { expiryDateProblem } from '@vednan/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { schema as s } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
-import { conflict, notFound } from '../lib/errors.ts';
+import { AppError, conflict, notFound } from '../lib/errors.ts';
+import { todayOf } from '../lib/paging.ts';
 import { audit } from './audit.ts';
 import { loadSettings, saveSettings } from './settings-store.ts';
 
@@ -55,6 +57,8 @@ export const referenceHandlers: Handlers = {
       const [loc] = await ctx.db.select({ id: s.locations.id }).from(s.locations).where(eq(s.locations.id, body.defaultLocationId));
       if (!loc) throw conflict('That location does not exist', { defaultLocationId: ['Unknown location'] });
     }
+    const wrongDate = body.webAddressExpiresOn && expiryDateProblem(body.webAddressExpiresOn, todayOf(ctx.now));
+    if (wrongDate) throw new AppError('VALIDATION_FAILED', 400, wrongDate, { webAddressExpiresOn: [wrongDate] });
     const before = await loadSettings(ctx.db);
     const after = await saveSettings(ctx.db, body, ctx.auth!.user.id);
     await audit(ctx, 'update', 'settings', null, before, after);
