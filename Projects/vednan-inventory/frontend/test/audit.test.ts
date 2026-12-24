@@ -61,6 +61,12 @@ describe('details', () => {
     expect(auditDetails(entry('update', 'invoice', { before, after: { total: '30.00', lines: ['1 × Pens at GH₵ 10.00', '2 × Card at GH₵ 10.00'] } }))).toEqual([{ label: 'Items', from: ['2 × Paper at GH₵ 10.00, batch B, expires 31 Jan 2027'], to: ['2 × Card at GH₵ 10.00'] }]);
   });
 
+  it("use the client's wording for a service", () => {
+    const before = { register: 'service', lines: ['1 × Plumbing at GH₵ 10.00'] };
+    const after = { register: 'service', lines: ['1 × Cleaning at GH₵ 10.00'] };
+    expect(auditDetails(entry('update', 'invoice', { before, after }))).toEqual([{ label: 'Description / Service type', from: before.lines, to: after.lines }]);
+  });
+
   it('give the reason for a deletion, also after a restore', () => {
     const gone = { ...cash, status: 'voided', voidReason: 'Entered twice', voidedAt: '2026-12-23T09:00:00Z', voidedBy: USER };
     expect(auditDetails(entry('delete', 'payment', { before: cash, after: gone }))).toEqual([

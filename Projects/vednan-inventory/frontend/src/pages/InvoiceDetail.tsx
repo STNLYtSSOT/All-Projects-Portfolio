@@ -1,6 +1,6 @@
 /** One register entry: lines, payments, and the actions its state allows. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatGHS, multiplyMoney, toPesewas } from '@vednan/shared';
+import { formatGHS, multiplyMoney, SERVICE_DESCRIPTION_LABEL, toPesewas } from '@vednan/shared';
 import { ArrowLeft, CheckCircle2, PackageCheck, PencilLine, RotateCcw, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -208,7 +208,7 @@ function InvoiceScreen({ id }: { id: string }) {
           <table className="phone-rows table">
             <thead>
               <tr>
-                <th>Item</th>
+                <th>{service ? SERVICE_DESCRIPTION_LABEL : 'Item'}</th>
                 {holdsStock && <th>Batch</th>}
                 {!service && <th className="text-right">Qty</th>}
                 {general && <th className="text-right">Unit cost</th>}

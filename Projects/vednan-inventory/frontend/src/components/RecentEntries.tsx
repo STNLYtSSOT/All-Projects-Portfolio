@@ -1,5 +1,5 @@
 /** The dashboard's latest entries from one register, deleted ones left out. */
-import { formatGHS, type InvoiceListItem, type Register } from '@vednan/shared';
+import { formatGHS, SERVICE_DESCRIPTION_LABEL, type InvoiceListItem, type Register } from '@vednan/shared';
 import { ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { formatDate, METHOD_LABEL } from '../lib/format.ts';
@@ -68,7 +68,7 @@ function WideTable({ rows }: { rows: InvoiceListItem[] }) {
         <thead>
           <tr>
             <th>Date</th>
-            <th>{rows[0]?.register === 'service' ? 'Description' : 'Supplier'}</th>
+            <th>{rows[0]?.register === 'service' ? SERVICE_DESCRIPTION_LABEL : 'Supplier'}</th>
             <th className="text-right">Amount</th>
             <th>Payment</th>
             <th>Bank</th>

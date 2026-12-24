@@ -3,7 +3,7 @@
  * allowances) as tabs over one invoice list.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { formatGHS, REGISTERS, toPesewas, type InvoiceDetail, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
+import { formatGHS, REGISTERS, SERVICE_DESCRIPTION_LABEL, toPesewas, type InvoiceDetail, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
 import { BookOpenText, CheckCircle2, FileSpreadsheet, FileText, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -167,7 +167,7 @@ function RegistersScreen() {
                     <SortHeader field="invoiceDate" sort={values.sort ?? '-invoiceDate'} onSort={(sort) => set({ sort })}>
                       Date
                     </SortHeader>
-                    <th>{register === 'service' ? 'Description' : 'Supplier'}</th>
+                    <th>{register === 'service' ? SERVICE_DESCRIPTION_LABEL : 'Supplier'}</th>
                     <SortHeader field="total" sort={values.sort} onSort={(sort) => set({ sort })} align="right">
                       Amount
                     </SortHeader>
