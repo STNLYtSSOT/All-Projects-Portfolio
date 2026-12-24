@@ -127,6 +127,8 @@ export const ReportColumn = z.object({
 export const Report = z.object({
   name: ReportName,
   title: z.string(),
+  /** Something the reader must know, such as rows left out of a very long report. */
+  note: z.string().nullable().optional(),
   from: IsoDate.nullable(),
   to: IsoDate.nullable(),
   generatedAt: IsoDateTime,

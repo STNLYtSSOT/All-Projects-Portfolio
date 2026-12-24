@@ -6,6 +6,7 @@ import { auditRefs, type AuditAction, type AuditRef } from '@vednan/shared';
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import { schema as s, type Db, type Tx } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
+import { like as contains, nextDay } from '../lib/paging.ts';
 
 /** Never written to the log, whatever a record carries. */
 const SECRET_KEYS = /hash|secret|password|pin$|^pin|token/i;
@@ -76,8 +77,6 @@ const namedLike = (like: string) => sql`${s.auditLog.entityId} IN (
   UNION SELECT x.id FROM ${s.users} x WHERE x.name ILIKE ${like}
 )`;
 
-const nextDay = (d: string) => new Date(new Date(`${d}T00:00:00Z`).getTime() + 86_400_000).toISOString();
-
 export const auditHandlers: Handlers = {
   listAudit: async ({ query, ctx }) => {
     const where: (SQL | undefined)[] = [
@@ -88,7 +87,7 @@ export const auditHandlers: Handlers = {
       query.to ? lt(s.auditLog.at, nextDay(query.to)) : undefined,
     ];
     if (query.q) {
-      const like = `%${query.q.replace(/[%_\\]/g, '\\$&')}%`;
+      const like = contains(query.q);
       where.push(or(ilike(s.users.name, like), ilike(s.auditLog.entity, like), sql`${s.auditLog.after}::text ILIKE ${like}`, sql`${s.auditLog.before}::text ILIKE ${like}`, namedLike(like)));
     }
     const cond = and(...where);

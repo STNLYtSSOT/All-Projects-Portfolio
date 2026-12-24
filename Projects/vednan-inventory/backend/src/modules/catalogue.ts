@@ -11,7 +11,7 @@ import { and, asc, count, desc, eq, gte, inArray, lt, ne, sql, type SQL } from '
 import { schema as s, type Db } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
 import { conflict, notFound } from '../lib/errors.ts';
-import { iso, nextDay, paginate, todayOf } from '../lib/paging.ts';
+import { iso, like, nextDay, paginate, todayOf } from '../lib/paging.ts';
 import { shared } from '../lib/shared-answers.ts';
 import { audit } from './audit.ts';
 import { groupBy, minimums, placeLevels, productPlaces, setMinimum } from './places.ts';
@@ -134,7 +134,7 @@ export async function movementPage(
     query.batchId ? eq(s.stockMovements.batchId, query.batchId) : undefined,
     query.from ? gte(s.stockMovements.movedAt, `${query.from}T00:00:00Z`) : undefined,
     query.to ? lt(s.stockMovements.movedAt, nextDay(query.to)) : undefined,
-    query.q ? sql`(${s.products.name} ILIKE ${`%${query.q}%`} OR ${s.batches.batchNo} ILIKE ${`%${query.q}%`} OR ${s.stockMovements.reason} ILIKE ${`%${query.q}%`})` : undefined,
+    query.q ? sql`(${s.products.name} ILIKE ${like(query.q)} OR ${s.batches.batchNo} ILIKE ${like(query.q)} OR ${s.stockMovements.reason} ILIKE ${like(query.q)})` : undefined,
   );
   const base = ctx.db
     .select({ total: count() })

@@ -18,6 +18,7 @@ import { Logo, LogoFull } from '../components/ui/Logo.tsx';
 import { PinInput } from '../components/ui/PinInput.tsx';
 import { isApiError } from '../lib/api.ts';
 import { useBotCheck } from '../lib/bot-check.ts';
+import { forgetSignedOut, signedOutAfter } from '../lib/idle.ts';
 import { app, ease } from '../lib/motion.ts';
 import { useLogin, useSession } from '../lib/session.tsx';
 
@@ -61,6 +62,7 @@ export function SignInPage() {
   const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
+  const [idleFor] = useState(signedOutAfter);
   const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<z.input<typeof Form>, unknown, z.output<typeof Form>>({
@@ -78,6 +80,7 @@ export function SignInPage() {
       setChecking(true);
       const botToken = await bot.take().finally(() => setChecking(false));
       await login.mutateAsync(botToken ? { ...body, botToken } : body);
+      forgetSignedOut();
       navigate(from, { replace: true });
     } catch (err) {
       if (isApiError(err, 'MFA_REQUIRED')) {
@@ -164,6 +167,11 @@ export function SignInPage() {
         <div className="m-auto w-full max-w-sm py-10">
           <h2 className="text-3xl font-semibold tracking-tight">Sign in</h2>
           <p className="text-muted mt-1.5">Use the details your administrator gave you.</p>
+          {idleFor && (
+            <p role="status" className="alert alert-info alert-soft mt-4 text-sm">
+              You were signed out because nobody used the app for {idleFor} minutes.
+            </p>
+          )}
 
           <div role="tablist" aria-label="Sign-in method" className="tabs tabs-box bg-base-200 mt-6 grid grid-cols-2">
             {(['password', 'pin'] as const).map((m) => (

@@ -4,7 +4,7 @@
  * are cached for a few seconds and the cache is dropped on every change.
  */
 import { Settings, WEB_ADDRESS_FIRST_EXPIRY, type UpdateSettingsRequest } from '@vednan/shared';
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { schema as s, type Db } from '../db/client.ts';
 
 export const DEFAULT_SETTINGS: Omit<Settings, 'defaultLocationId'> = {
@@ -43,11 +43,17 @@ export async function loadSettings(db: Db): Promise<Settings> {
 
 export async function saveSettings(db: Db, patch: UpdateSettingsRequest, userId: string) {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
-  for (const [key, value] of entries)
-    await db
-      .insert(s.settings)
-      .values({ key, value, updatedBy: userId })
-      .onConflictDoUpdate({ target: s.settings.key, set: { value, updatedBy: userId, updatedAt: new Date().toISOString() } });
+  // All or nothing, so a form that fails half way leaves the settings as they were.
+  await db.transaction(async (tx) => {
+    for (const [key, value] of entries)
+      // An emptied box goes back to its default, which is empty.
+      if (value === null) await tx.delete(s.settings).where(eq(s.settings.key, key));
+      else
+        await tx
+          .insert(s.settings)
+          .values({ key, value, updatedBy: userId })
+          .onConflictDoUpdate({ target: s.settings.key, set: { value, updatedBy: userId, updatedAt: new Date().toISOString() } });
+  });
   cache.delete(db);
   return loadSettings(db);
 }

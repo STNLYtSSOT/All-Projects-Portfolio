@@ -42,7 +42,7 @@ export const fileName = (r: Report, ext: string) => `${r.name}-${r.generatedAt.s
 
 /* ---------- Excel ---------- */
 
-const xml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+const xml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
 const colName = (i: number): string => (i >= 26 ? colName(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 const excelDate = (d: string) => (Date.parse(`${d}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000;
 
@@ -96,8 +96,8 @@ export function reportToXlsx(r: Report, clinicName: string): Uint8Array {
 }
 
 /** One workbook, one tab per sheet, each with a title, filters and frozen headings. */
-export function sheetsToXlsx(sheets: Sheet[], meta: { title: string; from: string | null; to: string | null; generatedAt: string; clinicName: string }): Uint8Array {
-  const sub = `${meta.clinicName} · ${periodLabel(meta)} · generated ${formatDay(meta.generatedAt.slice(0, 10))}`;
+export function sheetsToXlsx(sheets: Sheet[], meta: { title: string; note?: string | null; from: string | null; to: string | null; generatedAt: string; clinicName: string }): Uint8Array {
+  const sub = `${meta.clinicName} · ${periodLabel(meta)} · generated ${formatDay(meta.generatedAt.slice(0, 10))}${meta.note ? ` · ${meta.note}` : ''}`;
   const names = sheets.map((s) => xml(s.name.slice(0, 31).replace(/[\\/?*[\]:]/g, ' ')));
   const lastRow = (s: Sheet) => 4 + s.rows.length;
   const files: Record<string, Uint8Array> = {
@@ -215,11 +215,12 @@ async function composeReport(r: Report, clinicName: string, { pen, doc, newPage,
 
   const top = doc.page.margins.top;
   pen.image(LOGO, doc.page.width - doc.page.margins.right - LOGO_HEIGHT * (762 / 893), top - 6, { height: LOGO_HEIGHT });
-  // The three heading lines follow each other, so where they end is worked out rather than asked of the page.
-  const headingEnd = top + 2 * doc.font('body').fontSize(10).currentLineHeight(true) + doc.font('bold').fontSize(18).currentLineHeight(true);
+  // The heading lines follow each other, so where they end is worked out rather than asked of the page.
+  const headingEnd = top + (r.note ? 3 : 2) * doc.font('body').fontSize(10).currentLineHeight(true) + doc.font('bold').fontSize(18).currentLineHeight(true);
   pen.font('body').fontSize(10).fillColor(MUTED).text(clinicName, left, top);
   pen.font('bold').fontSize(18).fillColor(INK).text(r.title);
   pen.font('body').fontSize(10).fillColor(MUTED).text(`${periodLabel(r)} · generated ${formatDay(r.generatedAt.slice(0, 10))} at ${r.generatedAt.slice(11, 16)} UTC`);
+  if (r.note) pen.font('bold').fontSize(10).fillColor(INK).text(r.note, { lineBreak: false });
   let y = header(Math.max(headingEnd + 14, top + LOGO_HEIGHT));
 
   if (!r.rows.length) {

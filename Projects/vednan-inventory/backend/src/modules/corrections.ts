@@ -11,9 +11,9 @@ import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, unitC
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
-import { todayOf } from '../lib/paging.ts';
+import { iso, todayOf } from '../lib/paging.ts';
 import { audit } from './audit.ts';
-import { checkProducts, invoiceDetail, lineValues, needRegister, type TxCtx } from './purchasing.ts';
+import { checkProducts, invoiceDetail, lineValues, lockInvoice, needRegister, numberTaken, numberTakenError, type TxCtx } from './purchasing.ts';
 
 type InvoiceRow = typeof s.invoices.$inferSelect;
 type LineRow = typeof s.invoiceLines.$inferSelect;
@@ -32,12 +32,17 @@ export async function netReceived(ctx: TxCtx, invoiceId: string) {
     .groupBy(s.stockMovements.batchId, s.stockMovements.productId, s.stockMovements.locationId);
 }
 
+/** Two people can have the same entry open. The second to save must not wipe out what the first one changed. */
+function notChangedSince(updatedAt: string, openedAs: string | undefined) {
+  if (openedAs && iso(openedAs) !== iso(updatedAt)) throw conflict('Someone else changed this entry while you had it open, so nothing was saved. Open it again to see their change, then make yours.');
+}
+
 export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoiceRequest) {
   const role = ctx.auth!.user.role;
-  const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, id)).for('update');
-  if (!inv) throw notFound('Invoice');
+  const inv = await lockInvoice(ctx, id);
   needRegister(ctx, inv.register);
   if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be changed');
+  notChangedSince(inv.updatedAt, body.openedAs);
   if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; delete it and enter it again');
 
   const old = await ctx.db.select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, id)).orderBy(asc(s.invoiceLines.lineNo));
@@ -56,6 +61,8 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
     const [sup] = await ctx.db.select({ id: s.suppliers.id }).from(s.suppliers).where(eq(s.suppliers.id, supplierId));
     if (!sup) throw new AppError('VALIDATION_FAILED', 400, 'That supplier was not found', { supplierId: ['Unknown supplier'] });
   }
+
+  if (invoiceNo && (invoiceNo !== inv.invoiceNo || supplierId !== inv.supplierId) && (await numberTaken(ctx, supplierId, invoiceNo, id))) throw numberTakenError(inv.register);
 
   let total = inv.total;
   let now = old;
@@ -169,6 +176,7 @@ async function correctPayment(ctx: TxCtx, invoiceId: string, p: PaymentCorrectio
   const role = ctx.auth!.user.role;
   const [was] = await ctx.db.select().from(s.payments).where(and(eq(s.payments.id, p.id), eq(s.payments.invoiceId, invoiceId))).for('update');
   if (!was) throw notFound('Payment');
+  notChangedSince(was.updatedAt, p.openedAs);
   const cheque = p.method === 'cheque';
   // Leaving clearedOn out keeps what is recorded; null means the cheque is still pending.
   const clearedOn = !cheque ? p.paidOn : p.clearedOn !== undefined ? p.clearedOn : was.method === 'cheque' ? was.clearedOn : null;

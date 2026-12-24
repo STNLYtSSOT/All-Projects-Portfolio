@@ -5,6 +5,7 @@ import { connect, migrate } from './db/client.ts';
 import { backupBeforeUpdate, runNightlyBackup } from './lib/backup.ts';
 import { mailerFor } from './lib/mail.ts';
 import { runDailyDigest } from './modules/alerts.ts';
+import { sendBackupAlert } from './modules/backup-alert.ts';
 import { runRenewalReminder } from './modules/renewal-reminder.ts';
 import { fillTestSite } from './sample-data.ts';
 
@@ -31,7 +32,10 @@ const renewal = () =>
     .catch((err) => app.log.error({ err }, 'Web address renewal email failed'));
 // The nightly backup: once a day after BACKUP_HOUR, to BACKUP_DIR and the bucket if set.
 const backup = () =>
-  runNightlyBackup(handle.db, config, new Date(), (msg) => app.log.info(msg)).catch((err) => app.log.error({ err }, 'Nightly backup failed'));
+  runNightlyBackup(handle.db, config, new Date(), (msg) => app.log.info(msg)).catch((err: unknown) => {
+    app.log.error({ err }, 'Nightly backup failed');
+    return sendBackupAlert(handle.db, send).catch((failed: unknown) => app.log.error({ err: failed }, 'Backup failure email failed'));
+  });
 const jobs = () => {
   // The test site emails nobody and keeps no backups. Asking its free database every 10 minutes
   // would keep it awake and use up its monthly hours.

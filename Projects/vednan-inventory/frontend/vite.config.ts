@@ -62,7 +62,7 @@ function securityHeaders(): Plugin {
         `script-src 'self'${hashes.join('')}${botCheck ? ` ${TURNSTILE}` : ''}`,
         ...(botCheck ? [`frame-src ${TURNSTILE}`] : []),
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: https:",
+        "img-src 'self' data: blob:",
         "font-src 'self' data:",
         `connect-src 'self'${api}`,
         "object-src 'none'",
@@ -72,7 +72,7 @@ function securityHeaders(): Plugin {
       ].join('; ');
       await writeFile(
         join(outDir, '_headers'),
-        ['/*', `  Content-Security-Policy: ${csp}`, '  X-Frame-Options: DENY', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '  Permissions-Policy: camera=(), microphone=(), geolocation=()', '  Strict-Transport-Security: max-age=31536000', '  X-Robots-Tag: noindex, nofollow', '/sw.js', '  Cache-Control: no-cache', ''].join('\n'),
+        ['/*', `  Content-Security-Policy: ${csp}`, '  X-Frame-Options: DENY', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '  Permissions-Policy: camera=(), microphone=(), geolocation=()', '  Strict-Transport-Security: max-age=31536000; includeSubDomains', '  Cross-Origin-Opener-Policy: same-origin', '  X-Robots-Tag: noindex, nofollow', '/sw.js', '  Cache-Control: no-cache', ''].join('\n'),
       );
     },
   };

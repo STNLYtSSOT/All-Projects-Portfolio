@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { useForm, type Resolver } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
-import { api } from '../../lib/api.ts';
+import { api, isApiError } from '../../lib/api.ts';
 import { formatDate, formatDateTime, METHOD_LABEL, REGISTER_LABEL } from '../../lib/format.ts';
 import { refreshMoney } from '../../lib/refresh.ts';
 import { useCan } from '../../lib/session.tsx';
@@ -23,19 +23,21 @@ import { paymentDraft, PaymentFields, paymentRequest, type PaymentDraft } from '
 
 type Values = { payment: PaymentDraft };
 
-function resolverFor(id: string, canClear: boolean): Resolver<Values, unknown, PaymentCorrection> {
-  const base = zodResolver(z.preprocess((v) => ({ id, ...paymentRequest((v as Values).payment, canClear) }), PaymentCorrection) as never) as unknown as Resolver<Values, unknown, PaymentCorrection>;
+function resolverFor({ id, updatedAt }: PaymentListItem, canClear: boolean): Resolver<Values, unknown, PaymentCorrection> {
+  const base = zodResolver(z.preprocess((v) => ({ id, openedAs: updatedAt, ...paymentRequest((v as Values).payment, canClear) }), PaymentCorrection) as never) as unknown as Resolver<Values, unknown, PaymentCorrection>;
   return async (values, ctx, opts) => {
     const r = await base(values, ctx, opts);
     return Object.keys(r.errors).length ? { values: {}, errors: { payment: r.errors } as never } : r;
   };
 }
 
-function EditPayment({ p, formId, onBusy, onSaved, unsaved }: { p: PaymentListItem; formId: string; onBusy: (busy: boolean) => void; onSaved: () => void; unsaved: RefObject<(() => boolean) | null> }) {
+function EditPayment({ p: latest, formId, onBusy, onSaved, unsaved }: { p: PaymentListItem; formId: string; onBusy: (busy: boolean) => void; onSaved: () => void; unsaved: RefObject<(() => boolean) | null> }) {
   const qc = useQueryClient();
   const { can } = useCan();
+  // As it was opened, even if it is loaded again: what is typed belongs to that version.
+  const [p] = useState(latest);
   const [formError, setFormError] = useState<string | null>(null);
-  const form = useForm<Values, unknown, PaymentCorrection>({ resolver: resolverFor(p.id, can('cheques.clear')), defaultValues: { payment: paymentDraft(p) } });
+  const form = useForm<Values, unknown, PaymentCorrection>({ resolver: resolverFor(p, can('cheques.clear')), defaultValues: { payment: paymentDraft(p) } });
   const { isDirty } = form.formState;
   useEffect(() => {
     unsaved.current = () => isDirty;
@@ -51,7 +53,10 @@ function EditPayment({ p, formId, onBusy, onSaved, unsaved }: { p: PaymentListIt
       refreshMoney(qc);
       onSaved();
     },
-    onError: (err) => setFormError(applyServerErrors(err, (name, e) => form.setError(`payment.${String(name).replace(/^payments\.0\./, '')}` as never, e))),
+    onError: (err) => {
+      if (isApiError(err, 'CONFLICT')) void qc.invalidateQueries({ queryKey: ['invoice', p.invoiceId] });
+      setFormError(applyServerErrors(err, (name, e) => form.setError(`payment.${String(name).replace(/^payments\.0\./, '')}` as never, e)));
+    },
   });
   return (
     <form id={formId} noValidate onSubmit={form.handleSubmit((v) => save.mutate(v))} className="space-y-4">

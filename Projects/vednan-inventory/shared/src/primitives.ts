@@ -17,11 +17,18 @@ export const Money = z
   .regex(/^-?\d{1,12}(\.\d{1,2})?$/, 'Enter an amount like 1250 or 1250.50');
 export type Money = z.infer<typeof Money>;
 
+/**
+ * The most one entry can come to: a billion cedis. Far above any real bill, and low enough that
+ * a few keys held down too long cannot push the clinic's totals past what the database can hold.
+ */
+export const MOST_MONEY = 1_000_000_000;
+export const TOO_MUCH_MONEY = 'This amount is too big. Check the number of zeros.';
+
 /** Money that must be above zero (prices, payments). */
-export const PositiveMoney = Money.refine((v) => Number(v) > 0, 'Amount must be more than 0');
+export const PositiveMoney = Money.refine((v) => Number(v) > 0, 'Amount must be more than 0').refine((v) => Number(v) <= MOST_MONEY, TOO_MUCH_MONEY);
 
 /** Money that may be zero but not negative (unit costs of free samples). */
-export const NonNegativeMoney = Money.refine((v) => Number(v) >= 0, 'Amount cannot be negative');
+export const NonNegativeMoney = Money.refine((v) => Number(v) >= 0, 'Amount cannot be negative').refine((v) => Number(v) <= MOST_MONEY, TOO_MUCH_MONEY);
 
 /**
  * What one unit cost. Finer than a pesewa, because it is often worked out from a total:
@@ -32,6 +39,24 @@ export const UnitCost = z.string().regex(/^\d{1,12}(\.\d{1,8})?$/);
 /** A calendar date with no time, "2026-12-12". Invoice dates, expiry dates, cheque dates. */
 export const IsoDate = z.iso.date();
 export type IsoDate = z.infer<typeof IsoDate>;
+
+const CHECK_YEAR = 'Check the year of this date';
+const FIRST_DAY = '2000-01-01';
+/** Ghana is on UTC. One day of slack, for a phone whose clock runs ahead. */
+const daysAhead = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * When something happened: an invoice date, a payment date. Typing 0206 or 2062 for 2026 would
+ * put the entry in a month nobody looks at, so neither the far past nor the future is taken.
+ * Only for what people send: old records are read back with the plain IsoDate.
+ */
+export const PastDate = IsoDate.refine((d) => d >= FIRST_DAY, CHECK_YEAR).refine((d) => d <= daysAhead(1), 'This date is in the future');
+
+/** The date written on a cheque. It may be post-dated, but nobody takes a cheque for years from now. */
+export const ChequeDate = IsoDate.refine((d) => d >= FIRST_DAY && d <= daysAhead(2 * 365), CHECK_YEAR);
+
+/** An expiry date. 2099 is what people type for things that never expire. */
+export const ExpiryDate = IsoDate.refine((d) => d >= FIRST_DAY && d <= '2099-12-31', CHECK_YEAR);
 
 /** A moment in time, ISO 8601 with offset, "2026-12-12T11:41:47.000Z". */
 export const IsoDateTime = z.iso.datetime({ offset: true });
@@ -71,10 +96,13 @@ export const Timestamps = {
   createdBy: Id.nullable(),
 };
 
+/** The most records one answer holds. Whoever needs a whole list asks page by page. */
+export const MOST_PER_PAGE = 500;
+
 /** Query string for every list endpoint: ?page&limit&q&from&to&sort */
 export const ListQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
+  limit: z.coerce.number().int().min(1).max(MOST_PER_PAGE).default(25),
   q: z.string().trim().max(100).optional(),
   from: IsoDate.optional(),
   to: IsoDate.optional(),
