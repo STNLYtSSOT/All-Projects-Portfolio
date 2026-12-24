@@ -11,6 +11,7 @@ import { Link } from 'react-router';
 import { ApprovalsWaiting } from '../components/ApprovalsWaiting.tsx';
 import { SpendChart, type SpendView } from '../components/charts/SpendChart.tsx';
 import { RecentEntries } from '../components/RecentEntries.tsx';
+import { RenewalNotice } from '../components/WebAddress.tsx';
 import { KpiTile, type Tile } from '../components/ui/KpiTile.tsx';
 import { Panel } from '../components/ui/list.tsx';
 import { PopUp } from '../components/ui/PopUp.tsx';
@@ -206,6 +207,7 @@ export function DashboardPage() {
 
       {summary.isError && <div className="alert alert-error alert-soft mt-6">{summary.error.message}</div>}
 
+      <RenewalNotice where="dashboard" />
       <ApprovalsWaiting />
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-6 sm:grid-cols-3 sm:gap-4">

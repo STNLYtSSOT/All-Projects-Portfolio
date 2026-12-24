@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { StaffPopUp } from '../components/forms/StaffPopUp.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { Field } from '../components/ui/form.tsx';
+import { WebAddressPanel } from '../components/WebAddress.tsx';
 import { PageHeader, Panel, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { capitalise, formatDateTime } from '../lib/format.ts';
@@ -306,7 +307,12 @@ function SettingsScreen() {
         ))}
       </div>
       {tab === 'users' && <UsersTab />}
-      {tab === 'clinic' && <ClinicTab />}
+      {tab === 'clinic' && (
+        <>
+          <ClinicTab />
+          <WebAddressPanel />
+        </>
+      )}
       {tab === 'lists' && <ListsTab />}
     </div>
   );

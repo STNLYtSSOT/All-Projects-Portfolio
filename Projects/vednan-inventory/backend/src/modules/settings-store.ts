@@ -3,7 +3,7 @@
  * needs a migration. Read often (every request checks the idle timeout), so they
  * are cached for a few seconds and the cache is dropped on every change.
  */
-import { Settings, type UpdateSettingsRequest } from '@vednan/shared';
+import { Settings, WEB_ADDRESS_FIRST_EXPIRY, type UpdateSettingsRequest } from '@vednan/shared';
 import { asc } from 'drizzle-orm';
 import { schema as s, type Db } from '../db/client.ts';
 
@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Omit<Settings, 'defaultLocationId'> = {
   lowStockEmailEnabled: false,
   alertEmails: [],
   sessionIdleMinutes: 30,
+  webAddressExpiresOn: WEB_ADDRESS_FIRST_EXPIRY,
 };
 
 const TTL_MS = 5_000;

@@ -5,6 +5,7 @@ import {
   addMoney,
   buildRegisterBook,
   canRecordRegister,
+  expiryDateProblem,
   expiryStatus,
   PASSWORD_ROLES,
   REPORT_NAMES,
@@ -837,6 +838,8 @@ export const handlers = {
   /* ---------- Settings and reference lists ---------- */
   getSettings: route('getSettings', ({ db }) => db.settings),
   updateSettings: route('updateSettings', ({ db, body, ctx }) => {
+    const wrongDate = body.webAddressExpiresOn && expiryDateProblem(body.webAddressExpiresOn, db.today);
+    if (wrongDate) throw new MockApiError('VALIDATION_FAILED', 400, wrongDate, { webAddressExpiresOn: [wrongDate] });
     const before = { ...db.settings };
     Object.assign(db.settings, body);
     audit(ctx, 'update', 'settings', null, before, { ...db.settings });

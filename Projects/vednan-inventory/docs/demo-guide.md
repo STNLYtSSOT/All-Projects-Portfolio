@@ -46,6 +46,7 @@ Sign in as Nana Yeboah. Everyone is an administrator, so one person can show all
    - Open an entry from **Registers** and choose **Delete**. It lists the payments and stock that go with it, and **Restore** brings them all back.
    - **Suppliers**: medication and general suppliers are separate lists, and each form only offers its own list.
    - **Users & settings**: add a staff member with a first password. Press **Edit** on someone to reset their password or remove their access, with a reason; both show in the audit log. Change your own password there or from the menu under your name.
+   - **Web address reminder**: under **Users & settings**, **Clinic & alerts**, press **Change date** and enter a date 30 days from now. The Dashboard shows the notice. With a date 10 days from now it is red and on every page. **I’ve renewed it** with a later date takes it away.
 
 ## What to ask the client
 
