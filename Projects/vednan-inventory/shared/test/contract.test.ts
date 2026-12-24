@@ -160,3 +160,12 @@ describe('createInvoice validation with half-filled input', () => {
     expect(paths).toContain('supplierId');
   });
 });
+
+describe('staff accounts', () => {
+  it('treats a blank email as none', async () => {
+    const { CreateUserRequest } = await import('../src/schemas/auth.ts');
+    const r = CreateUserRequest.safeParse({ name: 'Abena', username: 'abena', email: '', role: 'storekeeper' });
+    expect(r.success && r.data.email).toBe(null);
+    expect(CreateUserRequest.safeParse({ name: 'Ama', username: 'ama2', email: '', role: 'manager' }).success).toBe(false);
+  });
+});
