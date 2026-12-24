@@ -14,6 +14,7 @@ import { PopUp } from '../components/ui/PopUp.tsx';
 import { api } from '../lib/api.ts';
 import { ACTION_LABEL, auditDetails, auditPerson, auditSentence } from '../lib/audit.ts';
 import { formatDateTime, formatFullDateTime } from '../lib/format.ts';
+import { allUsers } from '../lib/lists.ts';
 
 const LIMIT = 30;
 
@@ -147,7 +148,7 @@ function Details({ e }: { e: AuditEntry }) {
 function AuditScreen() {
   const { values, page, set } = useListParams(['q', 'user', 'action', 'from', 'to'] as const);
   const action = AUDIT_ACTIONS.find((a) => a === values.action);
-  const users = useQuery({ queryKey: ['users', 'all'], queryFn: () => api('listUsers', { query: { limit: 100 } }) });
+  const users = useQuery({ queryKey: ['users', 'all'], queryFn: allUsers });
   const query = { page, limit: LIMIT, q: values.q, userId: values.user, action, from: values.from, to: values.to };
   const list = useQuery({ queryKey: ['audit', query], queryFn: () => api('listAudit', { query }), placeholderData: keepPreviousData });
   const rows = list.data?.data ?? [];

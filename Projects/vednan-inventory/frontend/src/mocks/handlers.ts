@@ -51,6 +51,7 @@ import * as V from './views.ts';
 const session = (db: MockDb, u: UserRow) => ({
   user: V.userView(u),
   idleExpiresAt: new Date(Date.now() + db.settings.sessionIdleMinutes * 60_000).toISOString(),
+  idleMinutes: db.settings.sessionIdleMinutes,
   deviceApproved: db.devices.some((d) => d.userId === u.id && d.approvedAt && !d.revokedAt),
   setupNeeded: [...(u.mustChangeSecret ? (['change_secret'] as const) : []), ...(PASSWORD_ROLES.includes(u.role) && !u.mfaEnabled ? (['mfa'] as const) : [])],
 });

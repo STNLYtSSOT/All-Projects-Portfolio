@@ -3,11 +3,12 @@
  * RENEWAL_EMAIL_DAYS before it expires. It stops when the new expiry date is entered.
  */
 import { daysUntil, RENEWAL_EMAIL_DAYS, renewalEmailDue, WEB_ADDRESS } from '@vednan/shared';
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import { schema as s, type Db } from '../db/client.ts';
 import { esc, type Email, type Mailer } from '../lib/mail.ts';
 import { todayOf } from '../lib/paging.ts';
+import { adminEmails } from './admin-mail.ts';
 import { loadSettings } from './settings-store.ts';
 
 const LAST_SENT_KEY = 'renewalReminderLastSent';
@@ -19,8 +20,7 @@ export async function runRenewalReminder(db: Db, config: Pick<Config, 'digestHou
   const today = todayOf(now);
   const due = renewalEmailDue(expiresOn, today);
   if (due === null) return 'not_due';
-  const admins = await db.select({ email: s.users.email }).from(s.users).where(and(eq(s.users.role, 'admin'), eq(s.users.isActive, true), isNotNull(s.users.email)));
-  const to = admins.map((a) => a.email!);
+  const to = await adminEmails(db);
   if (!to.length) return 'nobody';
 
   const mark = `${expiresOn}:${due}`;

@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { Field } from '../components/ui/form.tsx';
 import { Logo } from '../components/ui/Logo.tsx';
 import { api, isApiError } from '../lib/api.ts';
+import { firstName } from '../lib/names.ts';
 import { sessionKey, useLogout } from '../lib/session.tsx';
 
 function Card({ step, total, title, text, icon, children }: { step: number; total: number; title: string; text: string; icon: React.ReactNode; children: React.ReactNode }) {
@@ -73,7 +74,7 @@ function ChangeSecret({ session, step, total }: { session: Session; step: number
       total={total}
       icon={<KeyRound className="size-5" />}
       title={password ? 'Choose your password' : 'Choose your PIN'}
-      text={`Welcome, ${session.user.name.split(' ')[0]}. Replace the ${password ? 'password' : 'PIN'} you were given with one only you know.`}
+      text={`Welcome, ${firstName(session.user.name)}. Replace the ${password ? 'password' : 'PIN'} you were given with one only you know.`}
     >
       <form className="space-y-4" onSubmit={(e) => void submit(e)} noValidate>
         {fields.form && <p className="alert alert-error alert-soft text-sm">{fields.form}</p>}

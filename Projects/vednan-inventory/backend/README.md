@@ -77,6 +77,13 @@ never waits for it. At most one is sent per account every 6 hours, so a stranger
 the same account cannot flood anyone; every lock is in the audit log. It uses the same
 `RESEND_API_KEY` and `MAIL_FROM` as the daily email.
 
+### Email when an account is changed, or a backup fails
+
+Every active administrator is also told when someone adds an account, removes or gives back access,
+resets a password or phone, or changes an email address or role (the replaced address is told too).
+If the nightly backup cannot be made or copied to the bucket, they get one email that day while the
+server keeps trying every 10 minutes.
+
 ### Bot check on sign-in
 
 [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) (free). Make a widget in
@@ -135,15 +142,17 @@ a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 - Admin and Manager: password (12+ characters) and a 6-digit authenticator code; ten one-time recovery codes. A code cannot be used twice.
 - Storekeeper, Accounts, Viewer: 6-digit PIN, only in a browser an administrator approved for that person. A new browser waits in `/devices`. Only administrators use the app now, so the web app has no Devices screen; approve through the API if a PIN role is ever used.
 - New and reset accounts must choose their own PIN or password before anything else works; Admin and Manager must also turn on 2FA. The server enforces this, not only the screens.
-- 5 wrong tries lock the account for 15 minutes, on the sign-in page and when changing a PIN or password (there it also signs the person out). Tries are counted before they are checked, so sending many at once does not help. Sign-in is also limited to 10 tries a minute per address. Other requests are limited per signed-in session (`REQUEST_LIMIT_PER_MINUTE`, default 600), not per address, because the whole clinic usually shares one internet address. Wrong username and wrong secret get the same answer and take the same time (only a locked account says so).
+- 5 wrong tries lock the account for 15 minutes, on the sign-in page and when changing a PIN or password (there it also signs the person out). Tries are counted before they are checked, so sending many at once does not help. Sign-in is also limited to 10 tries a minute per address. Other requests are limited per signed-in session (`REQUEST_LIMIT_PER_MINUTE`, default 600), not per address, because the whole clinic usually shares one internet address. Wrong username and wrong secret get the same answer and take the same time, and a username that does not exist locks like a real one.
+- A stranger who keeps an account locked cannot keep its owner out: a browser that has signed in to the account before has its own count of 5 tries. It shows a signed cookie that is worth nothing once the password changes (`src/lib/tries.ts`).
+- When two people have the same entry open, the second to save is told that it changed and nothing is overwritten.
 - An administrator's reset sets a password they type, which the person must replace at the next sign-in. The phone code stays on, unless they say the phone is lost too; then 2FA is set up again as well.
 - Nobody can remove their own access or the last administrator's, even when two do it at the same moment.
 - Behind a proxy (`TRUST_PROXY`) only the address the host itself adds is believed, so visitors cannot fake theirs.
 - The web app's build writes a `_headers` file (content security policy, no framing, `noindex`) that Cloudflare applies by itself.
 - Search engines are asked not to list the site: a `noindex` tag on every page and a header on the site and the API. `robots.txt` blocks nothing on purpose, because a search engine has to open a page to read the tag.
-- Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, Secure in production; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
-- Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions).
-- Requests that change data must come from the web app's own address (Origin check), plus CORS and Helmet headers.
+- Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, and in production Secure with the `__Host-` prefix; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
+- Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions). The web app signs its own screen out after the same idle time, so records do not stay on an unattended computer.
+- Requests that change data must come from the web app's own address (Origin check; one without an Origin is refused), plus CORS and Helmet headers.
 - Every reply is parsed with the contract before it leaves, so a hash or secret can never be sent by mistake; the audit log drops any field that looks like a secret.
 - The audit log and stock ledger cannot be changed or deleted by the app or by ordinary database commands. Someone with the database owner's password could still switch those rules off, so keep `DATABASE_URL` private.
 

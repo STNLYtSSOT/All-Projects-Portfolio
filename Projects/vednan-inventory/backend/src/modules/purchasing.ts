@@ -217,21 +217,79 @@ export async function invoiceDetail(db: Q, id: string): Promise<InvoiceDetail> {
 
 /* ---------- Writes ---------- */
 
-/** Run work in a transaction, turning database refusals into clear API errors. */
+/** Two people changed the same records in opposite order, and the database stopped one of them. */
+const CLASHED = new Set(['40P01', '40001']);
+const TRIES = 5;
+
+/**
+ * Run work in a transaction, turning database refusals into clear API errors. When the database
+ * stops it because someone else was changing the same records, nothing was saved, so it is
+ * simply done again: the person never notices.
+ */
 export async function inTx<T>(ctx: Ctx, work: (tx: TxCtx) => Promise<T>): Promise<T> {
-  try {
-    return await ctx.db.transaction((tx) => work({ ...ctx, db: tx }));
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    if (pgCode(err) === '23505') {
-      const c = pgConstraint(err);
-      if (c === 'invoices_supplier_no_uq') throw conflict('This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
-      if (c === 'batches_product_batch_uq') throw conflict('That batch number is already recorded for this product');
-      if (c === 'payments_cheque_uq') throw conflict('That cheque number is already recorded for this bank', { chequeNo: ['Already recorded'] });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ctx.db.transaction((tx) => work({ ...ctx, db: tx }));
+    } catch (err) {
+      if (!CLASHED.has(pgCode(err) ?? '')) throw explained(err);
+      if (attempt === TRIES) throw conflict('Someone else was changing the same records at that moment. Nothing was saved; try again.');
+      await new Promise((r) => setTimeout(r, 20 * attempt + Math.random() * 60));
     }
-    if (pgCode(err) === '23503') throw invalidState('Something this refers to does not exist (check the supplier, product, bank and location)');
-    throw err;
   }
+}
+
+function explained(err: unknown) {
+  if (err instanceof AppError) return err;
+  if (pgCode(err) === '23505') {
+    const c = pgConstraint(err);
+    if (c === 'invoices_supplier_no_uq') return conflict('This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
+    if (c === 'batches_product_batch_uq') return conflict('That batch number is already recorded for this product');
+    if (c === 'payments_cheque_uq') return conflict('That cheque number is already recorded for this bank', { chequeNo: ['Already recorded'] });
+  }
+  if (pgCode(err) === '23503') return invalidState('Something this refers to does not exist (check the supplier, product, bank and location)');
+  return err;
+}
+
+/**
+ * Is another live entry of this supplier (or, for services, any other) using this number?
+ *
+ * The database itself keeps numbers unique per supplier, but services have no supplier, so there
+ * nothing would stop the same reference saved twice in the same second. Whoever comes first
+ * holds the reference until they are done; the next one then sees it is taken.
+ */
+export async function numberTaken(ctx: TxCtx, supplierId: string | null, invoiceNo: string, exceptId?: string) {
+  if (!supplierId) await ctx.db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`reference:${invoiceNo.toLowerCase()}`}, 0))`);
+  const [other] = await ctx.db
+    .select({ id: s.invoices.id })
+    .from(s.invoices)
+    .where(
+      and(
+        supplierId ? eq(s.invoices.supplierId, supplierId) : sql`${s.invoices.supplierId} IS NULL`,
+        sql`lower(${s.invoices.invoiceNo}) = lower(${invoiceNo})`,
+        ne(s.invoices.status, 'voided'),
+        exceptId ? ne(s.invoices.id, exceptId) : undefined,
+      ),
+    )
+    .limit(1);
+  return !!other;
+}
+
+export const numberTakenError = (register: Register) =>
+  conflict(register === 'service' ? 'Another entry already has that reference' : 'This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
+
+export async function lockInvoice(ctx: TxCtx, id: string) {
+  const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, id)).for('update');
+  if (!inv) throw notFound('Invoice');
+  return inv;
+}
+
+/** Lock a payment and its entry, the entry first as everywhere else. */
+export async function lockPayment(ctx: TxCtx, id: string) {
+  const [at] = await ctx.db.select({ invoiceId: s.payments.invoiceId }).from(s.payments).where(eq(s.payments.id, id));
+  if (!at) throw notFound('Payment');
+  const inv = await lockInvoice(ctx, at.invoiceId);
+  const [p] = await ctx.db.select().from(s.payments).where(eq(s.payments.id, id)).for('update');
+  return { inv, p: p! };
 }
 
 /** Only medication lines hold stock, so only they keep a product and batch. */
@@ -271,8 +329,7 @@ export async function checkProducts(tx: Tx, lines: CreateInvoiceParsed['lines'])
 }
 
 export async function addPayment(ctx: TxCtx, invoiceId: string, p: PaymentInput) {
-  const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, invoiceId)).for('update');
-  if (!inv) throw notFound('Invoice');
+  const inv = await lockInvoice(ctx, invoiceId);
   if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be paid');
   const [{ paid } = { paid: '0' }] = await ctx.db
     .select({ paid: sql<string>`coalesce(sum(${s.payments.amount}), 0)::text` })
@@ -317,8 +374,7 @@ export async function addPayment(ctx: TxCtx, invoiceId: string, p: PaymentInput)
 
 async function receive(ctx: TxCtx, invoiceId: string, locationId: string) {
   const userId = ctx.auth!.user.id;
-  const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, invoiceId)).for('update');
-  if (!inv) throw notFound('Invoice');
+  const inv = await lockInvoice(ctx, invoiceId);
   const [loc] = await ctx.db.select({ id: s.locations.id, isActive: s.locations.isActive }).from(s.locations).where(eq(s.locations.id, locationId));
   if (!loc) throw notFound('Location');
   if (!loc.isActive) throw invalidState('That location is closed');
@@ -363,19 +419,7 @@ async function createInvoice(ctx: TxCtx, input: CreateInvoiceParsed) {
     const [sup] = await ctx.db.select({ id: s.suppliers.id }).from(s.suppliers).where(eq(s.suppliers.id, input.supplierId));
     if (!sup) throw new AppError('VALIDATION_FAILED', 400, 'That supplier was not found', { supplierId: ['Unknown supplier'] });
   }
-  if (input.invoiceNo) {
-    const [dup] = await ctx.db
-      .select({ id: s.invoices.id })
-      .from(s.invoices)
-      .where(
-        and(
-          input.supplierId ? eq(s.invoices.supplierId, input.supplierId) : sql`${s.invoices.supplierId} IS NULL`,
-          sql`lower(${s.invoices.invoiceNo}) = lower(${input.invoiceNo})`,
-          ne(s.invoices.status, 'voided'),
-        ),
-      );
-    if (dup) throw conflict(input.register === 'service' ? 'Another entry already has that reference' : 'This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
-  }
+  if (input.invoiceNo && (await numberTaken(ctx, input.supplierId ?? null, input.invoiceNo))) throw numberTakenError(input.register);
   await checkProducts(ctx.db, input.lines);
   // Lines can only be written while the invoice is a draft, so every invoice starts as one.
   const [draft] = await ctx.db

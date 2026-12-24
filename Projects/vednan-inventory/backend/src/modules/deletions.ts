@@ -11,29 +11,14 @@ import { formatGHS, subtractMoney, toPesewas } from '@vednan/shared';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
-import { conflict, invalidState, notFound } from '../lib/errors.ts';
+import { conflict, invalidState } from '../lib/errors.ts';
 import { audit } from './audit.ts';
 import { netReceived } from './corrections.ts';
 import { onePayment } from './payments.ts';
-import { inTx, invoiceDetail, type TxCtx } from './purchasing.ts';
+import { inTx, invoiceDetail, lockInvoice, lockPayment, numberTaken, type TxCtx } from './purchasing.ts';
 
 type PaymentRow = typeof s.payments.$inferSelect;
 const LIVE = ['pending', 'cleared'] as const;
-
-async function lockInvoice(ctx: TxCtx, id: string) {
-  const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, id)).for('update');
-  if (!inv) throw notFound('Invoice');
-  return inv;
-}
-
-/** Lock a payment and its entry, the entry first as everywhere else. */
-async function lockPayment(ctx: TxCtx, id: string) {
-  const [at] = await ctx.db.select({ invoiceId: s.payments.invoiceId }).from(s.payments).where(eq(s.payments.id, id));
-  if (!at) throw notFound('Payment');
-  const inv = await lockInvoice(ctx, at.invoiceId);
-  const [p] = await ctx.db.select().from(s.payments).where(eq(s.payments.id, id)).for('update');
-  return { inv, p: p! };
-}
 
 async function markDeleted(ctx: TxCtx, p: PaymentRow, reason: string) {
   const [after] = await ctx.db.update(s.payments).set({ status: 'voided', voidedAt: ctx.now.toISOString(), voidedBy: ctx.auth!.user.id, voidReason: reason }).where(eq(s.payments.id, p.id)).returning();
@@ -93,13 +78,7 @@ async function deleteInvoice(ctx: TxCtx, id: string, reason: string) {
 async function restoreInvoice(ctx: TxCtx, id: string) {
   const inv = await lockInvoice(ctx, id);
   if (inv.status !== 'voided') throw invalidState('This entry is not deleted');
-  if (inv.invoiceNo) {
-    const [dup] = await ctx.db
-      .select({ id: s.invoices.id })
-      .from(s.invoices)
-      .where(and(inv.supplierId ? eq(s.invoices.supplierId, inv.supplierId) : sql`${s.invoices.supplierId} IS NULL`, sql`lower(${s.invoices.invoiceNo}) = lower(${inv.invoiceNo})`, ne(s.invoices.status, 'voided')));
-    if (dup) throw conflict(`Invoice ${inv.invoiceNo} has been entered again for this supplier, so this one cannot be restored`);
-  }
+  if (inv.invoiceNo && (await numberTaken(ctx, inv.supplierId, inv.invoiceNo))) throw conflict(`Invoice ${inv.invoiceNo} has been entered again for this supplier, so this one cannot be restored`);
   // Only what was received has a received time, and nothing else about the entry changes.
   const [after] = await ctx.db
     .update(s.invoices)

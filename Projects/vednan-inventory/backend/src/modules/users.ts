@@ -6,11 +6,14 @@
  */
 import { holdsUsername, PASSWORD_ROLES, type Role } from '@vednan/shared';
 import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { schema as s } from '../db/client.ts';
+import { schema as s, type Db } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
 import { revokeUserSessions, userView, type UserRow } from '../http/session.ts';
 import { hashSecret, randomToken, tempPin } from '../lib/crypto.ts';
 import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
+import { like } from '../lib/paging.ts';
+import { browsers } from '../lib/tries.ts';
+import { alertAccount } from './account-alert.ts';
 import { audit } from './audit.ts';
 
 const iso = (d: Date) => d.toISOString();
@@ -22,9 +25,14 @@ async function getUser(ctx: Ctx, id: string): Promise<UserRow> {
   return u;
 }
 
-async function activeAdmins(ctx: Ctx) {
-  const [r] = await ctx.db.select({ n: count() }).from(s.users).where(and(eq(s.users.role, 'admin'), eq(s.users.isActive, true)));
-  return r?.n ?? 0;
+/**
+ * The ids of everyone who runs the app now. Their rows stay locked until the change is done, so
+ * two administrators taking away each other's access at the same moment cannot both succeed.
+ */
+async function lockAdmins(tx: Pick<Db, 'select'>, me: string) {
+  const admins = await tx.select({ id: s.users.id }).from(s.users).where(and(eq(s.users.role, 'admin'), eq(s.users.isActive, true))).orderBy(asc(s.users.id)).for('update');
+  if (!admins.some((a) => a.id === me)) throw forbidden('Your own access was removed');
+  return admins.map((a) => a.id);
 }
 
 /** The first or reset secret for the account's sign-in method: the password typed for them, or a one-time PIN. */
@@ -64,7 +72,7 @@ export const userHandlers: Handlers = {
     const where: (SQL | undefined)[] = [
       query.role ? eq(s.users.role, query.role) : undefined,
       query.active ? eq(s.users.isActive, query.active === 'true') : undefined,
-      query.q ? or(ilike(s.users.name, `%${query.q}%`), ilike(s.users.username, `%${query.q}%`)) : undefined,
+      query.q ? or(ilike(s.users.name, like(query.q)), ilike(s.users.username, like(query.q))) : undefined,
     ];
     const cond = and(...where);
     const [{ total } = { total: 0 }] = await ctx.db.select({ total: count() }).from(s.users).where(cond);
@@ -94,6 +102,7 @@ export const userHandlers: Handlers = {
       throw err;
     }
     await audit(ctx, 'create', 'user', u!.id, null, userView(u!));
+    alertAccount(ctx, { person: u!, did: `added an account for ${u!.name} (${u!.username})` });
     return { user: userView(u!), temporaryPin: secret.temporaryPin };
   },
 
@@ -102,7 +111,6 @@ export const userHandlers: Handlers = {
     const me = ctx.auth!.user;
     const roleChange = body.role !== undefined && body.role !== u.role;
     if (roleChange && u.id === me.id) throw invalidState('You cannot change your own role');
-    if (roleChange && u.role === 'admin' && u.isActive && (await activeAdmins(ctx)) <= 1) throw invalidState('Keep at least one active administrator');
     const nextRole = body.role ?? u.role;
     const nextEmail = body.email === undefined ? u.email : body.email;
     if (usesPassword(nextRole) && !nextEmail) throw conflict('Admins and managers need an email', { email: ['Needed for sign-in alerts and 2FA setup'] });
@@ -118,17 +126,28 @@ export const userHandlers: Handlers = {
           ? { passwordHash: unusable, pinHash: null, mustChangeSecret: true }
           : { pinHash: unusable, passwordHash: null, totpSecretEnc: null, totpPendingEnc: null, recoveryCodeHashes: [], mustChangeSecret: true },
       );
-      await revokeUserSessions(ctx.db, u.id, ctx.now);
     }
-    let next: UserRow | undefined;
+    let next: UserRow;
     try {
-      [next] = await ctx.db.update(s.users).set(patch).where(eq(s.users.id, u.id)).returning();
+      next = await ctx.db.transaction(async (tx) => {
+        if (roleChange && u.role === 'admin') {
+          const admins = await lockAdmins(tx, me.id);
+          if (admins.every((id) => id === u.id)) throw invalidState('Keep at least one active administrator');
+        }
+        // Only if nobody changed their role in the meantime: what is above was worked out from it.
+        const [row] = await tx.update(s.users).set(patch).where(and(eq(s.users.id, u.id), eq(s.users.role, u.role))).returning();
+        if (!row) throw invalidState('Someone else has just changed this account. Reload the page and try again.');
+        if (roleChange) await revokeUserSessions(tx, u.id, ctx.now);
+        await audit({ ...ctx, db: tx }, roleChange ? 'role_change' : 'update', 'user', u.id, userView(u), userView(row));
+        return row;
+      });
     } catch (err) {
       if (uniqueViolation(err)?.includes('email')) throw conflict('That email is already used by another account', { email: ['Already in use'] });
       throw err;
     }
-    await audit(ctx, roleChange ? 'role_change' : 'update', 'user', u.id, userView(u), userView(next!));
-    return userView(next!);
+    if (roleChange) alertAccount(ctx, { person: u, did: `changed what ${u.name} (${u.username}) may do in the app` });
+    if (next.email !== u.email) alertAccount(ctx, { person: u, did: `changed the email address of ${u.name} (${u.username}) to ${next.email ?? 'none'}`, alsoTo: u.isActive ? u.email : null });
+    return userView(next);
   },
 
   disableUser: async ({ params, body, ctx }) => {
@@ -136,16 +155,15 @@ export const userHandlers: Handlers = {
     const me = ctx.auth!.user.id;
     if (u.id === me) throw invalidState('You cannot remove your own access');
     const next = await ctx.db.transaction(async (tx) => {
-      // Locked, so two administrators removing each other at the same moment cannot both succeed.
-      const admins = await tx.select({ id: s.users.id }).from(s.users).where(and(eq(s.users.role, 'admin'), eq(s.users.isActive, true))).orderBy(asc(s.users.id)).for('update');
-      if (!admins.some((a) => a.id !== u.id)) throw invalidState('This is the last administrator, so their access cannot be removed');
-      if (!admins.some((a) => a.id === me)) throw forbidden('Your own access was removed');
+      // At least this administrator is left, because nobody can remove their own access.
+      await lockAdmins(tx, me);
       const [row] = await tx.update(s.users).set({ isActive: false, updatedAt: iso(ctx.now) }).where(and(eq(s.users.id, u.id), eq(s.users.isActive, true))).returning();
       if (!row) throw invalidState('Their access was already removed');
       await revokeUserSessions(tx, u.id, ctx.now);
       await audit({ ...ctx, db: tx }, 'disable', 'user', u.id, { isActive: true }, { isActive: false, reason: body.reason });
       return row;
     });
+    alertAccount(ctx, { person: u, did: `removed the access of ${u.name} (${u.username})` });
     return userView(next);
   },
 
@@ -153,6 +171,8 @@ export const userHandlers: Handlers = {
     const u = await getUser(ctx, params.id);
     const [next] = await ctx.db.update(s.users).set({ isActive: true, failedAttempts: 0, lockedUntil: null, updatedAt: iso(ctx.now) }).where(eq(s.users.id, u.id)).returning();
     await audit(ctx, 'enable', 'user', u.id, { isActive: u.isActive }, { isActive: true });
+    browsers.forget(u.id);
+    if (!u.isActive) alertAccount(ctx, { person: u, did: `gave ${u.name} (${u.username}) their access back` });
     return userView(next!);
   },
 
@@ -170,11 +190,13 @@ export const userHandlers: Handlers = {
       .where(eq(s.users.id, u.id));
     await revokeUserSessions(ctx.db, u.id, ctx.now);
     await audit(ctx, 'reset_pin', 'user', u.id, null, { by: ctx.auth!.user.username, method: secret.temporaryPin ? 'pin' : 'password', ...(newPhone ? { mfaReset: true } : {}) });
+    browsers.forget(u.id);
+    alertAccount(ctx, { person: u, did: `gave ${u.name} (${u.username}) a new ${secret.temporaryPin ? 'PIN' : 'password'}${newPhone ? ' and lets them set up the phone codes again' : ''}` });
     return { temporaryPin: secret.temporaryPin };
   },
 
   listDevices: async ({ query, ctx }) => {
-    const cond = query.q ? or(ilike(s.devices.name, `%${query.q}%`), ilike(s.users.name, `%${query.q}%`)) : undefined;
+    const cond = query.q ? or(ilike(s.devices.name, like(query.q)), ilike(s.users.name, like(query.q))) : undefined;
     const [{ total } = { total: 0 }] = await ctx.db.select({ total: count() }).from(s.devices).innerJoin(s.users, eq(s.users.id, s.devices.userId)).where(cond);
     const rows = await ctx.db
       .select({ d: s.devices, userName: s.users.name })

@@ -12,7 +12,7 @@ import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
 import { gzipAnswers } from './http/gzip.ts';
 import { registerContract, type Handlers } from './http/route.ts';
-import { SESSION_COOKIE, sessionPlugin } from './http/session.ts';
+import { sessionCookie, sessionPlugin } from './http/session.ts';
 import { sha256 } from './lib/crypto.ts';
 import { AppError } from './lib/errors.ts';
 import { mailerFor, type Mailer } from './lib/mail.ts';
@@ -43,6 +43,12 @@ function trustedProxies(count: number | false) {
   return count ? (address: string, hop: number) => hop < count && (hop > 0 || PRIVATE.test(address)) : false;
 }
 
+/**
+ * What Postgres says when a value has no place in it: a number out of range, a date that does not
+ * exist, or a character it does not store (such as the zero character some programs copy along).
+ */
+const UNSTORABLE = new Set(['22003', '22007', '22008', '22021', '22P02', '22P05']);
+
 export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers; mail?: Mailer }) {
   const { db, config } = opts;
   const app = Fastify({
@@ -65,7 +71,7 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
     max: config.requestLimitPerMinute,
     timeWindow: '1 minute',
     keyGenerator: (req) => {
-      const session = req.cookies[SESSION_COOKIE];
+      const session = req.cookies[sessionCookie(config)];
       const key = session ? sha256(session) : null;
       return key && liveSessions.has(key) ? `s:${key}` : `ip:${req.ip}`;
     },
@@ -73,11 +79,11 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
   });
 
   // Cross-site request forgery guard: a browser always sends Origin on POST/PATCH/DELETE;
-  // only the web app's own address may change anything.
+  // only the web app's own address may change anything, and a request that does not say where
+  // it comes from may not either.
   app.addHook('onRequest', async (req) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
-    const origin = req.headers.origin;
-    if (origin && !config.webOrigins.includes(origin)) throw new AppError('FORBIDDEN', 403, 'Request from an unknown site');
+    if (!config.webOrigins.includes(req.headers.origin ?? '')) throw new AppError('FORBIDDEN', 403, 'Request from an unknown site');
   });
 
   // Nobody's browser or phone may keep a copy of the clinic's records or of a sign-in, and no search engine may list them.
@@ -102,8 +108,12 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
     if ((err as FastifyError).statusCode === 429) return reply.status(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait a minute and try again.' } });
     if ((err as FastifyError).validation || (err as FastifyError).statusCode === 400)
       return reply.status(400).send({ error: { code: 'VALIDATION_FAILED', message: 'The request could not be read' } });
-    // Database rules (triggers in 0001_rules.sql) explain themselves; pass their message on.
+    // Too big, or not JSON: the sender's mistake, not a fault of the server.
+    const refused = (err as FastifyError).statusCode;
+    if (refused === 413 || refused === 415) return reply.status(refused).send({ error: { code: 'VALIDATION_FAILED', message: refused === 413 ? 'This is too much to send at once' : 'The request could not be read' } });
     const pg = (err as { cause?: { code?: string; message?: string } }).cause ?? (err as { code?: string; message?: string });
+    if (UNSTORABLE.has(pg?.code ?? '')) return reply.status(400).send({ error: { code: 'VALIDATION_FAILED', message: 'Something here cannot be saved: a number that is too big, or a sign the system does not know. Check what you typed.' } });
+    // Database rules (triggers in 0001_rules.sql) explain themselves; pass their message on.
     if (pg?.code === '23514' && pg.message) {
       const m = /^(INVALID_STATE|INSUFFICIENT_STOCK): (.*)$/s.exec(pg.message);
       if (m) return reply.status(409).send({ error: { code: m[1], message: m[2]!.charAt(0).toUpperCase() + m[2]!.slice(1) } });

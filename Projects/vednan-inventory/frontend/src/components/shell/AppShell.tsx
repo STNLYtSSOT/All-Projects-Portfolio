@@ -11,6 +11,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../../lib/api.ts';
 import { IS_DEMO, resetDemoData } from '../../lib/demo.ts';
 import { app, ease } from '../../lib/motion.ts';
+import { initials } from '../../lib/names.ts';
 import { useCan, useLogout, useSession } from '../../lib/session.tsx';
 import { useTheme } from '../../lib/theme.ts';
 import { InstallDialog } from '../InstallDialog.tsx';
@@ -24,15 +25,6 @@ import { UndoToast } from '../UndoToast.tsx';
 import { NAV, type NavItem } from './nav.ts';
 
 const DRAWER_ID = 'app-drawer';
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-}
 
 function closeDrawer() {
   const box = document.getElementById(DRAWER_ID) as HTMLInputElement | null;

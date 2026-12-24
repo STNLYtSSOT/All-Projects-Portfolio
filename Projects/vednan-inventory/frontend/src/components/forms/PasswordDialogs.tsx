@@ -7,6 +7,7 @@ import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { api } from '../../lib/api.ts';
+import { firstName } from '../../lib/names.ts';
 import { applyServerErrors, Field, Modal } from '../ui/form.tsx';
 
 const PASSWORD_HINT = 'At least 12 characters. A short sentence is easy to remember.';
@@ -109,7 +110,7 @@ export function ResetPasswordDialog({ user, onClose }: { user: User; onClose: ()
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['users'] }),
     onError: (err) => setFormError(applyServerErrors(err, form.setError as never)),
   });
-  const first = user.name.split(' ')[0];
+  const first = firstName(user.name);
   if (save.isSuccess) return <Done title="Password reset" text={`Give ${first} the new password in person. They choose their own when they next sign in.`} onClose={onClose} />;
   return (
     <Modal open blur onClose={onClose} title={`Reset ${user.name}’s password`} footer={<Buttons formId={formId} busy={save.isPending} save="Reset password" onClose={onClose} />}>

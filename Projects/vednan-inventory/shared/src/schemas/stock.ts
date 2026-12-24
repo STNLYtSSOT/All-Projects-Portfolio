@@ -244,7 +244,7 @@ export const CreateAdjustmentRequest = z
     batchId: Id,
     type: AdjustmentType,
     /** Signed: +5 found, −3 broken. Expire, damage and return must be negative. */
-    qtyChange: SignedQty,
+    qtyChange: SignedQty.refine((n) => Math.abs(n) <= 10_000_000, 'This quantity is too big'),
     reason: RequiredText(500),
   })
   .refine((v) => v.type === 'adjust' || v.qtyChange < 0, {

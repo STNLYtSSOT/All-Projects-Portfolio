@@ -18,6 +18,7 @@ import { PopUp } from '../components/ui/PopUp.tsx';
 import { api } from '../lib/api.ts';
 import { formatMonth } from '../lib/format.ts';
 import { ease } from '../lib/motion.ts';
+import { firstName } from '../lib/names.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 import { monthNumber, RECENT, spendFor, sumSpend, yearsIn, type SpendPeriod } from '../lib/spendPeriod.ts';
 
@@ -202,7 +203,7 @@ export function DashboardPage() {
     <div className="mx-auto max-w-6xl">
       <p className="text-muted font-mono text-[11px] tracking-[0.18em] uppercase">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       <h2 className="mt-1 wrap-anywhere text-2xl font-semibold tracking-tight sm:text-3xl">
-        {greeting()}, <span className="font-serif font-normal italic">{session?.user.greetingName ?? session?.user.name.split(' ')[0]}</span>
+        {greeting()}, <span className="font-serif font-normal italic">{session?.user.greetingName ?? firstName(session?.user.name ?? '')}</span>
       </h2>
 
       {summary.isError && <div className="alert alert-error alert-soft mt-6">{summary.error.message}</div>}
