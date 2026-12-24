@@ -4,9 +4,9 @@
  * All wording is Vednan's own; numbers are sample data.
  */
 import {
-  ArrowDownToLine,
+  PackagePlus,
   ArrowRight,
-  ArrowUpFromLine,
+  PackageMinus,
   BarChart3,
   Check,
   ClipboardCheck,
@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Stethoscope,
   Wallet,
+  
 } from 'lucide-react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
@@ -125,12 +126,12 @@ export function Showcase() {
 
 const STEPS = [
   {
-    icon: ArrowDownToLine,
+    icon: PackagePlus,
     title: 'Receive',
     text: 'Enter the supplier invoice line by line with batch number and expiry. Stock goes up and the spend is recorded in one step.',
   },
   {
-    icon: ArrowUpFromLine,
+    icon: PackageMinus,
     title: 'Issue',
     text: 'Send stock to a ward, the OPD counter or a patient. The system picks the batch that expires first and never issues expired stock.',
   },
