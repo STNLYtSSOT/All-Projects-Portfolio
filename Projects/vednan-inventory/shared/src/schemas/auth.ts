@@ -1,0 +1,124 @@
+import { z } from 'zod';
+import { PASSWORD_ROLES, Role } from '../enums.ts';
+import { Id, IsoDateTime, ListQuery, OptionalText, RequiredText, Timestamps } from '../primitives.ts';
+
+export const Pin = z.string().regex(/^\d{6}$/, 'PIN must be 6 digits');
+export const Password = z.string().min(12, 'At least 12 characters').max(128);
+export const TotpCode = z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your app');
+export const RecoveryCode = z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/i, 'Recovery codes look like ABCD-1234');
+export const Username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9._-]{3,32}$/, '3–32 letters, numbers, dots, dashes or underscores');
+
+/** A signed-in user as the API returns it. Hashes and secrets are never sent. */
+export const User = z.object({
+  id: Id,
+  name: RequiredText(100),
+  username: Username,
+  email: z.email().nullable(),
+  role: Role,
+  isActive: z.boolean(),
+  mfaEnabled: z.boolean(),
+  mustChangeSecret: z.boolean(),
+  lastLoginAt: IsoDateTime.nullable(),
+  lockedUntil: IsoDateTime.nullable(),
+  ...Timestamps,
+});
+export type User = z.infer<typeof User>;
+
+export const LoginRequest = z.discriminatedUnion('method', [
+  z.object({
+    method: z.literal('password'),
+    username: Username,
+    password: z.string().min(1).max(128),
+    /** Required for Admin and Manager; the API answers MFA_REQUIRED without it. */
+    totp: TotpCode.optional(),
+    recoveryCode: RecoveryCode.optional(),
+  }),
+  z.object({
+    method: z.literal('pin'),
+    username: Username,
+    pin: Pin,
+  }),
+]);
+export type LoginRequest = z.infer<typeof LoginRequest>;
+
+export const Session = z.object({
+  user: User,
+  /** Session cookie is httpOnly; this is only so the UI can show a timeout warning. */
+  idleExpiresAt: IsoDateTime,
+  /** True when the browser is an approved device (PIN sign-in allowed). */
+  deviceApproved: z.boolean(),
+});
+export type Session = z.infer<typeof Session>;
+
+export const ChangePinRequest = z
+  .object({ currentPin: Pin, newPin: Pin })
+  .refine((v) => v.currentPin !== v.newPin, { path: ['newPin'], message: 'Choose a different PIN' })
+  .refine((v) => !/^(\d)\1{5}$/.test(v.newPin) && !['123456', '654321'].includes(v.newPin), {
+    path: ['newPin'],
+    message: 'This PIN is too easy to guess',
+  });
+export type ChangePinRequest = z.infer<typeof ChangePinRequest>;
+
+export const ChangePasswordRequest = z.object({ currentPassword: z.string().min(1), newPassword: Password });
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
+
+/* ---------- Users (admin) ---------- */
+
+export const UserListQuery = ListQuery.extend({
+  role: Role.optional(),
+  active: z.enum(['true', 'false']).optional(),
+});
+export type UserListQuery = z.infer<typeof UserListQuery>;
+
+export const CreateUserRequest = z
+  .object({
+    name: RequiredText(100),
+    username: Username,
+    email: z.email().nullable().optional(),
+    role: Role,
+  })
+  .refine((v) => !PASSWORD_ROLES.includes(v.role) || !!v.email, {
+    path: ['email'],
+    message: 'Admins and managers need an email for sign-in alerts and 2FA setup',
+  });
+export type CreateUserRequest = z.infer<typeof CreateUserRequest>;
+
+/** The one-time secret is shown once and must be changed at first sign-in. */
+export const CreateUserResponse = z.object({
+  user: User,
+  temporaryPin: z.string().regex(/^\d{6}$/).nullable(),
+  temporaryPassword: z.string().nullable(),
+});
+export type CreateUserResponse = z.infer<typeof CreateUserResponse>;
+
+export const UpdateUserRequest = z
+  .object({
+    name: RequiredText(100),
+    email: z.email().nullable(),
+    role: Role,
+  })
+  .partial();
+export type UpdateUserRequest = z.infer<typeof UpdateUserRequest>;
+
+export const ResetSecretResponse = CreateUserResponse.omit({ user: true });
+export type ResetSecretResponse = z.infer<typeof ResetSecretResponse>;
+
+/* ---------- Approved devices (for PIN sign-in) ---------- */
+
+export const Device = z.object({
+  id: Id,
+  userId: Id,
+  userName: z.string(),
+  name: RequiredText(100),
+  approved: z.boolean(),
+  approvedBy: Id.nullable(),
+  lastSeenAt: IsoDateTime.nullable(),
+  revokedAt: IsoDateTime.nullable(),
+  note: OptionalText(),
+  createdAt: IsoDateTime,
+});
+export type Device = z.infer<typeof Device>;

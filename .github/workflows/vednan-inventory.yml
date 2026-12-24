@@ -1,0 +1,27 @@
+name: vednan-inventory
+
+on:
+  push:
+    branches: [main]
+    paths: ['Projects/vednan-inventory/**', '.github/workflows/vednan-inventory.yml']
+  pull_request:
+    paths: ['Projects/vednan-inventory/**', '.github/workflows/vednan-inventory.yml']
+
+defaults:
+  run:
+    working-directory: Projects/vednan-inventory
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Projects/vednan-inventory/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build -w frontend
