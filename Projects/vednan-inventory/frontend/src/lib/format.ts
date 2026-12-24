@@ -1,0 +1,78 @@
+/** Display helpers shared by every screen. Dates show in Ghana's style: 12 Dec 2026. */
+import type { ExpiryStatus, MovementType, StockStatus, SupplierKind } from '@vednan/shared';
+
+const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const dateTimeFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short' });
+const intFmt = new Intl.NumberFormat('en-GH');
+
+/** YYYY-MM-DD or ISO date-time to "12 Dec 2026". */
+export function formatDate(d: string | null | undefined) {
+  if (!d) return '—';
+  return dateFmt.format(new Date(d.length === 10 ? `${d}T00:00:00` : d));
+}
+
+export function formatDateTime(d: string) {
+  return dateTimeFmt.format(new Date(d));
+}
+
+/** "2026-03" to "Mar". */
+export function formatMonth(ym: string) {
+  return monthFmt.format(new Date(`${ym}-01T00:00:00`));
+}
+
+export function formatInt(n: number) {
+  return intFmt.format(n);
+}
+
+/** Compact cedi amounts for chart axes: GH₵12.4k. */
+export function formatGHSShort(n: number) {
+  if (Math.abs(n) >= 1_000_000) return `GH₵${(n / 1_000_000).toFixed(1)}m`;
+  if (Math.abs(n) >= 1_000) return `GH₵${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
+  return `GH₵${Math.round(n)}`;
+}
+
+/** "3 days ago", "in 12 days". */
+export function relativeDays(days: number) {
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days === -1) return 'yesterday';
+  return days > 0 ? `in ${days} days` : `${-days} days ago`;
+}
+
+export function plural(n: number, one: string, many = `${one}s`) {
+  return `${formatInt(n)} ${n === 1 ? one : many}`;
+}
+
+export const STOCK_STATUS_LABEL: Record<StockStatus, string> = { ok: 'In stock', low: 'Running low', out: 'Out of stock' };
+
+export const EXPIRY_LABEL: Record<ExpiryStatus, string> = {
+  expired: 'Expired',
+  within_30: 'Within 30 days',
+  within_60: 'Within 60 days',
+  within_90: 'Within 90 days',
+  ok: 'Good',
+};
+
+export const SUPPLIER_KIND_LABEL: Record<SupplierKind, string> = { medical: 'Medical', general: 'General items', service: 'Services' };
+
+export const MOVEMENT_LABEL: Record<MovementType, string> = {
+  receive: 'Received',
+  issue: 'Issued',
+  transfer_in: 'Transfer in',
+  transfer_out: 'Transfer out',
+  adjust: 'Adjustment',
+  return: 'Returned',
+  expire: 'Written off (expired)',
+  damage: 'Written off (damaged)',
+};
+
+/** "box" to "boxes", "tablet" to "tablets"; singular for exactly one. */
+export function unitLabel(unit: string, n = 2) {
+  if (n === 1) return unit;
+  return /(x|s|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`;
+}
+
+export function capitalise(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

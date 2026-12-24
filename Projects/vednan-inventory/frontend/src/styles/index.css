@@ -79,6 +79,9 @@
   --color-chart-brown: var(--vd-brown);
   --color-chart-peach: var(--vd-peach);
   --color-chart-track: var(--color-base-300);
+  --color-series-1: var(--vd-c1);
+  --color-series-2: var(--vd-c2);
+  --color-series-3: var(--vd-c3);
 }
 
 /* Theme-dependent tokens outside daisyUI's set (values from the design spec). */
@@ -87,11 +90,18 @@
   --vd-muted: #7a726a;
   --vd-brown: #9c7a5b;
   --vd-peach: #e9c3a0;
+  /* Chart series (validated for colour-blind separation on this surface). */
+  --vd-c1: #8c4e1e;
+  --vd-c2: #c97a30;
+  --vd-c3: #2a6fa8;
 }
 [data-theme='vednan-dark'] {
   --vd-muted: #a89e93;
   --vd-brown: #c29a74;
   --vd-peach: #d9a67a;
+  --vd-c1: #9b5a28;
+  --vd-c2: #d68a4a;
+  --vd-c3: #5a98dc;
 }
 
 @layer base {

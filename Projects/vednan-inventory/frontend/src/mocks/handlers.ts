@@ -439,7 +439,7 @@ export const handlers = {
       ...invs.map((i) => ({ date: i.invoiceDate, kind: 'invoice' as const, refId: i.id, reference: i.invoiceNo ?? '—', description: V.invoiceListView(db, i).summary, debit: i.total, credit: '0.00' })),
       ...db.payments
         .filter((p) => invs.some((i) => i.id === p.invoiceId) && (p.status === 'pending' || p.status === 'cleared'))
-        .map((p) => ({ date: p.paidOn, kind: 'payment' as const, refId: p.id, reference: p.chequeNo ?? p.momoRef ?? p.transferRef ?? p.method, description: `${p.method} payment${p.status === 'pending' ? ' (pending)' : ''}`, debit: '0.00', credit: p.amount })),
+        .map((p) => ({ date: p.paidOn, kind: 'payment' as const, refId: p.id, reference: p.chequeNo ?? p.momoRef ?? p.transferRef ?? V.methodLabel(p.method), description: `${V.methodLabel(p.method)} payment${p.status === 'pending' ? ' (pending)' : ''}`, debit: '0.00', credit: p.amount })),
     ].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'invoice' ? -1 : 1));
     let balance = '0.00';
     let opening = '0.00';
@@ -740,7 +740,7 @@ export const handlers = {
       topSuppliers: supplierTotals,
       lowStock: low.slice(0, 6),
       expiring: expiringSoon.slice(0, 6),
-      recentActivity: [...db.audit].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((a) => V.activityView(db, a)),
+      recentActivity: db.audit.filter((a) => !a.action.startsWith('sign_')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((a) => V.activityView(db, a)),
     };
   }),
   getReport: route('getReport', ({ db, params, query, user, ctx }) => {

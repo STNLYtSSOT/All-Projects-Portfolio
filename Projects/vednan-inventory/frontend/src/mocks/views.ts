@@ -356,8 +356,13 @@ export function activityView(db: MockDb, a: AuditRow): ActivityItem {
   let summary = `${name}: ${a.action.replace('_', ' ')} ${label}`;
   if (a.action === 'sign_in') summary = `${name} signed in`;
   else if (a.entity === 'issue' && a.action === 'create') summary = `${name} issued stock to ${String(after.issuedTo ?? '')}`;
-  else if (a.entity === 'payment' && a.action === 'create') summary = `${name} recorded a GH₵ ${String(after.amount ?? '')} ${String(after.method ?? '')} payment`;
+  else if (a.entity === 'payment' && a.action === 'create') summary = `${name} recorded a GH₵ ${String(after.amount ?? '')} ${methodLabel(String(after.method ?? ''))} payment`;
   else if (a.entity === 'invoice' && a.action === 'receive') summary = `${name} received ${String(after.invoiceNo ?? 'an invoice')} into stock`;
   else if (a.entity === 'invoice' && a.action === 'create') summary = `${name} recorded ${String(after.invoiceNo ?? `a ${String(after.register)} entry`)}`;
   return { at: a.at, userName: userName(db, a.userId), action: a.action, entity: a.entity, entityId: a.entityId, summary };
+}
+
+/** Payment method as people say it. */
+export function methodLabel(m: string) {
+  return ({ cheque: 'cheque', momo: 'MoMo', cash: 'cash', bank_transfer: 'bank transfer' } as Record<string, string>)[m] ?? m;
 }
