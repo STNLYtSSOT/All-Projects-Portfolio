@@ -1,8 +1,8 @@
 /** One item on an entry, used when receiving an invoice and when correcting one. */
-import { formatGHS, fromPesewas, SERVICE_DESCRIPTION_LABEL, toPesewas, type ProductListItem, type Register } from '@vednan/shared';
+import { fromPesewas, multiplyMoney, SERVICE_DESCRIPTION_LABEL, toPesewas, unitCostOf, type ProductListItem, type Register } from '@vednan/shared';
 import { Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useWatch, type UseFormReturn } from 'react-hook-form';
+import { useController, useWatch, type UseFormReturn } from 'react-hook-form';
 import { todayIso, unitLabel } from '../../lib/format.ts';
 import { ease } from '../../lib/motion.ts';
 import { Field } from '../ui/form.tsx';
@@ -12,7 +12,7 @@ export type LineDraft = {
   description: string;
   qty: number;
   unitCost: string;
-  /** Medication: the total as typed. Null where the line is priced by `unitCost`. */
+  /** The total as typed: always for medication, and for general items when that is the box they filled in. Null where the line is priced by `unitCost`. */
   lineTotal: string | null;
   batchNo: string;
   expiryDate: string;
@@ -39,10 +39,10 @@ export function medicationLine(l: LineDraft): LineDraft {
   return { ...l, unitCost: '', lineTotal: amount === null ? '' : fromPesewas(amount) };
 }
 
-/** General items are entered by unit cost. A total that does not divide exactly leaves it to be typed. */
+/** General items are entered by unit cost or by total. One saved by its total has a unit cost too fine to type, so it opens by its total. */
 function generalLine(l: LineDraft): LineDraft {
-  const amount = lineAmount(l);
-  return { ...l, lineTotal: null, unitCost: amount !== null && amount % l.qty === 0 ? fromPesewas(amount / l.qty) : l.unitCost };
+  if (l.lineTotal !== null) return l.lineTotal.trim() ? l : { ...l, lineTotal: null };
+  return l.saved && !MONEY.test(l.unitCost) ? { ...l, unitCost: '', lineTotal: l.saved.lineTotal } : l;
 }
 
 /** A line the way its register is entered, keeping what was typed when the type changes. */
@@ -64,6 +64,14 @@ export function lineAmount(l: LineDraft): number | null {
   return MONEY.test(l.unitCost?.trim() ?? '') && l.qty > 0 ? Math.round(toPesewas(l.unitCost.trim()) * l.qty) : null;
 }
 
+/** What to show in the unit cost and total boxes: the one that was typed, and the other worked out from it. */
+export function costBoxes(l: LineDraft): { unitCost: string; lineTotal: string } {
+  const amount = lineAmount(l);
+  if (l.lineTotal === null) return { unitCost: l.unitCost, lineTotal: amount === null ? '' : fromPesewas(amount) };
+  const known = amount !== null && Number.isInteger(l.qty) && l.qty > 0;
+  return { unitCost: known ? multiplyMoney(unitCostOf(fromPesewas(amount), l.qty), 1) : '', lineTotal: l.lineTotal };
+}
+
 const nul = (s: string) => (s.trim() === '' ? null : s.trim());
 
 export function lineRequest(l: LineDraft, reg: Register) {
@@ -83,6 +91,46 @@ function productText(p: ProductListItem) {
   return [p.name, p.strength].filter(Boolean).join(' ');
 }
 
+/** Unit cost and total of a general item. Typing in either one works out the other. */
+function CostBoxes({ i, form, line, totalLabel }: { i: number; form: UseFormReturn<LinesForm>; line: LineDraft; totalLabel: string }) {
+  const { control, setValue, formState } = form;
+  const unit = useController({ control, name: `lines.${i}.unitCost` }).field;
+  const total = useController({ control, name: `lines.${i}.lineTotal` }).field;
+  const e = formState.errors.lines?.[i];
+  const shown = costBoxes(line);
+  const shouldValidate = formState.isSubmitted;
+  return (
+    <>
+      <Field label="Unit cost (GH₵)" error={e?.unitCost?.message} className="max-sm:self-end sm:col-span-2">
+        <input
+          className="input w-full tabular-nums"
+          inputMode="decimal"
+          placeholder="0.00"
+          {...unit}
+          value={shown.unitCost}
+          onChange={(ev) => {
+            setValue(`lines.${i}.lineTotal`, null);
+            setValue(`lines.${i}.unitCost`, ev.target.value, { shouldDirty: true, shouldValidate });
+          }}
+        />
+      </Field>
+      <Field label={`${totalLabel} (GH₵)`} error={e?.lineTotal?.message} className="col-span-2">
+        <input
+          className="input w-full tabular-nums"
+          inputMode="decimal"
+          placeholder="0.00"
+          {...total}
+          value={shown.lineTotal}
+          onChange={(ev) => {
+            setValue(`lines.${i}.lineTotal`, ev.target.value, { shouldDirty: true });
+            setValue(`lines.${i}.unitCost`, '', { shouldValidate });
+          }}
+        />
+      </Field>
+    </>
+  );
+}
+
 /**
  * `count` is how many lines there are: the line numbers only show when there are several.
  * A removed line leaves at once. Fading it out kept its boxes alive, and they put a hidden
@@ -93,8 +141,6 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
   const line = useWatch({ control, name: `lines.${i}` });
   const e = formState.errors.lines?.[i];
   const product = products.find((p) => p.id === line?.productId);
-  const cents = line ? lineAmount(line) : null;
-  const total = cents === null ? null : fromPesewas(cents);
   const several = count > 1;
   const totalLabel = several ? `Line ${i + 1} total` : 'Total amount';
   const service = reg === 'service';
@@ -148,15 +194,7 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
                 <input className="input w-full tabular-nums" inputMode="decimal" {...register(`lines.${i}.lineTotal`)} placeholder="0.00" />
               </Field>
             ) : (
-              <>
-                <Field label="Unit cost (GH₵)" error={e?.unitCost?.message} className="max-sm:self-end sm:col-span-2">
-                  <input className="input w-full" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
-                </Field>
-                <div className="fieldset col-span-2 py-0">
-                  <span className="fieldset-legend pb-1 text-[13px] font-medium">{totalLabel}</span>
-                  <p className="bg-base-200 flex h-10 items-center rounded-[var(--radius-field)] px-3 text-sm font-medium tabular-nums">{total ? formatGHS(total) : '—'}</p>
-                </div>
-              </>
+              <CostBoxes i={i} form={form} line={line ?? blankLine} totalLabel={totalLabel} />
             )}
           </>
         )}

@@ -1,6 +1,6 @@
 /** What the Purchases form sends: services as totals, and payments from the chosen mode. */
 import { describe, expect, it } from 'vitest';
-import { blankLine, lineFor, lineRequest, serviceLine } from '../src/components/forms/InvoiceLine.tsx';
+import { blankLine, costBoxes, lineFor, lineRequest, serviceLine } from '../src/components/forms/InvoiceLine.tsx';
 import { modeDefaults, modeErrors, modePayments, type ModeDraft } from '../src/components/forms/PaymentFields.tsx';
 import { todayIso } from '../src/lib/format.ts';
 
@@ -32,10 +32,31 @@ describe('medication lines', () => {
   it('keeps what was typed when the type changes', () => {
     const med = lineFor('medication', { ...blankLine, qty: 4, unitCost: '2.50' });
     expect(med).toMatchObject({ qty: 4, lineTotal: '10.00' });
-    expect(lineFor('general', med)).toMatchObject({ qty: 4, unitCost: '2.50', lineTotal: null });
+    expect(lineFor('general', med)).toMatchObject({ qty: 4, unitCost: '', lineTotal: '10.00' });
     expect(lineFor('service', med)).toMatchObject({ qty: 1, unitCost: '10.00', lineTotal: null });
-    // 10.00 over 3 is no whole amount, so the unit cost is left to type.
-    expect(lineFor('general', { ...med, qty: 3 })).toMatchObject({ unitCost: '', lineTotal: null });
+  });
+});
+
+describe('general lines', () => {
+  const line = { ...lineFor('general'), description: 'Gloves', qty: 12 };
+
+  it('works out the total from the unit cost, and the unit cost from the total', () => {
+    expect(costBoxes({ ...line, unitCost: '2.50' })).toEqual({ unitCost: '2.50', lineTotal: '30.00' });
+    expect(costBoxes({ ...line, lineTotal: '100' })).toEqual({ unitCost: '8.33', lineTotal: '100' });
+    for (const qty of [0, 1.5, NaN]) expect(costBoxes({ ...line, qty, lineTotal: '100' }).unitCost).toBe('');
+    expect(costBoxes(line)).toEqual({ unitCost: '', lineTotal: '' });
+  });
+
+  it('sends only the one that was typed, so an uneven total is saved exactly', () => {
+    expect(lineRequest({ ...line, lineTotal: '100' }, 'general')).toMatchObject({ qty: 12, lineTotal: '100' });
+    expect(lineRequest({ ...line, lineTotal: '100' }, 'general')).not.toHaveProperty('unitCost');
+    expect(lineRequest({ ...line, unitCost: '2.50' }, 'general')).not.toHaveProperty('lineTotal');
+  });
+
+  it('opens a saved line by its total when its unit cost is too fine to type', () => {
+    const saved = (unitCost: string, lineTotal: string) => lineFor('general', { ...line, unitCost, saved: { qty: 12, unitCost, lineTotal } });
+    expect(saved('8.33333333', '100.00')).toMatchObject({ unitCost: '', lineTotal: '100.00' });
+    expect(saved('2.50', '30.00')).toMatchObject({ unitCost: '2.50', lineTotal: null });
   });
 });
 

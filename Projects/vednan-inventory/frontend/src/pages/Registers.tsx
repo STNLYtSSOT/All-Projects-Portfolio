@@ -255,6 +255,7 @@ function RegistersScreen() {
           <div className="mx-auto max-w-4xl p-4 sm:p-6">
             <PurchaseForm
               registers={[register]}
+              start={{ amountOnly: true }}
               unsaved={unsaved}
               onSaved={(inv) => {
                 setAdding(false);
