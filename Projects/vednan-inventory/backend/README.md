@@ -2,11 +2,12 @@
 
 The API server: Fastify + TypeScript + Drizzle ORM on Postgres (Neon in production).
 Every route comes from the shared contract (`shared/src/contract.ts`), so the web
-app, the mocks and the server cannot disagree. Endpoints not built yet answer 501.
+app, the mocks and the server cannot disagree. Every endpoint in the contract is built.
 
 ## Run it
 
 ```bash
+npm install                   # if npm blocks esbuild's install script (newer npm, e.g. on Kali): npm install-scripts approve esbuild
 cp .env.example .env          # set DATABASE_URL and APP_KEY
 npm run setup -w backend -- --name "Ama Owusu" --username ama --email ama@example.com
 npm run dev -w backend        # http://localhost:3000, migrations run on start
@@ -17,7 +18,7 @@ npm run dev:api -w frontend   # web app on the real API (http://localhost:5173)
 password. At first sign-in they choose a password and scan a QR code into an
 authenticator app.
 
-## What is built (days 8 to 10)
+## What is built (days 8 to 11)
 
 | Area | Endpoints |
 |---|---|
@@ -35,6 +36,11 @@ authenticator app.
 | Adjustments | request, approve, reject; stock changes only when someone other than the requester approves |
 | Payments and cheques | record, list, clear, bounce, void; cheque list by status |
 | Alerts | low stock (with suggested order and last supplier), expiring and expired batches, daily email |
+| Stock counts | start (snapshots every batch at a location, optionally one category), save counts, submit, approve or send back; differences post as adjustments |
+| Dashboard | stock value, reorder and expiry counts, cheques pending, spend this and last month, owed to suppliers, 12 months of spend, top suppliers, recent activity. Money figures are only sent to roles allowed to see payments |
+| Reports | monthly spend, supplier summary, payment summary, stock valuation, expiry losses, movement history; on screen, or as Excel (.xlsx) and PDF downloads. Storekeepers get the three stock reports only |
+| Old register import | `npm run import:prototype` (below) |
+| Backups | nightly, plus `npm run backup` and `npm run restore` (below) |
 
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
 stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
@@ -48,6 +54,41 @@ expiry alerts to the addresses under Users & settings, if "Email low-stock alert
 is something to report. Set `RESEND_API_KEY` and `MAIL_FROM` (a sender on a domain verified with
 [Resend](https://resend.com), free for 100 emails a day). Without a key the email is written to the
 server log instead.
+
+### Importing the old register
+
+The clinic's Python app keeps everything in one SQLite file. Copy it next to the server and run:
+
+```bash
+npm run import:prototype -w backend -- vednan_register.db --as ama --dry-run   # check, change nothing
+npm run import:prototype -w backend -- vednan_register.db --as ama             # import
+```
+
+Each old row becomes a received invoice marked as imported, with its payment: medication
+purchases (amount only, the old app had no item detail), general purchases (one line: item,
+quantity, unit cost) and services and allowances. Suppliers are matched by name or created,
+banks likewise. Pending cheques stay pending, so they show up under Cheques to clear. A cheque
+number used twice at the same bank, a part quantity, or a missing MoMo reference is kept and
+listed under "things to check". The import runs in one transaction and refuses to run a second
+time unless `--force` is added.
+
+### Backups
+
+Every night after `BACKUP_HOUR` (default 01:00) the server writes the whole database to
+`BACKUP_DIR` as one gzipped JSON file and keeps the newest `BACKUP_KEEP` (default 14). Render and
+Railway disks are wiped on redeploy, so also set `BACKUP_S3_URL`, `BACKUP_S3_KEY_ID` and
+`BACKUP_S3_SECRET` to copy each file to a bucket ([Cloudflare R2](https://developers.cloudflare.com/r2/)
+gives 10 GB free). Neon also keeps its own point-in-time history.
+
+```bash
+npm run backup -w backend                                       # take one now
+DATABASE_URL=pglite://./.data/restore-test \
+  npm run restore -w backend -- backups/vednan-2026-12-19T0100.json.gz --yes
+```
+
+Restore only loads into an empty database (a new Neon branch, or a local PGlite folder as
+above), so it can never overwrite live data. Practise it once a month. Backup files hold staff
+password hashes: keep them private.
 
 ## Security
 

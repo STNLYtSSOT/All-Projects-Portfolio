@@ -12,6 +12,7 @@ import { SpendChart } from '../components/charts/SpendChart.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { PageHeader, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
+import { IS_DEMO } from '../lib/demo.ts';
 import { downloadReport } from '../lib/download.ts';
 import { formatDate, formatDateTime, formatInt, formatMonthYear, SUPPLIER_KIND_LABEL, todayIso } from '../lib/format.ts';
 import { ease } from '../lib/motion.ts';
@@ -223,7 +224,7 @@ function ReportsScreen() {
               </div>
             )}
           </Panel>
-          {r && <p className="text-muted text-xs">{formatInt(r.rows.length)} rows. In this demo the export buttons download a CSV file; the live system produces real Excel and PDF files.</p>}
+          {r && <p className="text-muted text-xs">{formatInt(r.rows.length)} rows.{IS_DEMO && ' In this demo the export buttons download a CSV file; the live system produces real Excel and PDF files.'}</p>}
         </div>
       </div>
     </div>

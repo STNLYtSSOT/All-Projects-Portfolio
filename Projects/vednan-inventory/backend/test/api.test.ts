@@ -6,8 +6,8 @@
  */
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { API_PREFIX } from '@vednan/shared';
-import { buildApp } from '../src/app.ts';
+import { API_PREFIX, contract } from '@vednan/shared';
+import { buildApp, handlers } from '../src/app.ts';
 import * as s from '../src/db/schema.ts';
 import { hotp } from '../src/lib/totp.ts';
 import { Browser, PIN, PASSWORD, addUser, adminWithMfa, app, codeFor, config, db, pinUser, storeId, useApi } from './harness.ts';
@@ -181,13 +181,13 @@ describe('settings, lists and guards', () => {
     expect(log.json.data[0].after.clinicName).toBe('Vednan Medical Centre, Kumasi');
   });
 
-  it('answers bad input with field errors, refuses other sites, and says what is not built yet', async () => {
+  it('answers bad input with field errors, refuses other sites, and has every endpoint built', async () => {
     const { browser: admin } = await adminWithMfa('yaa');
     const bad = await admin.call('createUser', { body: { name: '', username: 'x', role: 'boss' } });
     expect(bad.status).toBe(400);
     expect(Object.keys(bad.json.error.fields)).toEqual(expect.arrayContaining(['name', 'username', 'role']));
     expect((await admin.call('createBank', { body: { name: 'Evil' }, origin: 'https://evil.example' })).status).toBe(403);
-    expect((await admin.call('dashboardSummary')).status).toBe(501);
+    expect(Object.keys(contract).filter((name) => !(name in handlers))).toEqual([]);
   });
 
   it('limits sign-in attempts per address', async () => {

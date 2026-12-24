@@ -16,7 +16,9 @@ Plan: https://claude.ai/artifact/YEDUUf9HATm68oScQ94CBe
 
 ## Getting started
 
-Needs Node 22+.
+Needs Node 22+. If `npm install` stops with a message about esbuild's install script
+(newer npm versions block install scripts by default, e.g. on Kali), run
+`npm install-scripts approve esbuild` and install again.
 
 ```bash
 npm install

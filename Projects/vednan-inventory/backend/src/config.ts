@@ -33,6 +33,18 @@ const Env = z.object({
   MAIL_FROM: z.string().default('Vednan Stock <alerts@example.com>'),
   /** Hour of the day (UTC, which is Ghana time) after which the daily alert email goes out. */
   DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
+  /** Nightly backups: hour (UTC) after which the day's backup is taken. Set to "off" to stop them. */
+  BACKUP_HOUR: z.union([z.literal('off'), z.coerce.number().int().min(0).max(23)]).default(1),
+  /** Folder for backup files on the server. */
+  BACKUP_DIR: z.string().default('./backups'),
+  /** How many backup files to keep in BACKUP_DIR (and in the bucket). */
+  BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(14),
+  /** Optional off-site copy: an S3 or Cloudflare R2 bucket address, e.g. https://<account>.r2.cloudflarestorage.com/vednan-backups */
+  BACKUP_S3_URL: z.string().url().optional(),
+  BACKUP_S3_KEY_ID: z.string().optional(),
+  BACKUP_S3_SECRET: z.string().optional(),
+  /** "auto" for R2; the bucket's region for AWS S3. */
+  BACKUP_S3_REGION: z.string().default('auto'),
 });
 
 export type Config = {
@@ -49,6 +61,12 @@ export type Config = {
   resendApiKey: string | null;
   mailFrom: string;
   digestHour: number;
+  backup: {
+    hour: number | null;
+    dir: string;
+    keep: number;
+    s3: { url: string; keyId: string; secret: string; region: string } | null;
+  };
 };
 
 export function loadConfig(source: Record<string, string | undefined> = process.env): Config {
@@ -58,6 +76,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     throw new Error(`Server settings are not valid:\n${lines.join('\n')}`);
   }
   const e = parsed.data;
+  if (e.BACKUP_S3_URL && (!e.BACKUP_S3_KEY_ID || !e.BACKUP_S3_SECRET)) throw new Error('Server settings are not valid:\n  BACKUP_S3_KEY_ID and BACKUP_S3_SECRET are needed with BACKUP_S3_URL');
   return {
     env: e.NODE_ENV,
     port: e.PORT,
@@ -72,5 +91,11 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     resendApiKey: e.RESEND_API_KEY || null,
     mailFrom: e.MAIL_FROM,
     digestHour: e.DIGEST_HOUR,
+    backup: {
+      hour: e.BACKUP_HOUR === 'off' ? null : e.BACKUP_HOUR,
+      dir: e.BACKUP_DIR,
+      keep: e.BACKUP_KEEP,
+      s3: e.BACKUP_S3_URL ? { url: e.BACKUP_S3_URL.replace(/\/+$/, ''), keyId: e.BACKUP_S3_KEY_ID ?? '', secret: e.BACKUP_S3_SECRET ?? '', region: e.BACKUP_S3_REGION } : null,
+    },
   };
 }
