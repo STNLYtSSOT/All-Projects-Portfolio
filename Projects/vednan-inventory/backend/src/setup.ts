@@ -21,7 +21,7 @@ if (!input.success) {
 }
 
 const config = loadConfig();
-const handle = await connect(config.databaseUrl);
+const handle = await connect(config.databaseUrl, 4, 0);
 await migrate(handle, config.databaseUrl);
 const { db } = handle;
 

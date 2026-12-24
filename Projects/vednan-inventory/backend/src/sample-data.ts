@@ -92,10 +92,11 @@ export async function loadSampleData(db: Db, size: SampleSize, people: (typeof s
       FROM generate_series(0, ${size.invoices - 1}) n;
       CREATE TEMP TABLE t_line ON COMMIT DROP AS
       SELECT i.n, i.id AS invoice_id, i.d, i.register, l AS line_no, gen_random_uuid() AS id, gen_random_uuid() AS batch_id,
-        CASE WHEN i.register = 'medication' THEN (SELECT p.id FROM t_products p WHERE p.n = ${pick("'p' || i.n || '-' || l", size.products)}) END AS product_id,
+        p.id AS product_id,
         CASE i.register WHEN 'medication' THEN 100 + 10 * ${pick("'q' || i.n || '-' || l", 40)} WHEN 'general' THEN 1 + ${pick("'q' || i.n", 20)} ELSE 1 END AS qty,
         CASE i.register WHEN 'medication' THEN 0.20 + 0.05 * ${pick("'c' || i.n || '-' || l", 90)} WHEN 'general' THEN 10 + ${pick("'c' || i.n", 90)} ELSE 100 + 10 * ${pick("'c' || i.n", 90)} END::numeric(20,8) AS unit_cost
-      FROM t_inv i CROSS JOIN LATERAL generate_series(1, CASE WHEN i.register = 'medication' THEN 1 + ${pick("'l' || i.n", 4)} ELSE 1 END) l;
+      FROM t_inv i CROSS JOIN LATERAL generate_series(1, CASE WHEN i.register = 'medication' THEN 1 + ${pick("'l' || i.n", 4)} ELSE 1 END) l
+        LEFT JOIN t_products p ON i.register = 'medication' AND p.n = ${pick("'p' || i.n || '-' || l", size.products)};
       ANALYZE t_line;
       INSERT INTO invoices (id, register, supplier_id, invoice_no, invoice_date, status, subtotal, total, received_at, received_into_location_id, created_by, received_by, created_at, updated_at)
       SELECT i.id, i.register::register,

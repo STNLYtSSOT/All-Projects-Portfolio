@@ -15,7 +15,8 @@ export interface DbHandle {
   close: () => Promise<void>;
 }
 
-export async function connect(url: string, connections = 4): Promise<DbHandle> {
+/** `timeLimit` in seconds stops a query that would keep people waiting. Work that nobody waits for (loading, migrating, restoring) takes 0: no limit. */
+export async function connect(url: string, connections = 4, timeLimit = 60): Promise<DbHandle> {
   if (url.startsWith('pglite:')) {
     const { PGlite } = await import('@electric-sql/pglite');
     const { drizzle } = await import('drizzle-orm/pglite');
@@ -32,9 +33,9 @@ export async function connect(url: string, connections = 4): Promise<DbHandle> {
     connectionTimeoutMillis: 30_000,
     keepAlive: true,
     // Splitting one query over several processes, and compiling it first, cost more than they give
-    // on a database with a tenth of a processor and 256 MB of memory. Any query over a minute is stopped.
+    // on a database with a tenth of a processor and 256 MB of memory.
     onConnect: async (c) => {
-      await c.query("SET max_parallel_workers_per_gather = 0; SET jit = off; SET statement_timeout = '60s'");
+      await c.query(`SET max_parallel_workers_per_gather = 0; SET jit = off; SET statement_timeout = '${timeLimit}s'`);
     },
   });
   // The database closes idle connections when it restarts (for maintenance, say). Without this line

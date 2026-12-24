@@ -41,7 +41,7 @@ const rounds = args.people.split(',').map(Number);
 const [pauseMin, pauseMax] = args.pause.split('-').map(Number) as [number, number];
 const MARK = 'loadTest';
 
-const handle = await connect(config.databaseUrl);
+const handle = await connect(config.databaseUrl, 4, 0);
 const { db } = handle;
 const rowsOf = <T>(r: unknown) => (r as { rows: T[] }).rows;
 
