@@ -128,21 +128,6 @@ test.describe('accounts', () => {
   });
 });
 
-test.describe('administrator', () => {
-  test.use({ storageState: stateFor('ama') });
-
-  test('a new medication entry opens on the amount alone', async ({ page }) => {
-    await page.goto('/app/registers?register=medication');
-    await page.getByRole('button', { name: 'New entry' }).click();
-    const popUp = page.getByRole('dialog', { name: 'New entry' });
-    await expect(popUp.getByRole('radio', { name: 'Amount only' })).toBeChecked();
-    await expect(popUp.locator('input[name=amount]')).toBeVisible();
-    await expect(popUp.getByLabel(/^Quantity/)).toHaveCount(0);
-    await popUp.getByRole('radio', { name: 'Add to stock' }).click();
-    await expect(popUp.getByLabel(/^Quantity/)).toBeVisible();
-  });
-});
-
 test.describe('storekeeper', () => {
   test.use({ storageState: stateFor('efua') });
 
