@@ -33,11 +33,21 @@ export const notFound = (what: string) => new MockApiError('NOT_FOUND', 404, `${
 export const invalidState = (msg: string) => new MockApiError('INVALID_STATE', 409, msg);
 
 let counter = 0;
+/** While a saved change is replayed, it gets back the ids it was first given. */
+export const idTape: { replay: string[]; record: string[] | null } = { replay: [], record: null };
+
 /** Ids for rows created while the demo runs (seed data uses the seeded generator). */
 export function newId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-  counter += 1;
-  return `00000000-0000-4000-8000-${String(counter).padStart(12, '0')}`;
+  let id = idTape.replay.shift();
+  if (!id) {
+    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) id = crypto.randomUUID();
+    else {
+      counter += 1;
+      id = `00000000-0000-4000-8000-${String(counter).padStart(12, '0')}`;
+    }
+  }
+  idTape.record?.push(id);
+  return id;
 }
 
 export interface Ctx {
