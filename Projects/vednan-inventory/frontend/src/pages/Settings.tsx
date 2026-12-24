@@ -184,8 +184,8 @@ function UsersTab() {
               <tr>
                 <th>Name</th>
                 <th>Role</th>
-                <th>Sign-in</th>
-                <th>Last signed in</th>
+                <th className="hidden md:table-cell">Sign-in</th>
+                <th className="hidden lg:table-cell">Last signed in</th>
                 <th />
               </tr>
             </thead>
@@ -200,7 +200,7 @@ function UsersTab() {
                       <span className="text-muted block font-mono text-xs">{u.username}</span>
                     </td>
                     <td>{capitalise(u.role)}</td>
-                    <td className="text-sm">
+                    <td className="hidden text-sm md:table-cell">
                       {PASSWORD_ROLES.includes(u.role) ? (
                         <span className="inline-flex items-center gap-1">
                           <ShieldCheck className="size-3.5" /> Password{u.mfaEnabled ? ' + 2FA' : ''}
@@ -213,8 +213,9 @@ function UsersTab() {
                       {!u.isActive && <span className="badge badge-xs badge-soft badge-error ml-2">Disabled</span>}
                       {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <span className="badge badge-xs badge-soft badge-warning ml-2">Locked</span>}
                     </td>
-                    <td className="text-sm whitespace-nowrap">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}</td>
-                    <td className="text-right whitespace-nowrap">
+                    <td className="hidden text-sm whitespace-nowrap lg:table-cell">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}</td>
+                    <td className="text-right">
+                      <div className="flex flex-col items-end gap-0.5 whitespace-nowrap sm:flex-row sm:justify-end">
                       <button type="button" className="btn btn-ghost btn-xs" onClick={() => setDialog({ kind: 'edit', user: u })}>
                         <UserCog className="size-3.5" /> Edit
                       </button>
@@ -226,6 +227,7 @@ function UsersTab() {
                           <UserMinus className="size-3.5" /> {u.isActive ? 'Disable' : 'Enable'}
                         </button>
                       )}
+                      </div>
                     </td>
                   </tr>
                 );

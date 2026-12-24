@@ -5,6 +5,7 @@
  * - validates params, query and body with the contract's Zod schemas (400 on failure)
  * - validates its own response against the contract (500 if a mock drifts)
  */
+import { DEMO_JOURNAL_KEY } from '../lib/demo.ts';
 import { delay, http, HttpResponse } from 'msw';
 import { z } from 'zod';
 import {
@@ -43,7 +44,7 @@ export function rememberSession(username: string | null) {
  * saving ~7 MB of data we keep a short journal of the changes made in this browser tab
  * and replay them (with the same ids) when the page loads.
  */
-const JOURNAL_KEY = 'vednan-mock-journal';
+const JOURNAL_KEY = DEMO_JOURNAL_KEY;
 interface JournalEntry {
   name: EndpointName;
   params: Record<string, string>;

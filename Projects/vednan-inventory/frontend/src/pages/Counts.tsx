@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/forms/ReasonDialog.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
+import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { Field, Modal } from '../components/ui/form.tsx';
 import { PageHeader, Pager, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
@@ -216,6 +217,21 @@ function AdjustmentsTab() {
     onError: (err) => setError(isApiError(err) ? err.message : 'Could not approve.'),
   });
 
+  const actions = (a: Adjustment) => {
+    if (a.status !== 'pending' || !can('adjustments.approve')) return null;
+    const own = a.createdBy === me;
+    return (
+      <span className="inline-flex gap-1" title={own ? 'Someone else must approve your own request' : undefined}>
+        <button type="button" className="btn btn-xs btn-success btn-soft" disabled={own || approve.isPending} onClick={() => (setError(null), approve.mutate(a.id))}>
+          <Check className="size-3.5" /> Approve
+        </button>
+        <button type="button" className="btn btn-xs btn-ghost" disabled={own} onClick={() => setRejecting(a)}>
+          <X className="size-3.5" /> Reject
+        </button>
+      </span>
+    );
+  };
+
   return (
     <Panel
       bodyClass="p-0"
@@ -243,13 +259,41 @@ function AdjustmentsTab() {
       {error && <p className="alert alert-error alert-soft m-4 text-sm">{error}</p>}
       {list.isLoading ? (
         <TableSkeleton rows={4} />
+      ) : list.isError ? (
+        <div className="alert alert-error alert-soft m-4">{list.error.message}</div>
       ) : !list.data?.data.length ? (
-        <div className="text-muted flex flex-col items-center gap-2 px-6 py-14 text-center text-sm">
-          <ClipboardCheck className="size-8 opacity-50" />
-          {status === 'pending' ? 'Nothing waiting for approval.' : 'No adjustments here yet.'}
+        <div className="p-6">
+          <EmptyState
+            icon={ClipboardCheck}
+            title={status === 'pending' ? 'Nothing waiting for approval' : 'No adjustments here'}
+            text={status === 'pending' ? 'Write-offs and corrections that need a manager will appear here.' : 'Try another filter.'}
+          />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+          <ul className="divide-base-300 divide-y md:hidden">
+            {list.data.data.map((a) => (
+              <li key={a.id} className="space-y-1.5 px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{a.productName}</p>
+                    <p className="text-muted truncate text-xs">
+                      <span className="font-mono">{a.batchNo}</span> · {a.locationName} · {ADJUSTMENT_LABEL[a.type]}
+                    </p>
+                  </div>
+                  <p className={`font-display font-semibold tabular-nums ${a.qtyChange < 0 ? 'text-error' : 'text-success'}`}>{signed(a.qtyChange)}</p>
+                </div>
+                <p className="text-sm">{a.reason}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted text-xs">
+                    {a.requestedByName ?? 'Unknown'} · {formatDateTime(a.createdAt)}
+                  </span>
+                  {actions(a) ?? <span className={`badge badge-sm badge-soft ${APPROVAL_TONE[a.status]}`}>{APPROVAL_LABEL[a.status]}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
           <table className="table">
             <thead>
               <tr>
@@ -264,7 +308,6 @@ function AdjustmentsTab() {
             </thead>
             <tbody>
               {list.data.data.map((a) => {
-                const own = a.createdBy === me;
                 return (
                   <tr key={a.id}>
                     <td className="whitespace-nowrap">
@@ -289,16 +332,7 @@ function AdjustmentsTab() {
                       <span className={`badge badge-sm badge-soft ${APPROVAL_TONE[a.status]}`}>{APPROVAL_LABEL[a.status]}</span>
                     </td>
                     <td className="text-right whitespace-nowrap">
-                      {a.status === 'pending' && can('adjustments.approve') && (
-                        <span className="inline-flex gap-1" title={own ? 'Someone else must approve your own request' : undefined}>
-                          <button type="button" className="btn btn-xs btn-success btn-soft" disabled={own || approve.isPending} onClick={() => (setError(null), approve.mutate(a.id))}>
-                            <Check className="size-3.5" /> Approve
-                          </button>
-                          <button type="button" className="btn btn-xs btn-ghost" disabled={own} onClick={() => setRejecting(a)}>
-                            <X className="size-3.5" /> Reject
-                          </button>
-                        </span>
-                      )}
+                      {actions(a)}
                     </td>
                   </tr>
                 );
@@ -306,6 +340,7 @@ function AdjustmentsTab() {
             </tbody>
           </table>
         </div>
+        </>
       )}
       {list.data && list.data.total > 20 && (
         <div className="border-base-300 border-t p-3">
@@ -438,13 +473,34 @@ function CountsTab() {
     >
       {list.isLoading ? (
         <TableSkeleton rows={4} />
+      ) : list.isError ? (
+        <div className="alert alert-error alert-soft m-4">{list.error.message}</div>
       ) : !list.data?.data.length ? (
-        <div className="text-muted flex flex-col items-center gap-2 px-6 py-14 text-center text-sm">
-          <ClipboardList className="size-8 opacity-50" />
-          No stock counts yet.{can('counts.record') && ' Start one to check the shelves against the system.'}
+        <div className="p-6">
+          <EmptyState
+            icon={ClipboardList}
+            title={status ? 'No counts here' : 'No stock counts yet'}
+            text={can('counts.record') ? 'Start a count to check the shelves against the system.' : 'Counts started by the storekeeper will appear here.'}
+          />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+          <ul className="divide-base-300 divide-y md:hidden">
+            {list.data.data.map((c) => (
+              <li key={c.id}>
+                <Link to={`/app/counts/${c.id}`} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{c.locationName}</p>
+                    <p className="text-muted text-xs">
+                      {formatDateTime(c.createdAt)} · {c.linesCounted} of {c.lineCount} counted
+                    </p>
+                  </div>
+                  <CountStatusBadge status={c.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
           <table className="table">
             <thead>
               <tr>
@@ -482,6 +538,7 @@ function CountsTab() {
             </tbody>
           </table>
         </div>
+        </>
       )}
       {list.data && list.data.total > 20 && (
         <div className="border-base-300 border-t p-3">

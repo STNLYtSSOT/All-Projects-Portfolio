@@ -13,6 +13,7 @@ import { Panel } from '../components/ui/list.tsx';
 import { ExpiryBadge } from '../components/ui/StatusBadge.tsx';
 import { api } from '../lib/api.ts';
 import { formatDateTime, formatInt, plural, relativeDays, unitLabel } from '../lib/format.ts';
+import { CountUp } from '../components/ui/CountUp.tsx';
 import { app, ease } from '../lib/motion.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
@@ -21,15 +22,16 @@ function greeting(d = new Date()) {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-type Tile = { label: string; value: string; note: string; icon: LucideIcon; to?: string; tone?: 'warn' | 'bad' };
+type Tile = { label: string; value: string; /** Counts up to this figure. */ count?: { n: number; money?: boolean }; note: string; icon: LucideIcon; to?: string; tone?: 'warn' | 'bad' };
 
 function tiles(k: DashboardSummary['kpis'], canStock: boolean, canMoney: boolean): Tile[] {
   const below = k.itemsBelowReorder + k.itemsOutOfStock;
   const out: Tile[] = [
-    { label: 'Stock value', value: formatGHS(k.stockValue), note: `${plural(k.productCount, 'product')} · ${plural(k.batchCount, 'batch', 'batches')}`, icon: Boxes, to: canStock ? '/app/stock' : undefined },
+    { label: 'Stock value', value: formatGHS(k.stockValue), count: { n: Number(k.stockValue), money: true }, note: `${plural(k.productCount, 'product')} · ${plural(k.batchCount, 'batch', 'batches')}`, icon: Boxes, to: canStock ? '/app/stock' : undefined },
     {
       label: 'Needs reordering',
       value: formatInt(below),
+      count: { n: below },
       note: k.itemsOutOfStock ? `${formatInt(k.itemsOutOfStock)} out of stock` : 'None out of stock',
       icon: AlertTriangle,
       to: canStock ? '/app/stock?status=low' : undefined,
@@ -38,13 +40,14 @@ function tiles(k: DashboardSummary['kpis'], canStock: boolean, canMoney: boolean
     {
       label: 'Expiring ≤ 30 days',
       value: formatInt(k.expiringIn30Days),
+      count: { n: k.expiringIn30Days },
       note: k.expiredWithStock ? `${plural(k.expiredWithStock, 'expired batch', 'expired batches')} on shelf` : 'Nothing expired on shelf',
       icon: CalendarClock,
       tone: k.expiredWithStock ? 'bad' : k.expiringIn30Days ? 'warn' : undefined,
     },
   ];
   if (canMoney)
-    out.push({ label: 'Pending cheques', value: formatGHS(k.pendingCheques.amount), note: plural(k.pendingCheques.count, 'cheque'), icon: Banknote, to: '/app/payments' });
+    out.push({ label: 'Pending cheques', value: formatGHS(k.pendingCheques.amount), count: { n: Number(k.pendingCheques.amount), money: true }, note: plural(k.pendingCheques.count, 'cheque'), icon: Banknote, to: '/app/payments' });
   return out;
 }
 
@@ -58,7 +61,9 @@ function KpiTile({ t, i }: { t: Tile; i: number }) {
           <t.icon className="size-4" strokeWidth={1.5} />
         </span>
       </div>
-      <p className="font-display text-2xl font-semibold tabular-nums">{t.value}</p>
+      <p className="font-display text-2xl font-semibold tabular-nums">
+        {t.count ? <CountUp value={t.count.n} format={t.count.money ? (n) => formatGHS(n.toFixed(2)) : (n) => formatInt(Math.round(n))} duration={0.9} /> : t.value}
+      </p>
       <span className={`w-fit rounded-full px-2 py-0.5 text-xs ${t.tone === 'bad' ? 'bg-error/15 text-error' : t.tone === 'warn' ? 'bg-warning/20' : 'bg-primary/35'}`}>{t.note}</span>
     </div>
   );
