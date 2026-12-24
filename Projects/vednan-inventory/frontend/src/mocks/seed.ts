@@ -229,6 +229,18 @@ export function createSeedDb(today = isoToday()): MockDb {
   let chequeNo = 104200;
   let invoiceNo = 5100;
 
+  /**
+   * A random number from 1000 to 9999 behind a prefix, drawn again if `owner` already has it.
+   * Repeats are refused, as in the real app, and one here would stop the whole demo from opening.
+   */
+  const usedCodes = new Set<string>();
+  const newCode = (owner: string, prefix: string): string => {
+    const code = `${prefix}${r.int(1000, 9999)}`;
+    if (usedCodes.has(`${owner}|${code}`)) return newCode(owner, prefix);
+    usedCodes.add(`${owner}|${code}`);
+    return code;
+  };
+
   /** Pay an invoice the way the clinic would: older ones in full, recent ones less so. */
   const settle = (ctx: Ctx, invoiceId: string, total: string, date: string, ageDays: number) => {
     const roll = r.next();
@@ -294,7 +306,7 @@ export function createSeedDb(today = isoToday()): MockDb {
               description: [p.name, p.strength].filter(Boolean).join(' '),
               qty: Math.max(level * 2, 10),
               unitCost: cost.toFixed(2),
-              batchNo: `${p.name.slice(0, 3).toUpperCase()}${r.int(1000, 9999)}`,
+              batchNo: newCode(p.id, p.name.slice(0, 3).toUpperCase()),
               expiryDate: addDays(date, shelfDays),
             };
           }),
@@ -351,7 +363,7 @@ export function createSeedDb(today = isoToday()): MockDb {
       const inv = createInvoice(c, {
         register: 'general',
         supplierId: sup.id,
-        invoiceNo: `G-${r.int(1000, 9999)}`,
+        invoiceNo: newCode(sup.id, 'G-'),
         invoiceDate: date,
         notes: null,
         payments: [],

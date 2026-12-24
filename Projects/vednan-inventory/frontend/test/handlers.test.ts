@@ -90,6 +90,12 @@ describe('coverage', () => {
     const b = resetDb('2026-12-12');
     expect(b.invoices.slice(0, 5).map((i) => i.id)).toEqual(ids);
   });
+
+  it('opens on any date', { timeout: 60_000 }, () => {
+    // The sample figures depend on today's date. On 1, 18 and 24 December 2026 a batch or invoice
+    // number was once drawn twice, and nobody could sign in to the demo.
+    for (const d of ['2026-12-01', '2026-12-18', '2026-12-24', '2026-12-25', '2027-02-28', '2027-07-01', '2028-02-29']) expect(resetDb(d).today).toBe(d);
+  });
 });
 
 describe('auth and roles', () => {
