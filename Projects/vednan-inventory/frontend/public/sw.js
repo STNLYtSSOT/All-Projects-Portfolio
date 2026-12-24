@@ -1,6 +1,7 @@
 /*
- * Service worker for the real app: makes it open quickly, and shows offline.html when there
- * is no connection.
+ * Service worker for the real app: makes it open quickly, shows offline.html when there is no
+ * connection, and shows the notifications the server sends (backend/src/lib/push.ts), also when
+ * the app is closed.
  *
  * It keeps only the app's own code and pictures. Anything else, above all /api with the
  * clinic's records and sign-in, is never looked at here: it goes straight to the server and
@@ -60,4 +61,47 @@ self.addEventListener('fetch', (event) => {
     // Pictures keep their name when replaced, so the newest wins while there is a connection.
     event.respondWith(fromNetwork(event).catch(() => caches.match(request).then((kept) => kept ?? Response.error())));
   }
+});
+
+/* ---------- Notifications ---------- */
+
+self.addEventListener('push', (event) => {
+  let note = {};
+  try {
+    note = event.data?.json() ?? {};
+  } catch {
+    /* shown with the words below */
+  }
+  // Something must always be shown: an iPhone takes the permission back after a silent message.
+  event.waitUntil(
+    self.registration.showNotification(note.title ?? 'Vednan', {
+      body: note.body ?? 'Something needs attention. Open the app to see it.',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      timestamp: note.at ?? Date.now(),
+      data: { url: note.url ?? '/app' },
+      actions: [
+        { action: 'view', title: 'View now' },
+        { action: 'dismiss', title: 'Dismiss' },
+      ],
+      ...(note.tag ? { tag: note.tag, renotify: true } : {}),
+    }),
+  );
+});
+
+async function show(path) {
+  // Only pages of this app, whatever the message says.
+  const url = new URL(path, self.location.origin);
+  const page = url.origin === self.location.origin ? url.pathname + url.search : '/app';
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const open = windows.find((w) => w.visibilityState === 'visible') ?? windows[0];
+  if (!open) return self.clients.openWindow(page);
+  // The open app goes there by itself, so that it can ask first when something is being typed (lib/phone-alerts.ts).
+  const shown = await open.focus().catch(() => open);
+  shown.postMessage({ type: 'open-page', page });
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  if (event.action !== 'dismiss') event.waitUntil(show(event.notification.data?.url ?? '/app'));
 });

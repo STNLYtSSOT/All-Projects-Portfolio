@@ -23,6 +23,7 @@ import { TestSiteStrip } from '../TestSiteStrip.tsx';
 import { RenewalNotice } from '../WebAddress.tsx';
 import { UndoToast } from '../UndoToast.tsx';
 import { NAV, type NavItem } from './nav.ts';
+import { PhoneAlertsRow } from './PhoneAlertsRow.tsx';
 
 const DRAWER_ID = 'app-drawer';
 
@@ -163,6 +164,7 @@ function AlertsBell() {
   const places = useQuery({ queryKey: ['alerts', 'places'], queryFn: () => api('placeStockAlerts'), enabled, staleTime: 60_000 });
   const exp = useQuery({ queryKey: ['alerts', 'expiring', 30], queryFn: () => api('expiringAlerts', { query: { days: 30 } }), enabled, staleTime: 60_000 });
   const reduce = useReducedMotion();
+  const [installOpen, setInstallOpen] = useState(false);
   if (!enabled) return null;
   const items = [
     ...(low.data ?? []).map((a) => ({ key: `l-${a.productId}`, title: a.productName, note: a.onHand <= 0 ? 'Out of stock' : `${a.onHand} left, reorder at ${a.reorderLevel}`, tone: a.onHand <= 0 ? 'badge-error' : 'badge-warning' })),
@@ -170,36 +172,41 @@ function AlertsBell() {
     ...(exp.data ?? []).map((a) => ({ key: `e-${a.batchId}`, title: `${a.productName} · ${a.batchNo}`, note: a.daysToExpiry < 0 ? 'Expired' : `Expires in ${a.daysToExpiry} days`, tone: a.daysToExpiry < 0 ? 'badge-error' : 'badge-warning' })),
   ];
   return (
-    <div className="dropdown dropdown-end">
-      <button type="button" tabIndex={0} className="btn btn-ghost btn-circle btn-sm relative" aria-label={`Alerts: ${items.length}`}>
-        <Bell className="size-4.5" strokeWidth={1.6} />
-        {items.length > 0 && (
-          <motion.span
-            initial={reduce ? false : { scale: 0.6 }}
-            animate={{ scale: [1.25, 1] }}
-            transition={{ duration: 0.4 }}
-            className="bg-error text-error-content absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold"
-          >
-            {items.length}
-          </motion.span>
-        )}
-      </button>
-      <div tabIndex={0} className="dropdown-content border-base-300 bg-base-100 z-30 mt-3 w-80 rounded-2xl max-sm:-right-10 max-sm:w-[calc(100vw-2rem)] border p-2 shadow-xl">
-        <p className="text-muted px-2 pt-1 pb-2 font-mono text-[10px] tracking-widest uppercase">Needs attention</p>
-        {items.length === 0 ? (
-          <p className="text-muted px-2 pb-3 text-sm">Nothing to act on. Stock and expiry dates look fine.</p>
-        ) : (
-          <ul className="max-h-80 overflow-y-auto">
-            {items.map((i) => (
-              <li key={i.key} className="hover:bg-base-200 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm">
-                <span className="truncate">{i.title}</span>
-                <span className={`badge badge-soft badge-sm shrink-0 ${i.tone}`}>{i.note}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+    <>
+      <div className="dropdown dropdown-end">
+        <button type="button" tabIndex={0} className="btn btn-ghost btn-circle btn-sm relative" aria-label={`Alerts: ${items.length}`}>
+          <Bell className="size-4.5" strokeWidth={1.6} />
+          {items.length > 0 && (
+            <motion.span
+              initial={reduce ? false : { scale: 0.6 }}
+              animate={{ scale: [1.25, 1] }}
+              transition={{ duration: 0.4 }}
+              className="bg-error text-error-content absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold"
+            >
+              {items.length}
+            </motion.span>
+          )}
+        </button>
+        <div tabIndex={0} className="dropdown-content border-base-300 bg-base-100 z-30 mt-3 w-80 rounded-2xl max-sm:-right-10 max-sm:w-[calc(100vw-2rem)] border p-2 shadow-xl">
+          <p className="text-muted px-2 pt-1 pb-2 font-mono text-[10px] tracking-widest uppercase">Needs attention</p>
+          {items.length === 0 ? (
+            <p className="text-muted px-2 pb-3 text-sm">Nothing to act on. Stock and expiry dates look fine.</p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto">
+              {items.map((i) => (
+                <li key={i.key} className="hover:bg-base-200 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm">
+                  <span className="truncate">{i.title}</span>
+                  <span className={`badge badge-soft badge-sm shrink-0 ${i.tone}`}>{i.note}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <PhoneAlertsRow onInstall={() => setInstallOpen(true)} />
+        </div>
       </div>
-    </div>
+      {/* Not inside the panel, which closes as soon as something else gets the focus. */}
+      <InstallDialog forAlerts open={installOpen} onClose={() => setInstallOpen(false)} />
+    </>
   );
 }
 

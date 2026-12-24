@@ -754,6 +754,11 @@ export const handlers = {
   lowStockAlerts: route('lowStockAlerts', ({ db }) => V.lowStock(db)),
   placeStockAlerts: route('placeStockAlerts', ({ db }) => V.placeAlerts(db)),
   expiringAlerts: route('expiringAlerts', ({ db, query }) => V.expiring(db, query.days, query.includeExpired === 'true')),
+  // The demo has no server to send anything, so its bell leaves this out (lib/phone-alerts.ts).
+  phoneAlerts: route('phoneAlerts', () => ({ publicKey: 'A'.repeat(87), on: false })),
+  turnOnPhoneAlerts: route('turnOnPhoneAlerts', () => ({ ok: true })),
+  turnOffPhoneAlerts: route('turnOffPhoneAlerts', () => ({ ok: true })),
+  testPhoneAlerts: route('testPhoneAlerts', () => ({ ok: true })),
   dashboardSummary: route('dashboardSummary', ({ db }) => {
     const levels = onHandMap(db);
     const products = db.products.filter((p) => p.isActive).map((p) => V.productView(db, p.id, levels));

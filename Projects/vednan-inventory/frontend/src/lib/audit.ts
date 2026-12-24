@@ -125,6 +125,7 @@ function changed(e: AuditEntry) {
     if (a.passwordChanged) return 'changed their own password';
     if (a.recoveryCodeUsed) return 'used a recovery code to sign in';
     if (a.mfaEnabled === true && !e.before) return 'set up the authenticator app';
+    if (typeof a.phoneAlerts === 'boolean') return `switched phone notifications ${a.phoneAlerts ? 'on' : 'off'}`;
   }
   if (e.entity === 'product' && 'minLevel' in a) return join(`changed the minimum stock of ${named(e, e.entityId) ?? 'a product'}`, whom('at', named(e, a.locationId)));
   if (e.entity === 'settings' && !same(e.before?.webAddressExpiresOn, a.webAddressExpiresOn)) return 'entered a new expiry date for the web address';
