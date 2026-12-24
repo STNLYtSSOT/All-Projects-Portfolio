@@ -18,7 +18,7 @@ import { openBackup, restoreBackup, saveBackup } from './lib/backup.ts';
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { yes: { type: 'boolean' } } });
 const [command, file] = positionals;
 const config = loadConfig();
-const handle = await connect(config.databaseUrl);
+const handle = await connect(config.databaseUrl, 4, 0);
 await migrate(handle, config.databaseUrl);
 try {
   if (command === 'backup') {

@@ -9,10 +9,13 @@ import { runRenewalReminder } from './modules/renewal-reminder.ts';
 import { fillTestSite } from './sample-data.ts';
 
 const config = loadConfig();
+// A database change may take minutes on years of records, so starting up has no time limit.
+const starting = await connect(config.databaseUrl, 2, 0);
+await backupBeforeUpdate(starting.db, config, console.log);
+await migrate(starting, config.databaseUrl);
+if (config.samplePassword && (await fillTestSite(starting.db, config.samplePassword))) console.log('Sample records loaded: this is the test site');
+await starting.close();
 const handle = await connect(config.databaseUrl, config.databaseConnections);
-await backupBeforeUpdate(handle.db, config, console.log);
-await migrate(handle, config.databaseUrl);
-if (config.samplePassword && (await fillTestSite(handle.db, config.samplePassword))) console.log('Sample records loaded: this is the test site');
 const app = await buildApp({ db: handle.db, config });
 
 // The daily alert email: checked every 10 minutes, sent once a day after DIGEST_HOUR.
