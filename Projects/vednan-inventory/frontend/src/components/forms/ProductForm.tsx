@@ -60,9 +60,9 @@ export function ProductFormModal({ open, onClose, product, onSaved }: { open: bo
         </>
       }
     >
-      <form id="product-form" noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-        {formError && <div className="alert alert-error alert-soft sm:col-span-2">{formError}</div>}
-        <Field label="Name" error={e.name?.message} className="sm:col-span-2">
+      <form id="product-form" noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid grid-cols-2 gap-4 max-sm:gap-3">
+        {formError && <div className="alert alert-error alert-soft col-span-2">{formError}</div>}
+        <Field label="Name" error={e.name?.message} className="col-span-2">
           <input className="input w-full" {...register('name')} placeholder="Paracetamol" autoFocus />
         </Field>
         <Field label="Generic name" error={e.genericName?.message}>
@@ -116,10 +116,10 @@ export function ProductFormModal({ open, onClose, product, onSaved }: { open: bo
         <Field label="Brand" error={e.brand?.message}>
           <input className="input w-full" {...register('brand')} placeholder="Optional" />
         </Field>
-        <Field label="Storage notes" error={e.storageNotes?.message} className="sm:col-span-2">
+        <Field label="Storage notes" error={e.storageNotes?.message} className="col-span-2">
           <input className="input w-full" {...register('storageNotes')} placeholder="e.g. Keep between 2 and 8 °C" />
         </Field>
-        <label className="label cursor-pointer gap-3 sm:col-span-2">
+        <label className="label cursor-pointer gap-3 col-span-2">
           <input type="checkbox" className="checkbox checkbox-sm" {...register('isControlled')} />
           <span className="text-base-content text-sm">Controlled drug (tracked more strictly)</span>
         </label>

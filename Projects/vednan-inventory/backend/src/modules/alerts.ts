@@ -2,16 +2,14 @@
  * Low-stock and expiry alerts, and the daily email that sends them.
  *
  * The email goes once a day to the addresses in Settings, only when
- * "Email low-stock alerts" is on and there is something to report. Mail is sent
- * through Resend's HTTP API when RESEND_API_KEY is set (free for 100 a day);
- * without it the email is written to the server log instead, so nothing breaks
- * in development.
+ * "Email low-stock alerts" is on and there is something to report.
  */
 import { daysUntil, expiryStatus, multiplyMoney, suggestedOrderQty, type ExpiryAlert, type LowStockAlert, type PlaceStockAlert } from '@vednan/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import { schema as s, type Db } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
+import { esc, type Email, type Mailer } from '../lib/mail.ts';
 import { todayOf } from '../lib/paging.ts';
 import { productViews } from './catalogue.ts';
 import { placeAlerts } from './places.ts';
@@ -87,15 +85,7 @@ export const alertHandlers: Handlers = {
 
 /* ---------- Daily email ---------- */
 
-const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const fmtDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-
-export interface Email {
-  to: string[];
-  subject: string;
-  text: string;
-  html: string;
-}
 
 export async function buildDigest(db: Db, now: Date): Promise<Email | null> {
   const settings = await loadSettings(db);
@@ -135,20 +125,6 @@ ${section(`Expiring within ${days} days`, soon.map(expLine))}
 <p style="font-size:12px;color:#6b625a;margin-top:28px">You get this because your address is listed under Users &amp; settings. An administrator can turn it off there.</p>
 </div>`;
   return { to: settings.alertEmails, subject, text, html };
-}
-
-export type Mailer = (email: Email) => Promise<void>;
-
-export function mailerFor(config: Config, log: (msg: string) => void): Mailer {
-  if (!config.resendApiKey) return async (e) => log(`Email not sent (RESEND_API_KEY is not set). To: ${e.to.join(', ')}. Subject: ${e.subject}\n${e.text}`);
-  return async (e) => {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${config.resendApiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: config.mailFrom, to: e.to, subject: e.subject, text: e.text, html: e.html }),
-    });
-    if (!res.ok) throw new Error(`Email service answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  };
 }
 
 const LAST_SENT_KEY = 'dailyDigestLastSent';

@@ -5,8 +5,10 @@
  */
 import { formatGHS, toPesewas, type MonthlySpend } from '@vednan/shared';
 import { BarChart3, Table2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { formatGHSShort, formatMonth } from '../../lib/format.ts';
+import { usePhone } from '../../lib/phone.ts';
 
 const SERIES = [
   { key: 'medication', label: 'Medication', color: 'var(--color-series-1)' },
@@ -68,21 +70,25 @@ interface SpendChartProps {
   large?: boolean;
   /** Clicking the graph or the table, but not the buttons above it. */
   onOpen?: () => void;
+  /** The period picker. A phone puts it on one line with the buttons. */
+  picker?: ReactNode;
 }
 
-export function SpendChart({ data, period, view, onView, large, onOpen }: SpendChartProps) {
+export function SpendChart({ data, period, view, onView, large, onOpen, picker }: SpendChartProps) {
+  const phone = usePhone();
   const rows: Row[] = data.map((m) => ({
     month: m.month,
-    label: isYear(m.month) ? m.month : formatMonth(m.month),
+    label: isYear(m.month) ? m.month : phone ? formatMonth(m.month).slice(0, 3) : formatMonth(m.month),
     medication: toPesewas(m.medication) / 100,
     general: toPesewas(m.general) / 100,
     service: toPesewas(m.service) / 100,
     total: toPesewas(m.total) / 100,
   }));
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Legend">
+    <div className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-3">
+      {picker}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 max-sm:contents">
+        <ul className={`flex flex-wrap gap-x-4 gap-y-1 text-sm max-sm:gap-x-3 max-sm:text-xs ${picker ? 'max-sm:order-3 max-sm:col-span-2' : 'max-sm:order-1'}`} aria-label="Legend">
           {SERIES.map((s) => (
             <li key={s.key} className="flex items-center gap-2">
               <span className="size-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />
@@ -90,22 +96,22 @@ export function SpendChart({ data, period, view, onView, large, onOpen }: SpendC
             </li>
           ))}
         </ul>
-        <div className="join" role="group" aria-label="View">
-          <button type="button" className={`btn btn-xs join-item ${view === 'chart' ? 'btn-active' : ''}`} onClick={() => onView('chart')} aria-pressed={view === 'chart'}>
+        <div className="join max-sm:order-1 max-[24rem]:[&_svg]:hidden" role="group" aria-label="View">
+          <button type="button" className={`btn btn-xs join-item max-sm:btn-sm max-sm:px-2.5 ${view === 'chart' ? 'btn-active' : ''}`} onClick={() => onView('chart')} aria-pressed={view === 'chart'}>
             <BarChart3 className="size-3.5" /> Chart
           </button>
-          <button type="button" className={`btn btn-xs join-item ${view === 'table' ? 'btn-active' : ''}`} onClick={() => onView('table')} aria-pressed={view === 'table'}>
+          <button type="button" className={`btn btn-xs join-item max-sm:btn-sm max-sm:px-2.5 ${view === 'table' ? 'btn-active' : ''}`} onClick={() => onView('table')} aria-pressed={view === 'table'}>
             <Table2 className="size-3.5" /> Table
           </button>
         </div>
       </div>
       {view === 'chart' ? (
-        <div className={`${large ? 'h-[calc(86dvh-15rem)] min-h-64' : 'h-64'} ${onOpen ? 'cursor-pointer' : ''}`} onClick={onOpen} role="img" aria-label={`Spend${period ? ` for ${period}` : ''}, stacked by register. Switch to table view for exact figures.`}>
+        <div className={`max-sm:order-4 max-sm:col-span-2 ${large ? 'h-[calc(86dvh-15rem)] min-h-64' : 'h-56 sm:h-64'} ${onOpen ? 'cursor-pointer' : ''}`} onClick={onOpen} role="img" aria-label={`Spend${period ? ` for ${period}` : ''}, stacked by register. Switch to table view for exact figures.`}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
               <CartesianGrid vertical={false} stroke="var(--color-base-300)" strokeDasharray="0" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--color-muted)', fontSize: 11 }} interval={0} tickMargin={8} />
-              <YAxis tickLine={false} axisLine={false} width={56} tick={{ fill: 'var(--color-muted)', fontSize: 11 }} tickFormatter={(v: number) => formatGHSShort(v)} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--color-muted)', fontSize: phone ? 10 : 11 }} interval={0} tickMargin={8} />
+              <YAxis tickLine={false} axisLine={false} width={phone ? 34 : 56} tick={{ fill: 'var(--color-muted)', fontSize: phone ? 10 : 11 }} tickFormatter={(v: number) => (phone ? formatGHSShort(v).replace('GH₵', '') : formatGHSShort(v))} />
               <Tooltip content={SpendTooltip} cursor={{ fill: 'var(--color-base-200)' }} />
               {SERIES.map((s) => (
                 <Bar key={s.key} dataKey={s.key} name={s.label} stackId="spend" maxBarSize={72} fill={s.color} shape={Segment} isAnimationActive animationDuration={600} />
@@ -114,8 +120,8 @@ export function SpendChart({ data, period, view, onView, large, onOpen }: SpendC
           </ResponsiveContainer>
         </div>
       ) : (
-        <div className={`${large ? '' : 'max-h-64 overflow-auto'} ${onOpen ? 'cursor-pointer' : ''}`} onClick={onOpen}>
-          <table className="table-sm table">
+        <div className={`max-sm:order-4 max-sm:col-span-2 max-sm:-mx-4 max-sm:overflow-x-auto ${large ? '' : 'max-h-64 overflow-auto'} ${onOpen ? 'cursor-pointer' : ''}`} onClick={onOpen}>
+          <table className="table-sm phone-pin-first table">
             <thead className="bg-base-100 sticky top-0">
               <tr>
                 <th>{data[0] && isYear(data[0].month) ? 'Year' : 'Month'}</th>

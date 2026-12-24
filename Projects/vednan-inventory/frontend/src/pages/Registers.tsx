@@ -4,13 +4,13 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatGHS, REGISTERS, toPesewas, type InvoiceDetail, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
-import { BookOpenText, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, Plus, X } from 'lucide-react';
+import { BookOpenText, CheckCircle2, FileSpreadsheet, FileText, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PurchaseForm } from '../components/forms/PurchaseForm.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
-import { PageHeader, Pager, Panel, SearchField, Segmented, SortHeader, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { PageHeader, Pager, Panel, PhoneFilters, SearchField, Segmented, SortHeader, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { PopUp } from '../components/ui/PopUp.tsx';
 import { InvoiceStatusBadge, PaymentStateBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
@@ -103,7 +103,7 @@ function RegistersScreen() {
         }
       />
 
-      <div role="tablist" className="tabs tabs-border mb-4">
+      <div role="tablist" className="tabs tabs-border mb-4 max-sm:scroll-row max-sm:-mx-4 max-sm:flex-nowrap max-sm:px-2 max-sm:whitespace-nowrap max-sm:[&>.tab]:px-2.5">
         {REGISTERS.map((r) => (
           <button key={r} type="button" role="tab" aria-selected={r === register} className={`tab ${r === register ? 'tab-active' : ''}`} onClick={() => set({ register: r === 'medication' ? undefined : r, status: undefined })}>
             {REGISTER_LABEL[r]}
@@ -112,28 +112,30 @@ function RegistersScreen() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search supplier, item, cheque no., bank…" />
+        <SearchField beside value={values.q} onChange={(q) => set({ q })} placeholder={register === 'service' ? 'Search description, cheque no., bank…' : 'Search supplier, item, cheque no., bank…'} />
         <Segmented<PaymentState>
           label="Payment"
           value={pay}
           onChange={(p) => set({ pay: p })}
           options={[{ value: undefined, label: 'All' }, ...(['unpaid', 'part_paid', 'paid'] as const).map((p) => ({ value: p, label: PAYMENT_STATE_LABEL[p] }))]}
         />
-        <div className="flex items-center gap-2">
-          <input type="date" className="input input-sm w-36" aria-label="From" value={values.from ?? ''} max={values.to} onChange={(e) => set({ from: e.target.value || undefined })} />
-          <span className="text-muted text-sm">to</span>
-          <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined })} />
-        </div>
-        <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
-          <option value="">{register === 'medication' ? 'Any status' : 'Entries'}</option>
-          {register === 'medication' && (
-            <>
-              <option value="draft">Waiting to receive</option>
-              <option value="received">Received</option>
-            </>
-          )}
-          <option value="voided">Deleted</option>
-        </select>
+        <PhoneFilters on={[values.from, values.to, status].filter(Boolean).length}>
+          <div className="flex items-center gap-2">
+            <input type="date" className="input input-sm w-36 max-sm:min-w-0 max-sm:flex-1" aria-label="From" value={values.from ?? ''} max={values.to} onChange={(e) => set({ from: e.target.value || undefined })} />
+            <span className="text-muted text-sm">to</span>
+            <input type="date" className="input input-sm w-36 max-sm:min-w-0 max-sm:flex-1" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined })} />
+          </div>
+          <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
+            <option value="">{register === 'medication' ? 'Any status' : 'Entries'}</option>
+            {register === 'medication' && (
+              <>
+                <option value="draft">Waiting to receive</option>
+                <option value="received">Received</option>
+              </>
+            )}
+            <option value="voided">Deleted</option>
+          </select>
+        </PhoneFilters>
       </div>
 
       <Panel bodyClass="p-0" className="overflow-hidden">
@@ -165,7 +167,7 @@ function RegistersScreen() {
                     <SortHeader field="invoiceDate" sort={values.sort ?? '-invoiceDate'} onSort={(sort) => set({ sort })}>
                       Date
                     </SortHeader>
-                    <th>{register === 'service' ? 'Paid to' : 'Supplier'}</th>
+                    <th>{register === 'service' ? 'Description' : 'Supplier'}</th>
                     <SortHeader field="total" sort={values.sort} onSort={(sort) => set({ sort })} align="right">
                       Amount
                     </SortHeader>
@@ -187,8 +189,8 @@ function RegistersScreen() {
                         <span className="text-muted block font-mono text-xs no-underline">{i.invoiceNo ?? '—'}</span>
                       </td>
                       <td className="max-w-48">
-                        <span className="block truncate">{i.supplierName ?? '—'}</span>
-                        <span className="text-muted block truncate text-xs">{i.summary}</span>
+                        <span className="block truncate">{i.supplierName ?? i.summary}</span>
+                        {i.supplierName && <span className="text-muted block truncate text-xs">{i.summary}</span>}
                       </td>
                       <td className="text-right whitespace-nowrap tabular-nums">
                         {formatGHS(i.total)}
@@ -221,22 +223,24 @@ function RegistersScreen() {
             <ul className="divide-base-300 divide-y md:hidden">
               {rows.map((i) => (
                 <li key={i.id}>
-                  <Link to={`/app/registers/${i.id}`} className="active:bg-base-200 flex items-center gap-3 px-4 py-3">
-                    <div className="min-w-0 flex-1">
+                  <Link to={`/app/registers/${i.id}`} className={`active:bg-base-200 block px-4 py-3 ${i.status === 'voided' ? 'text-muted' : ''}`}>
+                    <div className="flex items-baseline justify-between gap-2 text-[15px]">
                       <p className="truncate font-medium">{i.supplierName ?? i.summary}</p>
-                      <p className="text-muted truncate text-xs">
-                        {formatDate(i.invoiceDate)} · {i.summary}
-                      </p>
-                      {i.payments.length > 0 && (
-                        <p className="text-muted truncate text-xs">{i.payments.map((p) => [METHOD_LABEL[p.method], p.bankName, p.chequeNo].filter(Boolean).join(' ')).join(' · ')}</p>
-                      )}
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <p className="font-display shrink-0 font-semibold tabular-nums">{formatGHS(i.total)}</p>
+                    </div>
+                    <div className="mt-0.5 flex items-end justify-between gap-3">
+                      <div className="text-muted min-w-0 text-xs">
+                        <p className="truncate">
+                          {formatDate(i.invoiceDate)}
+                          {i.supplierName && ` · ${i.summary}`}
+                        </p>
+                        {i.payments.length > 0 && <p className="mt-0.5 truncate">{i.payments.map((p) => [METHOD_LABEL[p.method], p.bankName, p.chequeNo].filter(Boolean).join(' ')).join(' · ')}</p>}
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
                         {i.status !== 'voided' && <PaymentStateBadge state={i.paymentState} />}
                         {i.status !== 'received' && <InvoiceStatusBadge status={i.status} />}
                       </div>
                     </div>
-                    <p className="font-display font-semibold tabular-nums">{formatGHS(i.total)}</p>
-                    <ChevronRight className="text-muted size-4" />
                   </Link>
                 </li>
               ))}

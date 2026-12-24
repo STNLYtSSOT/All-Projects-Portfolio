@@ -2,10 +2,12 @@
  * Sign-in: password + authenticator code for Admin and Manager (opens first, as only
  * administrators use the app), or a 6-digit PIN for desk roles on approved devices.
  */
+import { InstallDialog } from '../components/InstallDialog.tsx';
+import { useInstall } from '../lib/install.ts';
 import { useLightOnly } from '../lib/theme.ts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Username, type LoginRequest } from '@vednan/shared';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, Smartphone } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
@@ -14,6 +16,7 @@ import { z } from 'zod';
 import { Logo, LogoFull } from '../components/ui/Logo.tsx';
 import { PinInput } from '../components/ui/PinInput.tsx';
 import { isApiError } from '../lib/api.ts';
+import { useBotCheck } from '../lib/bot-check.ts';
 import { app, ease } from '../lib/motion.ts';
 import { useLogin, useSession } from '../lib/session.tsx';
 
@@ -34,6 +37,7 @@ function messageFor(err: unknown, method: Method): string {
   if (isApiError(err, 'ACCOUNT_LOCKED')) return 'Too many wrong attempts. The account is locked for 15 minutes, and your administrator has been told.';
   if (isApiError(err, 'ACCOUNT_DISABLED')) return 'Your access has been removed. Ask an administrator.';
   if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator.';
+  if (isApiError(err, 'BOT_CHECK')) return 'The security check did not go through. Try again. If it keeps happening, reload the page or turn off your ad blocker.';
   if (isApiError(err, 'RATE_LIMITED')) return 'Too many attempts from this network. Wait a minute and try again.';
   if (isApiError(err, 'INVALID_CREDENTIALS') && err.fields.totp) return 'That code is not right. Codes change every 30 seconds; try the newest one.';
   if (isApiError(err, 'INVALID_CREDENTIALS')) return method === 'pin' ? 'Wrong username or PIN.' : 'Wrong username or password.';
@@ -41,11 +45,15 @@ function messageFor(err: unknown, method: Method): string {
 }
 
 export function SignInPage() {
+  const install = useInstall();
+  const [installOpen, setInstallOpen] = useState(false);
   useLightOnly();
   const { data: session } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const login = useLogin();
+  const bot = useBotCheck();
+  const [checking, setChecking] = useState(false);
   const [method, setMethod] = useState<Method>('password');
   const [pin, setPin] = useState('');
   const [totp, setTotp] = useState('');
@@ -66,7 +74,9 @@ export function SignInPage() {
   const submit = async (body: LoginRequest) => {
     setError(null);
     try {
-      await login.mutateAsync(body);
+      setChecking(true);
+      const botToken = await bot.take().finally(() => setChecking(false));
+      await login.mutateAsync(botToken ? { ...body, botToken } : body);
       navigate(from, { replace: true });
     } catch (err) {
       if (isApiError(err, 'MFA_REQUIRED')) {
@@ -112,7 +122,7 @@ export function SignInPage() {
     form.setValue('password', 'Vednan-Demo-2026');
   };
 
-  const busy = login.isPending;
+  const busy = login.isPending || checking;
   const usernameError = form.formState.errors.username?.message;
 
   return (
@@ -227,15 +237,26 @@ export function SignInPage() {
               )}
             </AnimatePresence>
 
-            <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-              {busy ? <span className="loading loading-spinner loading-sm" /> : <>{needsCode ? 'Verify and sign in' : 'Sign in'} <ArrowRight className="size-4" /></>}
-            </button>
+            <div>
+              {bot.ask && <p className="mb-2 text-sm">Tick the box to show you are not a robot.</p>}
+              <div ref={bot.box} className={bot.ask ? 'mb-4' : ''} />
+              <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+                {busy ? <span className="loading loading-spinner loading-sm" /> : <>{needsCode ? 'Verify and sign in' : 'Sign in'} <ArrowRight className="size-4" /></>}
+              </button>
+            </div>
             {needsCode && (
               <button type="button" className="btn btn-ghost btn-sm w-full" onClick={() => switchMethod('password')}>
                 Use a different account
               </button>
             )}
           </form>
+
+          {install.can && (
+            <button type="button" className="btn btn-ghost btn-sm mt-4 w-full lg:hidden" onClick={() => setInstallOpen(true)}>
+              <Smartphone className="size-4" /> Install app
+            </button>
+          )}
+          <InstallDialog open={installOpen} onClose={() => setInstallOpen(false)} />
 
           {import.meta.env.VITE_USE_MOCKS === 'true' && (
             <div className="border-base-300 mt-8 rounded-2xl border border-dashed p-4">

@@ -3,7 +3,8 @@
  * payments and cheques, alerts and the daily email, on the real API and database.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { runDailyDigest, type Email } from '../src/modules/alerts.ts';
+import type { Email } from '../src/lib/mail.ts';
+import { runDailyDigest } from '../src/modules/alerts.ts';
 import { Browser, adminWithMfa, config, db, pinUser, storeId, useApi, deleteRecord } from './harness.ts';
 
 useApi();

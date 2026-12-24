@@ -37,7 +37,7 @@ export function AlertRows({ list, data, limit, onOpen }: AlertRowsProps) {
   const { can } = useCan();
   if (!data[list]!.length)
     return (
-      <p className="text-muted flex items-center gap-2 px-5 py-6 text-sm">
+      <p className="text-muted flex items-center gap-2 px-4 py-6 text-sm sm:px-5">
         <CheckCircle2 className="text-success size-4" /> {ALERT_INFO[list].clear}
       </p>
     );

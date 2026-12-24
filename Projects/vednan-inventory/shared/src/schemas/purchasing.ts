@@ -2,7 +2,7 @@
  * Invoices (the prototype's three registers in one table) and payments.
  */
 import { z } from 'zod';
-import { toPesewas } from '../money.ts';
+import { lineCosts, toPesewas } from '../money.ts';
 import {
   ApprovalStatus,
   InvoiceStatus,
@@ -23,6 +23,7 @@ import {
   Qty,
   RequiredText,
   Timestamps,
+  UnitCost,
 } from '../primitives.ts';
 
 /* ---------- Payments ---------- */
@@ -139,7 +140,7 @@ export const InvoiceLine = z.object({
   productName: z.string().nullable(),
   description: z.string(),
   qty: z.number().int().min(1),
-  unitCost: Money,
+  unitCost: UnitCost,
   lineTotal: Money,
   batchNo: z.string().nullable(),
   expiryDate: IsoDate.nullable(),
@@ -216,11 +217,9 @@ export const InvoiceLineInput = z.object({
   productId: Id.nullable().optional(),
   description: RequiredText(200),
   qty: Qty,
-  unitCost: NonNegativeMoney,
-  /**
-   * Optional override of qty × unitCost (the prototype allowed editing the total,
-   * e.g. for discounts). The server stores this and flags it in the audit log.
-   */
+  /** General items give this. Medication gives only the total, and the server works this out. */
+  unitCost: NonNegativeMoney.optional(),
+  /** The line's total. With a unit cost as well, it overrides qty × unitCost (a discount) and is flagged in the audit log. */
   lineTotal: NonNegativeMoney.optional(),
   batchNo: OptionalText(40),
   expiryDate: IsoDate.nullable().optional(),
@@ -246,6 +245,9 @@ function checkInvoice(
   partial = false,
 ) {
   const supplierGiven = !partial || 'supplierId' in v;
+  v.lines?.forEach((line, i) => {
+    if (line.unitCost === undefined && line.lineTotal === undefined) ctx.addIssue({ code: 'custom', path: ['lines', i, 'lineTotal'], message: 'Enter the amount' });
+  });
   if (v.register !== 'service' && supplierGiven && !v.supplierId)
     ctx.addIssue({ code: 'custom', path: ['supplierId'], message: 'Choose the supplier' });
   if (v.lumpSum) {
@@ -255,6 +257,7 @@ function checkInvoice(
       ctx.addIssue({ code: 'custom', path: ['lines'], message: 'An amount-only purchase has one line and no stock details' });
     return;
   }
+  if (v.register === 'service' && v.supplierId) ctx.addIssue({ code: 'custom', path: ['supplierId'], message: 'Services and allowances have no supplier' });
   v.lines?.forEach((line, i) => {
     if (v.register === 'service' && line.productId)
       ctx.addIssue({ code: 'custom', path: ['lines', i, 'productId'], message: 'Services have no product' });
@@ -286,7 +289,7 @@ export const CreateInvoiceRequest = z
       ctx.addIssue({ code: 'custom', path: ['receiveIntoLocationId'], message: 'An amount-only purchase adds no stock' });
     // Refinements can run even when a field already failed, so only total up valid amounts.
     const cents = (m: unknown) => (typeof m === 'string' && Money.safeParse(m).success ? toPesewas(m) : null);
-    const lineTotals = v.lines.map((l) => (l.lineTotal !== undefined ? cents(l.lineTotal) : cents(l.unitCost) === null ? null : Math.round(cents(l.unitCost)! * l.qty)));
+    const lineTotals = v.lines.map((l) => (l.lineTotal !== undefined ? cents(l.lineTotal) : cents(l.unitCost) === null ? null : toPesewas(lineCosts(l).lineTotal)));
     const paidParts = v.payments.map((p) => cents(p.amount));
     if (lineTotals.includes(null) || paidParts.includes(null)) return;
     const total = (lineTotals as number[]).reduce((s, n) => s + n, 0);

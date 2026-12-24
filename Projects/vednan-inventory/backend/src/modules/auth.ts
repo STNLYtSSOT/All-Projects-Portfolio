@@ -6,7 +6,8 @@
  * - Storekeeper, Accounts, Viewer: 6-digit PIN, only on a browser an admin approved for them.
  * - 5 wrong tries lock the account for 15 minutes, on the sign-in page and when changing a
  *   PIN or password. A try is counted before it is checked, so many sent at the same moment
- *   cannot outrun the lock. Every attempt is audited.
+ *   cannot outrun the lock. Every attempt is audited, and a lock is emailed to the administrators.
+ * - Sign-in first passes the bot check, when it is switched on (lib/bot-check.ts).
  * - Wrong username, wrong secret and wrong method all get the same answer.
  */
 import { holdsUsername, PASSWORD_ROLES } from '@vednan/shared';
@@ -24,10 +25,12 @@ import {
   type UserRow,
 } from '../http/session.ts';
 import { burnTime, decrypt, encrypt, hashSecret, recoveryCode, sha256, verifySecret } from '../lib/crypto.ts';
+import { requireHuman } from '../lib/bot-check.ts';
 import { AppError, invalidState, notFound } from '../lib/errors.ts';
 import { newTotpSecret, otpauthUrl, verifyTotp } from '../lib/totp.ts';
 import { loadSettings } from './settings-store.ts';
 import { audit } from './audit.ts';
+import { alertLock } from './lock-alert.ts';
 
 export const MAX_ATTEMPTS = 5;
 export const LOCK_MINUTES = 15;
@@ -70,7 +73,9 @@ async function returnTry(ctx: Ctx, t: Try) {
 
 async function auditFailure(ctx: Ctx, t: Try) {
   await audit(ctx, 'sign_in_failed', 'session', null, null, { username: t.username }, t.userId);
-  if (t.lockedUntil) await audit(ctx, 'lockout', 'user', t.userId, null, { minutes: LOCK_MINUTES }, t.userId);
+  if (!t.lockedUntil) return;
+  await audit(ctx, 'lockout', 'user', t.userId, null, { minutes: LOCK_MINUTES }, t.userId);
+  alertLock(ctx, t.userId, LOCK_MINUTES);
 }
 
 /** Checking the current PIN or password of someone signed in: same limit, and the lock ends their sessions. */
@@ -113,6 +118,7 @@ async function checkSecondFactor(ctx: Ctx, userId: string, totp?: string, recove
 
 export const authHandlers: Handlers = {
   login: async ({ body, ctx }) => {
+    await requireHuman(ctx.config, body.botToken, ctx.req.log);
     const [u] = await ctx.db.select().from(s.users).where(eq(s.users.username, body.username)).limit(1);
     const secret = body.method === 'pin' ? body.pin : body.password;
     if (!u) {

@@ -17,6 +17,8 @@ export const User = z.object({
   id: Id,
   name: RequiredText(100),
   username: Username,
+  /** What the dashboard greets them with, chosen by them. Null means their first name. */
+  greetingName: z.string().nullable(),
   email: z.email().nullable(),
   role: Role,
   isActive: z.boolean(),
@@ -28,6 +30,9 @@ export const User = z.object({
 });
 export type User = z.infer<typeof User>;
 
+/** The one-time token of the bot check on the sign-in page. Needed when the server has the check switched on. */
+const botToken = z.string().max(2048).optional();
+
 export const LoginRequest = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('password'),
@@ -36,11 +41,13 @@ export const LoginRequest = z.discriminatedUnion('method', [
     /** Required for Admin and Manager; the API answers MFA_REQUIRED without it. */
     totp: TotpCode.optional(),
     recoveryCode: RecoveryCode.optional(),
+    botToken,
   }),
   z.object({
     method: z.literal('pin'),
     username: Username,
     pin: Pin,
+    botToken,
   }),
 ]);
 export type LoginRequest = z.infer<typeof LoginRequest>;
@@ -126,6 +133,13 @@ export type CreateUserResponse = z.infer<typeof CreateUserResponse>;
 export const UpdateUserRequest = z
   .object({
     name: RequiredText(100),
+    /** Used in the dashboard greeting and nowhere else. Blank goes back to their first name. */
+    greetingName: z
+      .string()
+      .trim()
+      .max(20, 'At most 20 characters')
+      .transform((v) => v || null)
+      .nullable(),
     email: OptionalEmail,
     role: Role,
   })

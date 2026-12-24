@@ -9,7 +9,7 @@ import { ArrowRight, Check, ChevronRight, DatabaseBackup, Download, KeyRound, Lo
 import { useState } from 'react';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
-import { PageHeader, Pager, Panel, SearchField, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { PageHeader, Pager, Panel, PhoneFilters, SearchField, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { PopUp } from '../components/ui/PopUp.tsx';
 import { api } from '../lib/api.ts';
 import { ACTION_LABEL, auditDetails, auditPerson, auditSentence } from '../lib/audit.ts';
@@ -60,7 +60,7 @@ function Sentence({ e }: { e: AuditEntry }) {
 function Row({ e, onOpen }: { e: AuditEntry; onOpen: () => void }) {
   return (
     <li className="border-base-300 border-b last:border-0">
-      <button type="button" className="hover:bg-base-200/50 flex w-full cursor-pointer items-center gap-4 px-5 py-3 text-left" onClick={onOpen} aria-haspopup="dialog">
+      <button type="button" className="hover:bg-base-200/50 flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left sm:gap-4 sm:px-5" onClick={onOpen} aria-haspopup="dialog">
         <ActionIcon action={e.action} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm">
@@ -156,28 +156,30 @@ function AuditScreen() {
     <div>
       <PageHeader title="Audit log" sub="Who did what, and when. Click a line for the details. Nothing here can be edited or deleted." />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search person, supplier or product" />
-        <select className="select select-sm bg-base-100 w-44" value={values.user ?? ''} onChange={(e) => set({ user: e.target.value || undefined })} aria-label="Person">
-          <option value="">Everyone</option>
-          {users.data?.data.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-        <select className="select select-sm bg-base-100 w-44" value={action ?? ''} onChange={(e) => set({ action: e.target.value || undefined })} aria-label="Action">
-          <option value="">Any action</option>
-          {AUDIT_ACTIONS.filter((a) => a !== 'void').map((a) => (
-            <option key={a} value={a}>
-              {ACTION_LABEL[a]}
-            </option>
-          ))}
-        </select>
-        <div className="flex items-center gap-2">
-          <input type="date" className="input input-sm w-36" aria-label="From" value={values.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
-          <span className="text-muted text-sm">to</span>
-          <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
-        </div>
+        <SearchField beside value={values.q} onChange={(q) => set({ q })} placeholder="Search person, supplier or product" />
+        <PhoneFilters on={[values.user, action, values.from, values.to].filter(Boolean).length}>
+          <select className="select select-sm bg-base-100 w-44 max-sm:w-full" value={values.user ?? ''} onChange={(e) => set({ user: e.target.value || undefined })} aria-label="Person">
+            <option value="">Everyone</option>
+            {users.data?.data.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+          <select className="select select-sm bg-base-100 w-44 max-sm:w-full" value={action ?? ''} onChange={(e) => set({ action: e.target.value || undefined })} aria-label="Action">
+            <option value="">Any action</option>
+            {AUDIT_ACTIONS.filter((a) => a !== 'void').map((a) => (
+              <option key={a} value={a}>
+                {ACTION_LABEL[a]}
+              </option>
+            ))}
+          </select>
+          <div className="flex items-center gap-2">
+            <input type="date" className="input input-sm w-36 max-sm:min-w-0 max-sm:flex-1" aria-label="From" value={values.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
+            <span className="text-muted text-sm">to</span>
+            <input type="date" className="input input-sm w-36 max-sm:min-w-0 max-sm:flex-1" aria-label="To" value={values.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
+          </div>
+        </PhoneFilters>
       </div>
       <Panel bodyClass="p-0">
         {list.isPending ? (

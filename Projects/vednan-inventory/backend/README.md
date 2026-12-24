@@ -62,6 +62,29 @@ is something to report. Set `RESEND_API_KEY` and `MAIL_FROM` (a sender on a doma
 [Resend](https://resend.com), free for 100 emails a day). Without a key the email is written to the
 server log instead.
 
+### Email when an account is locked
+
+When 5 wrong tries lock an account, every active administrator with an email address is told who,
+when, and from which device and internet address. The email goes out in the background, so sign-in
+never waits for it. At most one is sent per account every 6 hours, so a stranger who keeps locking
+the same account cannot flood anyone; every lock is in the audit log. It uses the same
+`RESEND_API_KEY` and `MAIL_FROM` as the daily email.
+
+### Bot check on sign-in
+
+[Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) (free). Make a widget in
+Cloudflare for the web app's domain, "Managed" type, then set both keys, or neither:
+
+| Key | Where |
+|---|---|
+| Secret key | `TURNSTILE_SECRET_KEY` on the API server |
+| Site key | `VITE_TURNSTILE_SITE_KEY` in the web app's build settings, then build again |
+
+With only the secret key set, nobody can sign in. If Cloudflare itself is down, sign-in carries on
+without the check (the account lock, the limit per address and the phone code still apply) and the
+server log says so. In an emergency, remove `TURNSTILE_SECRET_KEY` and restart to switch it off.
+In production the server refuses Cloudflare's test keys, and warns at start-up when a key is missing.
+
 ### Importing the old register
 
 The clinic's Python app keeps everything in one SQLite file. Copy it next to the server and run:
@@ -107,7 +130,8 @@ a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 - An administrator's reset sets a password they type, which the person must replace at the next sign-in. The phone code stays on, unless they say the phone is lost too; then 2FA is set up again as well.
 - Nobody can remove their own access or the last administrator's, even when two do it at the same moment.
 - Behind a proxy (`TRUST_PROXY`) only the address the host itself adds is believed, so visitors cannot fake theirs.
-- The web app's build writes a `_headers` file (content security policy, no framing) that Cloudflare Pages applies by itself.
+- The web app's build writes a `_headers` file (content security policy, no framing, `noindex`) that Cloudflare Pages applies by itself.
+- Search engines are asked not to list the site: a `noindex` tag on every page and a header on the site and the API. `robots.txt` blocks nothing on purpose, because a search engine has to open a page to read the tag.
 - Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, Secure in production; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
 - Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions).
 - Requests that change data must come from the web app's own address (Origin check), plus CORS and Helmet headers.

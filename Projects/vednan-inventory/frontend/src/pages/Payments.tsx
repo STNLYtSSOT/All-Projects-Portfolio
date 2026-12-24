@@ -94,18 +94,23 @@ function Table({ rows, cheques, dim, onOpen }: { rows: PaymentListItem[]; cheque
       </div>
       <ul className="divide-base-300 divide-y md:hidden">
         {rows.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+          <li key={p.id} className={`flex items-center gap-1 py-3 pr-2 pl-4 ${p.status === 'voided' ? 'text-muted' : ''}`}>
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen(p)}>
-              <p className="truncate font-medium">{p.supplierName ?? p.description}</p>
-              <p className="text-muted truncate text-xs">
-                {formatDate(p.paidOn)} · {METHOD_LABEL[p.method]} {p.chequeNo ?? p.momoRef ?? ''}
-              </p>
-              <div className="mt-1">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-[15px] font-medium">{p.supplierName ?? p.description}</span>
+                <span className="font-display shrink-0 text-[15px] font-semibold tabular-nums">{formatGHS(p.amount)}</span>
+              </span>
+              <span className="mt-0.5 flex items-end justify-between gap-3">
+                <span className="text-muted min-w-0 text-xs">
+                  <span className="block truncate">
+                    {formatDate(p.paidOn)} · {METHOD_LABEL[p.method]}
+                  </span>
+                  <span className="block truncate">{[p.bankName, p.chequeNo ?? p.momoRef ?? p.transferRef].filter(Boolean).join(' · ')}</span>
+                </span>
                 <PaymentStatusBadge status={p.status} />
-                {p.status === 'voided' && <StatusNote p={p} />}
-              </div>
+              </span>
+              {p.status === 'voided' && <StatusNote p={p} />}
             </button>
-            <p className="font-display font-semibold tabular-nums">{formatGHS(p.amount)}</p>
             <PaymentActions payment={p} />
           </li>
         ))}
@@ -142,21 +147,21 @@ function PaymentsScreen() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Payments & cheques" sub="What has been paid out, and which cheques are still waiting to clear." />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
-        <div className="border-warning/50 bg-warning/10 rounded-2xl border p-5">
+      <div className="mb-4 grid gap-3 sm:mb-6 sm:grid-cols-2">
+        <div className="border-warning/50 bg-warning/10 rounded-2xl border p-4 sm:p-5">
           <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">Cheques not yet cleared</p>
-          {pendingTotal ? <p className="font-display mt-1 text-3xl font-semibold tabular-nums">{formatGHS(pendingTotal)}</p> : <div className="skeleton mt-2 h-9 w-48" />}
+          {pendingTotal ? <p className="font-display mt-1 text-2xl sm:text-3xl font-semibold tabular-nums">{formatGHS(pendingTotal)}</p> : <div className="skeleton mt-2 h-9 w-48" />}
           <p className="text-muted mt-1 text-sm">{pendingAll.data ? `${pendingAll.data.total} ${pendingAll.data.total === 1 ? 'cheque' : 'cheques'}. Mark each one when the bank clears it.` : ' '}</p>
         </div>
-        <div className="border-base-300 bg-base-200/60 rounded-2xl border p-5 text-sm">
+        <div className="border-base-300 bg-base-200/60 rounded-2xl border px-4 py-3 text-[13px] sm:p-5 sm:text-sm">
           <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">How to record a payment</p>
-          <p className="mt-2">
+          <p className="mt-1 sm:mt-2">
             Open the invoice from <Link to="/app/registers" className="link">Registers</Link> and choose <strong>Record payment</strong>. Part-payments are fine; the balance updates straight away.
           </p>
         </div>
       </div>
 
-      <div role="tablist" className="tabs tabs-border mb-4">
+      <div role="tablist" className="tabs tabs-border mb-4 max-sm:scroll-row max-sm:-mx-4 max-sm:flex-nowrap max-sm:px-2 max-sm:whitespace-nowrap max-sm:[&>.tab]:px-2.5">
         <button type="button" role="tab" aria-selected={cheques} className={`tab ${cheques ? 'tab-active' : ''}`} onClick={() => set({ view: undefined, method: undefined, status: undefined })}>
           Cheques
         </button>

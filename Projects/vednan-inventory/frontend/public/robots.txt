@@ -1,0 +1,4 @@
+# The site asks not to be listed (noindex, on every page). Search engines must be allowed to
+# open a page to read that, so nothing is blocked here.
+User-agent: *
+Allow: /

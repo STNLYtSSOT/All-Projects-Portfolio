@@ -1,12 +1,13 @@
 /**
  * A large pop-up that grows out of the block it was opened from, over a blurred
- * page. Native dialog: focus is trapped, Esc closes, the page behind is inert and
+ * page. On a phone it slides up from the bottom instead. Native dialog: focus is trapped, Esc closes, the page behind is inert and
  * stays where it was. Its content scrolls inside it.
  */
 import { ArrowLeft, X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ease } from '../../lib/motion.ts';
+import { isPhone } from '../../lib/phone.ts';
 import { Modal } from './form.tsx';
 
 interface PopUpProps {
@@ -48,6 +49,10 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
     const start = from?.()?.getBoundingClientRect();
     d.showModal();
     if (reduce || !box.current) return;
+    if (isPhone()) {
+      box.current.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 280, easing: `cubic-bezier(${ease.join(',')})` });
+      return;
+    }
     // offset* ignore the dialog's own opening transition, so they give the final size.
     const el = box.current;
     const [w, h] = [el.offsetWidth, el.offsetHeight];
@@ -77,7 +82,7 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
   return (
     <dialog
       ref={ref}
-      className="modal modal-middle open:backdrop-blur-md"
+      className="modal modal-bottom sm:modal-middle open:backdrop-blur-md"
       onCancel={(e) => {
         if (!own(e)) return;
         e.preventDefault();
@@ -89,7 +94,7 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
       }}
       aria-label={title}
     >
-      <div ref={box} className={`modal-box bg-base-100 flex w-[calc(100vw-1.5rem)] flex-col overflow-hidden p-0 sm:w-11/12 ${compact ? 'max-h-[calc(100dvh-2rem)] max-w-2xl' : 'h-[calc(100dvh-2rem)] max-h-none max-w-6xl sm:h-[86dvh]'}`}>
+      <div ref={box} className={`modal-box bg-base-100 flex w-full flex-col overflow-hidden p-0 sm:w-11/12 ${compact ? 'max-h-[calc(100dvh-3rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-2xl' : 'h-[calc(100dvh-3rem)] max-h-none sm:h-[86dvh] sm:max-w-6xl'}`}>
         <header className="border-base-300 flex shrink-0 items-center gap-3 border-b px-4 py-3 sm:px-6">
           {onBack && (
             <button type="button" className="btn btn-sm" onClick={onBack}>
@@ -108,7 +113,7 @@ export function PopUp({ open, onClose, title, sub, onBack, from, toolbar, footer
         <div ref={body} data-scroll className="min-h-0 flex-1 overflow-auto overscroll-contain">
           {children}
         </div>
-        {footer && <footer className="border-base-300 shrink-0 border-t px-4 pb-3 sm:px-6">{footer}</footer>}
+        {footer && <footer className="border-base-300 shrink-0 border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">{footer}</footer>}
       </div>
       <form
         method="dialog"

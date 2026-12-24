@@ -15,7 +15,7 @@ import { ALERT_INFO, ALERT_LISTS, AlertRows, EXPIRY_LIST_DAYS, type AlertData, t
 import { StockTable } from '../components/stock/StockTable.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { KpiTile, type Tile } from '../components/ui/KpiTile.tsx';
-import { PageHeader, Pager, Panel, SearchField, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { PageHeader, Pager, Panel, PhoneFilters, SearchField, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { PopUp } from '../components/ui/PopUp.tsx';
 import { api } from '../lib/api.ts';
 import { formatInt, plural } from '../lib/format.ts';
@@ -61,7 +61,7 @@ function useFullStock(open: boolean) {
 
   const toolbar = (
     <div className="flex flex-wrap items-center gap-3">
-      <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search name, strength or barcode" />
+      <SearchField beside value={values.q} onChange={(q) => set({ q })} placeholder="Search name, strength or barcode" />
       <Segmented<StockStatus>
         label="Stock status"
         value={status}
@@ -73,24 +73,26 @@ function useFullStock(open: boolean) {
           { value: 'ok', label: 'In stock' },
         ]}
       />
-      {places.length > 1 && (
-        <select className="select select-sm bg-base-100 min-w-0 flex-1 lg:ml-auto lg:w-40 lg:flex-none" value={values.place ?? ''} onChange={(e) => set({ place: e.target.value || undefined })} aria-label="Place">
-          <option value="">All places</option>
-          {places.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
+      <PhoneFilters on={[values.place, values.category].filter(Boolean).length}>
+        {places.length > 1 && (
+          <select className="select select-sm bg-base-100 min-w-0 flex-1 max-sm:w-full lg:ml-auto lg:w-40 lg:flex-none" value={values.place ?? ''} onChange={(e) => set({ place: e.target.value || undefined })} aria-label="Place">
+            <option value="">All places</option>
+            {places.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <select className={`select select-sm bg-base-100 min-w-0 flex-1 max-sm:w-full lg:w-40 lg:flex-none ${places.length > 1 ? '' : 'lg:ml-auto'}`} value={values.category ?? ''} onChange={(e) => set({ category: e.target.value || undefined })} aria-label="Category">
+          <option value="">All categories</option>
+          {categories.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
             </option>
           ))}
         </select>
-      )}
-      <select className={`select select-sm bg-base-100 min-w-0 flex-1 lg:w-40 lg:flex-none ${places.length > 1 ? '' : 'lg:ml-auto'}`} value={values.category ?? ''} onChange={(e) => set({ category: e.target.value || undefined })} aria-label="Category">
-        <option value="">All categories</option>
-        {categories.data?.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
+      </PhoneFilters>
     </div>
   );
 
@@ -219,16 +221,16 @@ function StockScreen() {
       />
       {failed && <div className="alert alert-error alert-soft mb-6">{failed.message}</div>}
 
-      <div className="grid gap-4 sm:grid-cols-3">{tiles.map((t, i) => (t ? <KpiTile key={t.label} t={t} i={i} /> : <div key={i} className="skeleton h-32 rounded-2xl" />))}</div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">{tiles.map((t, i) => (t ? <KpiTile key={t.label} t={t} i={i} /> : <div key={i} className="skeleton h-28 rounded-2xl max-sm:first:col-span-2 sm:h-32" />))}</div>
 
-      <div ref={attention} className="mt-6 scroll-mt-20">
+      <div ref={attention} className="mt-4 sm:mt-6 scroll-mt-20">
         <Panel
           className="overflow-hidden"
           bodyClass=""
           title={
-            <div className="min-w-0">
-              <Segmented<AlertList> wrap label="Needs attention" value={tab} onChange={(l) => l && setTab(l)} options={ALERT_LISTS.map((l) => ({ value: l, label: ALERT_INFO[l].label, count: data[l]?.length }))} />
-              <p className="text-muted mt-2 text-xs">{ALERT_INFO[tab].sub}</p>
+            <div className="min-w-0 max-sm:contents">
+              <Segmented<AlertList> label="Needs attention" value={tab} onChange={(l) => l && setTab(l)} options={ALERT_LISTS.map((l) => ({ value: l, label: ALERT_INFO[l].label, count: data[l]?.length }))} />
+              <p className="text-muted min-w-0 flex-1 text-xs sm:mt-2">{ALERT_INFO[tab].sub}</p>
             </div>
           }
           action={Boolean(data[tab]?.length) && <ViewAll label={`View all ${formatInt(data[tab]!.length)}`} onClick={() => open(tab)} />}
@@ -245,7 +247,7 @@ function StockScreen() {
         </Panel>
       </div>
 
-      <div ref={table} className="mt-6">
+      <div ref={table} className="mt-4 sm:mt-6">
         <Panel
           className="overflow-hidden"
           bodyClass=""

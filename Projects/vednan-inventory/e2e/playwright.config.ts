@@ -8,6 +8,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const API_PORT = 3100;
 const WEB_PORT = 5180;
+/** The built app, as it is put online: only there does the service worker run. */
+const BUILT_PORT = 5181;
 const WEB = `http://localhost:${WEB_PORT}`;
 
 export default defineConfig({
@@ -34,7 +36,7 @@ export default defineConfig({
     {
       command: 'npx tsx server.ts',
       url: `http://127.0.0.1:${API_PORT}/health`,
-      env: { E2E_API_PORT: String(API_PORT), E2E_WEB_ORIGIN: WEB },
+      env: { E2E_API_PORT: String(API_PORT), E2E_WEB_ORIGIN: `${WEB},http://localhost:${BUILT_PORT}` },
       reuseExistingServer: false,
       timeout: 60_000,
     },
@@ -45,6 +47,14 @@ export default defineConfig({
       env: { API_PROXY: `http://127.0.0.1:${API_PORT}`, VITE_USE_MOCKS: 'false' },
       reuseExistingServer: false,
       timeout: 60_000,
+    },
+    {
+      command: `npx vite build --outDir ../e2e/.data-web/dist --emptyOutDir && npx vite preview --outDir ../e2e/.data-web/dist --port ${BUILT_PORT} --strictPort`,
+      cwd: '../frontend',
+      url: `http://localhost:${BUILT_PORT}`,
+      env: { API_PROXY: `http://127.0.0.1:${API_PORT}`, VITE_USE_MOCKS: 'false' },
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
   ],
 });

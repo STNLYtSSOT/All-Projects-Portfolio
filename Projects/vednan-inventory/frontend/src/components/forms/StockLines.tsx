@@ -112,8 +112,8 @@ export function StockLinesEditor({ stock, error }: { stock: StockLines; error?: 
           {lines.map((l, i) => {
             const product = products.find((p) => p.id === l.productId);
             return (
-              <motion.li key={l.key} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease }} className="border-base-300 bg-base-100 rounded-2xl border p-4">
-                <div className="grid gap-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
+              <motion.li key={l.key} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease }} className="border-base-300 bg-base-100 rounded-2xl border p-3 sm:p-4">
+                <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-end gap-3 max-sm:gap-x-2 sm:grid-cols-[1fr_8rem_auto]">
                   <Field label="Product" error={repeats(l, i) ? 'Already on another line' : undefined}>
                     <select className="select w-full" value={product ? l.productId : ''} onChange={(e) => change(l.key, { productId: e.target.value })} aria-label={`Product, line ${i + 1}`}>
                       <option value="">Choose…</option>

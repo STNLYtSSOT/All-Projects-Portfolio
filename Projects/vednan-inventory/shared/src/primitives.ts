@@ -23,6 +23,12 @@ export const PositiveMoney = Money.refine((v) => Number(v) > 0, 'Amount must be 
 /** Money that may be zero but not negative (unit costs of free samples). */
 export const NonNegativeMoney = Money.refine((v) => Number(v) >= 0, 'Amount cannot be negative');
 
+/**
+ * What one unit cost. Finer than a pesewa, because it is often worked out from a total:
+ * GH₵ 100 for 3,000 tablets is 0.03333333 each, and rounding that to 0.03 would lose GH₵ 10.
+ */
+export const UnitCost = z.string().regex(/^\d{1,12}(\.\d{1,8})?$/);
+
 /** A calendar date with no time, "2026-12-12". Invoice dates, expiry dates, cheque dates. */
 export const IsoDate = z.iso.date();
 export type IsoDate = z.infer<typeof IsoDate>;
@@ -112,6 +118,7 @@ export const ERROR_CODES = [
   'INSUFFICIENT_STOCK',
   'INVALID_STATE',
   'RATE_LIMITED',
+  'BOT_CHECK',
   'INTERNAL',
 ] as const;
 export const ErrorCode = z.enum(ERROR_CODES);

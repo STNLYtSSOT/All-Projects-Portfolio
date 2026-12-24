@@ -3,15 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import type { Register, SupplierKind } from '@vednan/shared';
 import { api } from './api.ts';
 
-export const supplierKindFor = (register: Register): SupplierKind => (register === 'medication' ? 'medical' : register);
+/** Services and allowances have no supplier, so no list. */
+const KIND: Record<Register, SupplierKind | undefined> = { medication: 'medical', general: 'general', service: undefined };
 
 export function useSupplierPicker(register: Register | undefined) {
-  const kind = register && supplierKindFor(register);
+  const kind = register && KIND[register];
   return useQuery({ queryKey: ['suppliers', 'picker', kind], queryFn: () => api('listSuppliers', { query: { limit: 100, active: 'true', kind } }), enabled: !!kind });
 }
 
-export const SUPPLIER_LIST_HINT: Record<Register, string> = {
+export const SUPPLIER_LIST_HINT: Partial<Record<Register, string>> = {
   medication: 'From your medication suppliers',
   general: 'From your general suppliers',
-  service: 'From your service providers',
 };

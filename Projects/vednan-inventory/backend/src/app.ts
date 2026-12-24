@@ -14,6 +14,7 @@ import { registerContract, type Handlers } from './http/route.ts';
 import { SESSION_COOKIE, sessionPlugin } from './http/session.ts';
 import { sha256 } from './lib/crypto.ts';
 import { AppError } from './lib/errors.ts';
+import { mailerFor, type Mailer } from './lib/mail.ts';
 import { auditHandlers } from './modules/audit.ts';
 import { authHandlers } from './modules/auth.ts';
 import { catalogueHandlers } from './modules/catalogue.ts';
@@ -41,7 +42,7 @@ function trustedProxies(count: number | false) {
   return count ? (address: string, hop: number) => hop < count && (hop > 0 || PRIVATE.test(address)) : false;
 }
 
-export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers }) {
+export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers; mail?: Mailer }) {
   const { db, config } = opts;
   const app = Fastify({
     logger: opts.logger ?? config.env !== 'test' ? { level: config.env === 'production' ? 'info' : 'debug', redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
@@ -78,9 +79,15 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
     if (origin && !config.webOrigins.includes(origin)) throw new AppError('FORBIDDEN', 403, 'Request from an unknown site');
   });
 
+  // Nobody's browser or phone may keep a copy of the clinic's records or of a sign-in, and no search engine may list them.
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Robots-Tag', 'noindex, nofollow');
+  });
+
   sessionPlugin(app, { db, config, liveSessions });
 
-  registerContract(app, { db, config, handlers: { ...handlers, ...opts.extraHandlers } });
+  registerContract(app, { db, config, mail: opts.mail ?? mailerFor(config, (msg) => app.log.info(msg)), handlers: { ...handlers, ...opts.extraHandlers } });
 
   app.get('/health', async () => ({ ok: true }));
 

@@ -24,6 +24,8 @@ import {
   type PaymentInput,
   type PaymentListItem,
   type StockLevel,
+  lineCosts,
+  unitCostOf,
 } from '@vednan/shared';
 import { and, asc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
@@ -215,8 +217,6 @@ export async function invoiceDetail(db: Q, id: string): Promise<InvoiceDetail> {
 
 /* ---------- Writes ---------- */
 
-const lineTotal = (l: { qty: number; unitCost: string; lineTotal?: string | undefined }) => l.lineTotal ?? multiplyMoney(l.unitCost, l.qty);
-
 /** Run work in a transaction, turning database refusals into clear API errors. */
 export async function inTx<T>(ctx: Ctx, work: (tx: TxCtx) => Promise<T>): Promise<T> {
   try {
@@ -241,8 +241,7 @@ export const lineValues = (register: Register, l: CreateInvoiceParsed['lines'][n
     productId: stock ? l.productId! : null,
     description: l.description,
     qty: l.qty,
-    unitCost: l.unitCost,
-    lineTotal: lineTotal(l),
+    ...lineCosts(l),
     batchNo: stock ? (l.batchNo ?? null) : null,
     expiryDate: stock ? (l.expiryDate ?? null) : null,
   };
@@ -335,7 +334,7 @@ async function receive(ctx: TxCtx, invoiceId: string, locationId: string) {
     if (!batch) {
       [batch] = await ctx.db
         .insert(s.batches)
-        .values({ productId: l.productId, batchNo: l.batchNo, expiryDate: l.expiryDate, unitCost: l.unitCost, supplierId: inv.supplierId, invoiceLineId: l.id, createdBy: userId })
+        .values({ productId: l.productId, batchNo: l.batchNo, expiryDate: l.expiryDate, unitCost: unitCostOf(l.lineTotal, l.qty), supplierId: inv.supplierId, invoiceLineId: l.id, createdBy: userId })
         .returning();
     }
     await ctx.db.insert(s.stockMovements).values({
@@ -375,7 +374,7 @@ async function createInvoice(ctx: TxCtx, input: CreateInvoiceParsed) {
           ne(s.invoices.status, 'voided'),
         ),
       );
-    if (dup) throw conflict('This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
+    if (dup) throw conflict(input.register === 'service' ? 'Another entry already has that reference' : 'This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
   }
   await checkProducts(ctx.db, input.lines);
   // Lines can only be written while the invoice is a draft, so every invoice starts as one.
@@ -400,7 +399,7 @@ async function createInvoice(ctx: TxCtx, input: CreateInvoiceParsed) {
     .set({ subtotal: total, total, ...(complete ? { status: 'received' as const, receivedAt: ctx.now.toISOString(), receivedBy: userId } : {}) })
     .where(eq(s.invoices.id, id))
     .returning();
-  const overridden = input.lines.filter((l) => l.lineTotal !== undefined && l.lineTotal !== multiplyMoney(l.unitCost, l.qty)).length;
+  const overridden = input.lines.filter((l) => l.lineTotal !== undefined && l.unitCost !== undefined && l.lineTotal !== multiplyMoney(l.unitCost, l.qty)).length;
   await audit(ctx, 'create', 'invoice', id, null, { ...row, ...(overridden ? { lineTotalsOverridden: overridden } : {}) });
   if (input.receiveIntoLocationId && !complete) await receive(ctx, id, input.receiveIntoLocationId);
   for (const p of input.payments) await addPayment(ctx, id, p);

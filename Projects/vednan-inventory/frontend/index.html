@@ -2,11 +2,16 @@
 <html lang="en" data-theme="vednan">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Vednan Medical Centre · Inventory</title>
     <meta name="description" content="Inventory, purchases and payments system for Vednan Medical Centre staff." />
+    <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#f8f6f3" />
+    <meta name="apple-mobile-web-app-title" content="Vednan" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <script>
       // Apply the saved theme before first paint to avoid a flash.
       try { if (!location.pathname.startsWith('/app')) throw 0; const t = localStorage.getItem('vednan-theme'); if (t) document.documentElement.dataset.theme = t; else if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'vednan-dark'; } catch {}

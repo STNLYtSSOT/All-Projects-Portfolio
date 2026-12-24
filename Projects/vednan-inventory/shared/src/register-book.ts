@@ -4,7 +4,7 @@
  * once so the API's Excel and PDF files and the demo always agree.
  */
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type Register } from './enums.ts';
-import { addMoney, formatGHS, subtractMoney, toPesewas } from './money.ts';
+import { addMoney, formatGHS, multiplyMoney, subtractMoney, toPesewas } from './money.ts';
 import type { InvoiceDetail, PaymentBrief } from './schemas/purchasing.ts';
 import type { RegisterBook } from './schemas/insights.ts';
 
@@ -106,7 +106,7 @@ export function buildRegisterBook(input: BookEntry[], meta: { from: string | nul
         ...common(e),
         item: l.description,
         qty: l.qty,
-        unitCost: l.unitCost,
+        unitCost: multiplyMoney(l.unitCost, 1),
         amount: l.lineTotal,
         ...(i ? { balance: null } : {}),
       })),
@@ -118,7 +118,6 @@ export function buildRegisterBook(input: BookEntry[], meta: { from: string | nul
     [
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'description', label: 'Description', type: 'text' },
-      { key: 'supplier', label: 'Paid to', type: 'text', excelOnly: true },
       { key: 'amount', label: 'Amount', type: 'money' },
     ],
     of('service').map((e) => ({ ...common(e), description: e.lines.map((l) => l.description).join('; ') || null, amount: e.total })),
@@ -216,7 +215,7 @@ export function describeEntry(d: InvoiceDetail) {
     register: d.register,
     total: d.total,
     notes: d.notes,
-    lines: d.lines.map((l) => `${l.qty} × ${l.description} at ${formatGHS(l.unitCost)} = ${formatGHS(l.lineTotal)}${l.batchNo ? `, batch ${l.batchNo}, expires ${l.expiryDate}` : ''}`),
+    lines: d.lines.map((l) => `${l.qty} × ${l.description}${d.register === 'general' ? ` at ${formatGHS(multiplyMoney(l.unitCost, 1))}` : ''} = ${formatGHS(l.lineTotal)}${l.batchNo ? `, batch ${l.batchNo}, expires ${l.expiryDate}` : ''}`),
     payments: d.payments
       .filter((p) => p.status === 'pending' || p.status === 'cleared')
       .map((p) => [`${formatGHS(p.amount)} ${PAYMENT_METHOD_LABELS[p.method]}`, p.bankName, p.chequeNo ?? p.momoRef ?? p.transferRef, `paid ${p.paidOn}`, p.status === 'pending' ? 'pending' : `cleared ${p.clearedOn}`].filter(Boolean).join(', ')),

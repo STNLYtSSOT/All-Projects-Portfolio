@@ -10,7 +10,9 @@ import {
   CreateInvoiceRequest,
   CreatePaymentRequest,
   addMoney,
+  lineCosts,
   multiplyMoney,
+  unitCostOf,
   formatGHS,
   allocateFefo,
   expiryStatus,
@@ -132,7 +134,16 @@ describe('money and stock rules', () => {
   it('adds money exactly', () => {
     expect(addMoney('0.10', '0.20')).toBe('0.30');
     expect(multiplyMoney('2.35', 3)).toBe('7.05');
+    expect(multiplyMoney('0.005', 1)).toBe('0.01');
+    expect(multiplyMoney('2.35', -3)).toBe('-7.05');
     expect(formatGHS('1250.5')).toBe('GH₵ 1,250.50');
+  });
+  it('works out a unit cost that gives the total back, however cheap one is', () => {
+    expect(unitCostOf('100.00', 3000)).toBe('0.03333333');
+    expect(unitCostOf('100.00', 200)).toBe('0.50');
+    for (const [total, qty] of [['100.00', 3000], ['0.01', 7], ['0.00', 5], ['1104.55', 999_983], ['12345678.91', 13]] as const) expect(multiplyMoney(unitCostOf(total, qty), qty)).toBe(total);
+    expect(lineCosts({ qty: 4, lineTotal: '10.00' })).toEqual({ unitCost: '2.50', lineTotal: '10.00' });
+    expect(lineCosts({ qty: 4, unitCost: '2.50' })).toEqual({ unitCost: '2.50', lineTotal: '10.00' });
   });
   it('allocates earliest expiry first and skips expired batches', () => {
     const today = '2026-12-12';

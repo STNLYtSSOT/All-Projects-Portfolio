@@ -115,7 +115,7 @@ function AdjustmentDialog({ open, onClose }: { open: boolean; onClose: () => voi
       <div className="space-y-4">
         <p className="text-muted text-sm">Stock only changes once an administrator approves this.</p>
         {formError && <p className="alert alert-error alert-soft text-sm">{formError}</p>}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4 max-sm:gap-3">
           <Field label="Where">
             <select className="select w-full" value={locationId} onChange={(e) => (setLocationId(e.target.value), setBatchId(''))}>
               {locations.data?.map((l) => (
@@ -167,7 +167,7 @@ function AdjustmentDialog({ open, onClose }: { open: boolean; onClose: () => voi
             )}
           </Field>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4 max-sm:gap-3">
           {type === 'adjust' && (
             <Field label="Direction">
               <select className="select w-full" value={direction} onChange={(e) => setDirection(e.target.value as 'in' | 'out')}>
@@ -559,7 +559,7 @@ export function CountsPage() {
   return (
     <RequirePermission needs={['counts.record', 'adjustments.request', 'adjustments.approve']}>
       <PageHeader title="Counts & adjustments" sub="Write-offs and shelf counts only take effect after an administrator approves them." />
-      <div role="tablist" className="tabs tabs-border mb-4">
+      <div role="tablist" className="tabs tabs-border mb-4 max-sm:scroll-row max-sm:-mx-4 max-sm:flex-nowrap max-sm:px-2 max-sm:whitespace-nowrap max-sm:[&>.tab]:px-2.5">
         {tabs.map((t) => (
           <button
             key={t.id}

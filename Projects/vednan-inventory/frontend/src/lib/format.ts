@@ -66,7 +66,7 @@ export const EXPIRY_LABEL: Record<ExpiryStatus, string> = {
   ok: 'Good',
 };
 
-export const SUPPLIER_KIND_LABEL: Record<SupplierKind, string> = { medical: 'Medication', general: 'General items', service: 'Services' };
+export const SUPPLIER_KIND_LABEL: Record<SupplierKind, string> = { medical: 'Medication', general: 'General items' };
 
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
   receive: 'Received',

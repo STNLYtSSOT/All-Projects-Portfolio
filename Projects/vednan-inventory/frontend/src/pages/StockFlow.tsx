@@ -121,7 +121,7 @@ function StockFlowScreen() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Stock Flow" sub="Send stock out, earliest expiry first." />
 
-      <div className="mb-6">
+      <div className="mb-4 sm:mb-6">
         <Segmented<Side>
           label="Issue or move"
           value={side}
@@ -158,8 +158,8 @@ function StockFlowScreen() {
           />
         </Panel>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="space-y-6 lg:col-span-3">
+        <div className="grid gap-4 sm:gap-6 lg:grid-cols-5">
+          <div className="space-y-4 sm:space-y-6 lg:col-span-3">
             <Panel title="Where">
               {moving ? (
                 <div className="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
@@ -203,9 +203,9 @@ function StockFlowScreen() {
             <StockLinesEditor stock={stock} error={tried && stock.valid.length === 0 ? 'Add at least one product and quantity' : undefined} />
 
             {act.isError && <div className="alert alert-error alert-soft">{isApiError(act.error) ? act.error.message : `Could not ${side} it. Please try again.`}</div>}
-            <div className="border-base-300 bg-base-100/90 sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-lg backdrop-blur lg:bottom-4">
+            <div className="border-base-300 bg-base-100/90 sticky bottom-20 z-10 flex items-center justify-between gap-3 rounded-2xl border py-2.5 pr-2.5 pl-4 shadow-lg sm:flex-wrap sm:p-4 backdrop-blur lg:bottom-4">
               <p className="text-muted text-sm">{stockLinesMessage(stock, side)}</p>
-              <button type="button" className="btn btn-neutral" disabled={busy || samePlace || stock.hasRepeats || (stock.valid.length > 0 && (!stock.allOk || !stock.settled))} onClick={submit}>
+              <button type="button" className="btn btn-neutral shrink-0" disabled={busy || samePlace || stock.hasRepeats || (stock.valid.length > 0 && (!stock.allOk || !stock.settled))} onClick={submit}>
                 {busy ? <span className="loading loading-spinner loading-xs" /> : moving ? <ArrowLeftRight className="size-4" /> : <ArrowUpFromLine className="size-4" />}
                 {moving ? 'Move stock' : 'Issue stock'}
               </button>
@@ -244,7 +244,7 @@ function RecentEntry({ title, when, lines }: { title: ReactNode; when: string; l
 
 function RecentPanel({ title, loading, empty, children }: { title: string; loading: boolean; /** Shown when there are none. */ empty: string | false; children: ReactNode }) {
   return (
-    <Panel title={title} className="h-fit lg:col-span-2" bodyClass="px-5 py-2">
+    <Panel title={title} className="h-fit lg:col-span-2" bodyClass="px-4 py-2 sm:px-5">
       {loading ? <div className="skeleton my-3 h-40 rounded-xl" /> : empty ? <p className="text-muted py-6 text-sm">{empty}</p> : <ul className="divide-base-300 divide-y">{children}</ul>}
     </Panel>
   );

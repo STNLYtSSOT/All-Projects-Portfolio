@@ -20,9 +20,9 @@ const MOVES = 15;
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="border-base-300 bg-base-200/60 rounded-2xl border p-4">
+    <div className="border-base-300 bg-base-200/60 rounded-2xl border p-3.5 sm:p-4">
       <p className="text-muted font-mono text-[10.5px] tracking-wider uppercase">{label}</p>
-      <p className="font-display mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      <p className="font-display mt-1 text-lg sm:text-xl font-semibold tabular-nums">{value}</p>
       {note && <p className="text-muted mt-0.5 text-xs">{note}</p>}
     </div>
   );
@@ -118,42 +118,43 @@ export function ProductView({ id, back }: { id: string; back?: ReactNode }) {
 
       {p && <ProductPlaces productId={p.id} unit={p.unit} />}
 
-      <Panel title="Batches" action={<span className="text-muted text-xs">Use from the top: first to expire, first out</span>} className="mt-6" bodyClass="p-0">
+      <Panel title="Batches" action={<span className="text-muted text-xs">Use from the top: first to expire, first out</span>} className="mt-4 sm:mt-6" bodyClass="p-0">
         {batches.isPending ? (
           <TableSkeleton rows={3} />
         ) : !batches.data?.length ? (
           <p className="text-muted p-5 text-sm">No stock on hand. Received batches will appear here.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table">
+            <table className="phone-rows table">
               <thead>
                 <tr>
                   <th>Batch</th>
                   <th>Expiry</th>
                   <th>Where</th>
                   <th className="text-right">On hand</th>
-                  <th className="text-right">Unit cost</th>
                   <th className="text-right">Value</th>
                 </tr>
               </thead>
               <tbody>
                 {batches.data.map((b) => (
                   <tr key={b.id} className={b.expiryStatus === 'expired' ? 'bg-error/5' : undefined}>
-                    <td>
+                    <td className="max-sm:col-span-2">
                       <span className="font-mono text-sm">{b.batchNo}</span>
                       {b.id === useFirst && <span className="badge badge-xs badge-neutral ml-2">Use first</span>}
                       <span className="text-muted block text-xs">{b.supplierName ?? '—'}</span>
                     </td>
-                    <td className="whitespace-nowrap">
-                      <span className="text-sm tabular-nums">{formatDate(b.expiryDate)}</span>
+                    <td className="whitespace-nowrap max-sm:order-1 max-sm:col-span-2 max-sm:flex max-sm:items-center max-sm:gap-2">
+                      <span className="text-sm tabular-nums max-sm:text-xs">{formatDate(b.expiryDate)}</span>
                       <div className="mt-0.5">
                         <ExpiryBadge status={b.expiryStatus} label={b.daysToExpiry < 0 ? `Expired ${relativeDays(b.daysToExpiry)}` : b.expiryStatus === 'ok' ? undefined : relativeDays(b.daysToExpiry)} />
                       </div>
                     </td>
-                    <td className="text-muted text-sm">{b.byLocation.map((l) => `${l.locationName} (${formatInt(l.onHand)})`).join(', ')}</td>
-                    <td className="text-right tabular-nums">{formatInt(b.onHand)}</td>
-                    <td className="text-right tabular-nums">{formatGHS(b.unitCost)}</td>
-                    <td className="text-right tabular-nums">{formatGHS(b.value)}</td>
+                    <td className="text-muted text-sm max-sm:order-2 max-sm:col-span-2 max-sm:text-xs">{b.byLocation.map((l) => `${l.locationName} (${formatInt(l.onHand)})`).join(', ')}</td>
+                    <td className="text-right tabular-nums max-sm:font-semibold">
+                      {formatInt(b.onHand)}
+                      {p && <span className="text-muted text-xs font-normal sm:hidden"> {unitLabel(p.unit, b.onHand)}</span>}
+                    </td>
+                    <td className="text-right tabular-nums max-sm:order-1 max-sm:text-xs">{formatGHS(b.value)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -162,14 +163,14 @@ export function ProductView({ id, back }: { id: string; back?: ReactNode }) {
         )}
       </Panel>
 
-      <Panel title="Movement history" className="mt-6" bodyClass="p-0">
+      <Panel title="Movement history" className="mt-4 sm:mt-6" bodyClass="p-0">
         {moves.isPending ? (
           <TableSkeleton rows={5} />
         ) : !moves.data?.data.length ? (
           <p className="text-muted p-5 text-sm">No movements yet.</p>
         ) : (
           <div className={`overflow-x-auto ${moves.isPlaceholderData ? 'opacity-60' : ''}`}>
-            <table className="table-sm table">
+            <table className="table-sm phone-rows table">
               <thead>
                 <tr>
                   <th>When</th>
@@ -182,17 +183,17 @@ export function ProductView({ id, back }: { id: string; back?: ReactNode }) {
               <tbody>
                 {moves.data.data.map((m) => (
                   <tr key={m.id}>
-                    <td className="text-sm whitespace-nowrap tabular-nums">{formatDateTime(m.movedAt)}</td>
-                    <td>
+                    <td className="max-sm:text-muted text-sm whitespace-nowrap tabular-nums max-sm:order-1 max-sm:text-xs">{formatDateTime(m.movedAt)}</td>
+                    <td className="max-sm:col-span-2">
                       <span className="text-sm">{MOVEMENT_LABEL[m.type]}</span>
                       <span className="text-muted block text-xs">{[m.locationName, m.reason].filter(Boolean).join(' · ')}</span>
                     </td>
-                    <td className="font-mono text-xs">{m.batchNo}</td>
+                    <td className="max-sm:text-muted font-mono text-xs max-sm:order-1 max-sm:truncate">{m.batchNo}</td>
                     <td className={`text-right font-medium tabular-nums ${m.qty > 0 ? 'text-success' : ''}`}>
                       {m.qty > 0 ? '+' : '−'}
                       {formatInt(Math.abs(m.qty))}
                     </td>
-                    <td className="text-muted text-sm">{m.createdByName ?? '—'}</td>
+                    <td className="text-muted text-sm max-sm:order-1 max-sm:text-xs">{m.createdByName ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -3,7 +3,8 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate } from './db/client.ts';
 import { runNightlyBackup } from './lib/backup.ts';
-import { mailerFor, runDailyDigest } from './modules/alerts.ts';
+import { mailerFor } from './lib/mail.ts';
+import { runDailyDigest } from './modules/alerts.ts';
 
 const config = loadConfig();
 const handle = await connect(config.databaseUrl);
@@ -33,6 +34,11 @@ const stop = async () => {
 };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
+
+if (config.env === 'production') {
+  if (!config.resendApiKey) app.log.warn('RESEND_API_KEY is not set: nobody is emailed when an account is locked');
+  if (!config.turnstileSecret) app.log.warn('TURNSTILE_SECRET_KEY is not set: the bot check on sign-in is off');
+}
 
 await app.listen({ port: config.port, host: config.host });
 void digest();

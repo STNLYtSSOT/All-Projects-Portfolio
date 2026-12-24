@@ -124,9 +124,17 @@ function ReportsScreen() {
       />
       {exportError && <div className="alert alert-error alert-soft mb-4">{exportError}</div>}
 
-      <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-[16rem_1fr]">
         <nav aria-label="Reports" className="print:hidden">
-          <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
+          <select className="select bg-base-100 w-full font-medium sm:hidden" aria-label="Report" value={name} onChange={(e) => set({ report: e.target.value })}>
+            {allowed.map((n) => (
+              <option key={n} value={n}>
+                {REPORT_TITLE[n]}
+              </option>
+            ))}
+          </select>
+          <p className="text-muted mt-1.5 text-xs sm:hidden">{REPORT_TEXT[name]}</p>
+          <ul className="max-sm:hidden grid gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
             {allowed.map((n) => (
               <li key={n}>
                 <button type="button" onClick={() => set({ report: n })} aria-current={n === name ? 'page' : undefined} className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${n === name ? 'border-neutral bg-neutral text-neutral-content' : 'border-base-300 bg-base-100 hover:border-base-content/30'}`}>
@@ -138,8 +146,8 @@ function ReportsScreen() {
           </ul>
         </nav>
 
-        <div className="min-w-0 space-y-6">
-          <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 print:hidden">
             <button type="button" className={`btn btn-sm ${period === 'custom' ? 'btn-neutral' : 'btn-square'}`} onClick={() => setChoosing(true)} aria-label={period === 'custom' ? `Change dates: ${rangeText}` : 'Choose dates'} title="Choose dates">
               <CalendarRange className="size-4" />
               {period === 'custom' && rangeText}
@@ -197,7 +205,7 @@ function ReportsScreen() {
               <p className="text-muted p-6 text-sm">Nothing in this period.</p>
             ) : (
               <div className="max-h-[32rem] overflow-auto">
-                <table className="table-sm table-pin-rows table">
+                <table className="table-sm table-pin-rows phone-pin-first table">
                   <thead>
                     <tr>
                       {r!.columns.map((c) => (

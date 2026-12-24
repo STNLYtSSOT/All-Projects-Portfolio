@@ -1,6 +1,6 @@
 /**
  * Suppliers with what has been invoiced, what has been paid and what is still owed.
- * Medication and general suppliers are separate lists, one tab each, as are services.
+ * Medication and general suppliers are separate lists, one tab each.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatGHS, toPesewas, type SupplierKind } from '@vednan/shared';
@@ -20,7 +20,6 @@ const LIMIT = 25;
 const LISTS: { kind: SupplierKind; label: string; empty: string }[] = [
   { kind: 'medical', label: 'Medication suppliers', empty: 'Add your first medication supplier to start recording invoices.' },
   { kind: 'general', label: 'General suppliers', empty: 'Add who you buy stationery, cleaning items and other goods from.' },
-  { kind: 'service', label: 'Service providers', empty: 'Add who you pay for security, repairs and other services.' },
 ];
 
 function Balance({ amount }: { amount: string }) {
@@ -54,17 +53,20 @@ function SuppliersScreen() {
         }
       />
 
-      <div role="tablist" aria-label="Supplier lists" className="tabs tabs-border mb-4 flex-nowrap overflow-x-auto">
+      <div role="tablist" aria-label="Supplier lists" className="tabs tabs-border mb-4 flex-nowrap overflow-x-auto max-sm:scroll-row max-sm:-mx-4 max-sm:px-2 max-sm:[&>.tab]:px-2.5">
         {LISTS.map((l) => (
           <button key={l.kind} type="button" role="tab" aria-selected={l.kind === kind} className={`tab whitespace-nowrap ${l.kind === kind ? 'tab-active' : ''}`} onClick={() => set({ kind: l.kind === 'medical' ? undefined : l.kind })}>
-            {l.label}
+            <span>
+              {l.label.split(' ')[0]}
+              <span className="max-sm:hidden"> {l.label.split(' ')[1]}</span>
+            </span>
           </button>
         ))}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchField value={values.q} onChange={(q) => set({ q })} placeholder="Search name, phone or contact" />
-        <label className="label ml-auto cursor-pointer gap-2 text-sm">
+        <label className="label cursor-pointer sm:ml-auto gap-2 text-sm">
           <input type="checkbox" className="toggle toggle-sm" checked={values.owed === 'true'} onChange={(e) => set({ owed: e.target.checked ? 'true' : undefined })} />
           <span className="text-base-content">Only with a balance</span>
         </label>
@@ -151,7 +153,7 @@ function SuppliersScreen() {
                     </div>
                     <div className="text-right text-sm">
                       <Balance amount={s.balance} />
-                      <p className="text-muted text-xs">owed</p>
+                      {toPesewas(s.balance) > 0 && <p className="text-muted text-xs">owed</p>}
                     </div>
                     <ChevronRight className="text-muted size-4" />
                   </Link>

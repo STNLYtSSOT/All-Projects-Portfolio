@@ -16,7 +16,7 @@ import { PopUp } from '../ui/PopUp.tsx';
 import { ChangePasswordDialog, PasswordInput, ResetPasswordDialog } from './PasswordDialogs.tsx';
 import { ReasonDialog } from './ReasonDialog.tsx';
 
-type Values = { name: string; username: string; email: string; password: string };
+type Values = { name: string; greetingName: string; username: string; email: string; password: string };
 
 const addResolver = ((values: Values, ctx: unknown, opts: never) => zodResolver(CreateUserRequest)({ ...values, role: 'admin' } as never, ctx as never, opts)) as unknown as Resolver<Values>;
 const editResolver = ((values: Values, ctx: unknown, opts: never) => zodResolver(UpdateUserRequest)(values as never, ctx as never, opts)) as unknown as Resolver<Values>;
@@ -24,7 +24,7 @@ const editResolver = ((values: Values, ctx: unknown, opts: never) => zodResolver
 function StaffForm({ user, formId, onBusy, onSaved, unsaved }: { user?: User; formId: string; onBusy: (busy: boolean) => void; onSaved: (message: string) => void; unsaved: RefObject<(() => boolean) | null> }) {
   const qc = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
-  const form = useForm<Values>({ resolver: user ? editResolver : addResolver, defaultValues: { name: user?.name ?? '', username: user?.username ?? '', email: user?.email ?? '', password: '' } });
+  const form = useForm<Values>({ resolver: user ? editResolver : addResolver, defaultValues: { name: user?.name ?? '', greetingName: user?.greetingName ?? '', username: user?.username ?? '', email: user?.email ?? '', password: '' } });
   const { errors: e, isDirty } = form.formState;
   useEffect(() => {
     unsaved.current = () => isDirty;
@@ -36,7 +36,7 @@ function StaffForm({ user, formId, onBusy, onSaved, unsaved }: { user?: User; fo
     mutationFn: async () => {
       const v = form.getValues();
       const email = v.email.trim() || null;
-      if (user) await api('updateUser', { params: { id: user.id }, body: { name: v.name, email } });
+      if (user) await api('updateUser', { params: { id: user.id }, body: { name: v.name, greetingName: v.greetingName, email } });
       else await api('createUser', { body: { name: v.name, username: v.username, email, password: v.password, role: 'admin' } });
       return v.name.trim();
     },
@@ -62,6 +62,11 @@ function StaffForm({ user, formId, onBusy, onSaved, unsaved }: { user?: User; fo
       <Field label="Username" hint={user ? 'Used to sign in. It cannot be changed.' : 'Used to sign in'} error={e.username?.message}>
         <input className="input w-full font-mono" autoComplete="off" autoCapitalize="none" readOnly={Boolean(user)} disabled={Boolean(user)} {...(user ? { value: user.username } : form.register('username'))} />
       </Field>
+      {user && (
+        <Field label="Dashboard greeting" hint="The name after “Good morning”, for example NY. Leave it empty to use the first name." error={e.greetingName?.message}>
+          <input className="input w-full" autoComplete="off" maxLength={20} {...form.register('greetingName')} />
+        </Field>
+      )}
       <Field label="Email" error={e.email?.message}>
         <input className="input w-full" type="email" autoComplete="off" {...form.register('email')} />
       </Field>

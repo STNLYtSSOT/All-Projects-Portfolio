@@ -3,8 +3,8 @@
  * (backend/src/modules/corrections.ts). The mock has no transactions, so every
  * check runs before anything is changed.
  */
-import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
-import { audit, find, invalidState, lineTotal, MockApiError, newId, onHand, postMovement, stockFields, type Ctx } from './ops.ts';
+import { addMoney, can, describeEntry, entryChanged, formatGHS, lineCosts, toPesewas, unitCostOf, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
+import { audit, find, invalidState, MockApiError, newId, onHand, postMovement, stockFields, type Ctx } from './ops.ts';
 import type { BatchRow, InvoiceLineRow, InvoiceRow, PaymentRow } from './store.ts';
 import { invoiceDetail } from './views.ts';
 
@@ -42,8 +42,7 @@ export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInv
         lineNo: i + 1,
         description: l.description,
         qty: l.qty,
-        unitCost: l.unitCost,
-        lineTotal: lineTotal(l),
+        ...lineCosts(l),
         ...stockFields(inv.register, l),
       }))
     : old;
@@ -103,7 +102,7 @@ function planStock(ctx: Ctx, inv: InvoiceRow, lines: InvoiceLineRow[]) {
       [...batches.values()].find(same) ??
       db.batches.find((b) => !batches.has(b.id) && same(b)) ??
       db.batches.find((b) => own.has(b.id) && b.invoiceLineId === l.id && b.productId === l.productId && !wanted.has(key(b.productId, b.batchNo)) && !target.has(b.id));
-    const values = { batchNo: l.batchNo!, expiryDate: l.expiryDate!, unitCost: l.unitCost, supplierId: inv.supplierId, invoiceLineId: l.id };
+    const values = { batchNo: l.batchNo!, expiryDate: l.expiryDate!, unitCost: unitCostOf(l.lineTotal, l.qty), supplierId: inv.supplierId, invoiceLineId: l.id };
     if (batch && target.has(batch.id)) {
       if (batch.expiryDate !== l.expiryDate) throw invalidState(`Batch ${l.batchNo} is listed twice with different expiry dates`);
     } else if (batch && !own.has(batch.id)) {

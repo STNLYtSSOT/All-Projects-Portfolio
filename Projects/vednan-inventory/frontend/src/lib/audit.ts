@@ -190,7 +190,7 @@ const LABEL: Record<string, string> = {
   invoiceId: 'Paid to',
   supplierId: 'Supplier',
   invoiceNo: 'Invoice number',
-  invoiceDate: 'Date',
+  invoiceDate: 'Purchase date',
   paidOn: 'Paid on',
   bankId: 'Bank',
   chequeNo: 'Cheque number',
@@ -230,6 +230,7 @@ const LABEL: Record<string, string> = {
   alertEmails: 'Emails for alerts',
   sessionIdleMinutes: 'Sign out after, minutes',
   defaultLocationId: 'Usual place for new stock',
+  greetingName: 'Dashboard greeting',
   mfaEnabled: 'Authenticator app',
   recoveryCodesLeft: 'Recovery codes left',
   minutes: 'Locked for, minutes',
@@ -287,7 +288,7 @@ function worthShowing(e: AuditEntry, key: string, r: Rec) {
   return true;
 }
 
-const label = (e: AuditEntry, key: string) => (key === 'invoiceId' && named(e, record(e).invoiceId)?.startsWith('for ') ? 'Paid for' : (LABEL[key] ?? capitalise(key)));
+const label = (e: AuditEntry, key: string) => (key === 'invoiceId' && named(e, record(e).invoiceId)?.startsWith('for ') ? 'Paid for' : key === 'invoiceDate' && record(e).register === 'service' ? 'Date' : (LABEL[key] ?? capitalise(key)));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 function period(r: Rec): Detail {

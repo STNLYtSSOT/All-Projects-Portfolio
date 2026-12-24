@@ -107,6 +107,13 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Installed on a phone, pulling the page down must not reload it and lose a half-filled form. */
+  @media (display-mode: standalone) {
+    html {
+      overscroll-behavior-y: none;
+    }
   }
   h1,
   h2,
@@ -120,6 +127,87 @@
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+}
+
+/*
+ * Phones only (below Tailwind's `sm`). Wider screens never see any of this.
+ */
+@media (width < 40rem) {
+  /* Under 16px, an iPhone zooms the page in when a box is tapped. */
+  .input,
+  .input input,
+  .select,
+  .textarea {
+    font-size: 1rem;
+  }
+  .select {
+    text-overflow: ellipsis;
+  }
+  .toggle {
+    flex-shrink: 0;
+  }
+  .input-sm,
+  .select-sm {
+    --size: 2.5rem;
+  }
+  .btn-sm {
+    --size: 2.25rem;
+  }
+  /*
+   * A table whose rows become two or three short lines, the main thing on the left and
+   * its figure on the right, so nothing has to be scrolled sideways. The cells say where
+   * they go with `max-sm:` classes.
+   */
+  .phone-rows,
+  .phone-rows > :is(tbody, tfoot) {
+    display: block;
+  }
+  .phone-rows > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .phone-rows > :is(tbody, tfoot) > tr:not(:last-child) {
+    border-bottom: 1px solid var(--color-base-300);
+  }
+  .phone-rows > :is(tbody, tfoot) > tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.125rem 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+  .phone-rows > :is(tbody, tfoot) > tr > td {
+    padding: 0;
+    border: 0;
+  }
+  .phone-rows > tfoot {
+    border-top: 1px solid var(--color-base-300);
+  }
+  .phone-rows > :is(tbody, tfoot) > tr > td:empty {
+    display: none;
+  }
+  /* A wide table that does scroll sideways keeps its first column in view. */
+  .phone-pin-first :is(th, td) {
+    white-space: nowrap;
+  }
+  .phone-pin-first :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-base-100);
+  }
+}
+
+/* A row that scrolls sideways without a bar under it. */
+@utility scroll-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
