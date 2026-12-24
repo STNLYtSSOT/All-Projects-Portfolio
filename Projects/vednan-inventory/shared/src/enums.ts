@@ -82,6 +82,7 @@ export const REGISTER_LABELS: Record<Register, string> = {
   service: 'Services & allowances',
 };
 
+/** `voided` is what people see as Deleted: hidden, out of every total, and restorable. */
 export const INVOICE_STATUSES = ['draft', 'received', 'voided'] as const;
 export const InvoiceStatus = z.enum(INVOICE_STATUSES);
 export type InvoiceStatus = z.infer<typeof InvoiceStatus>;
@@ -102,7 +103,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   bank_transfer: 'Bank transfer',
 };
 
-/** Cheques start pending; cash, MoMo and transfers are cleared when recorded. */
+/** Cheques start pending; cash, MoMo and transfers are cleared when recorded. `voided` shows as Deleted. */
 export const PAYMENT_STATUSES = ['pending', 'cleared', 'bounced', 'voided'] as const;
 export const PaymentStatus = z.enum(PAYMENT_STATUSES);
 export type PaymentStatus = z.infer<typeof PaymentStatus>;

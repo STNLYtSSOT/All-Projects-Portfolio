@@ -5,7 +5,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatGHS } from '@vednan/shared';
 import { ArrowLeft, Pencil, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { ProductFormModal } from '../components/forms/ProductForm.tsx';
 import { ProductPlaces } from '../components/forms/ProductPlaces.tsx';
@@ -28,7 +28,8 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-function ProductScreen({ id }: { id: string }) {
+/** Everything about one product: on its own page, and inside the Stock tab's pop-up. */
+export function ProductView({ id, back }: { id: string; back?: ReactNode }) {
   const { can } = useCan();
   const [editing, setEditing] = useState(false);
   const [movePage, setMovePage] = useState(1);
@@ -39,12 +40,6 @@ function ProductScreen({ id }: { id: string }) {
     queryFn: () => api('listProductMovements', { params: { id }, query: { page: movePage, limit: MOVES } }),
     placeholderData: keepPreviousData,
   });
-
-  const back = (
-    <Link to="/app/stock" className="text-muted hover:text-base-content mb-2 inline-flex items-center gap-1 text-sm">
-      <ArrowLeft className="size-4" /> Stock
-    </Link>
-  );
 
   if (product.isError)
     return (
@@ -220,7 +215,15 @@ export function ProductDetailPage() {
   const { id = '' } = useParams();
   return (
     <RequirePermission needs={['stock.view']}>
-      <ProductScreen key={id} id={id} />
+      <ProductView
+        key={id}
+        id={id}
+        back={
+          <Link to="/app/stock" className="text-muted hover:text-base-content mb-2 inline-flex items-center gap-1 text-sm">
+            <ArrowLeft className="size-4" /> Stock
+          </Link>
+        }
+      />
     </RequirePermission>
   );
 }

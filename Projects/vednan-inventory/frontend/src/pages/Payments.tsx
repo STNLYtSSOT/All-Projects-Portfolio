@@ -6,8 +6,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { addMoney, formatGHS, PAYMENT_METHODS, type PaymentListItem, type PaymentMethod } from '@vednan/shared';
 import { Wallet } from 'lucide-react';
-import { Link, useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { PaymentActions } from '../components/forms/PaymentActions.tsx';
+import { PaymentPopUp } from '../components/forms/PaymentPopUp.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { PageHeader, Pager, Panel, SearchField, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
@@ -16,7 +18,7 @@ import { api } from '../lib/api.ts';
 import { formatDate, METHOD_LABEL, REGISTER_LABEL, todayIso } from '../lib/format.ts';
 
 const LIMIT = 25;
-type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'all';
+type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'all' | 'voided';
 
 function daysBetween(a: string, b: string) {
   return Math.round((new Date(`${b}T00:00:00`).getTime() - new Date(`${a}T00:00:00`).getTime()) / 86_400_000);
@@ -26,8 +28,18 @@ function Reference({ p }: { p: PaymentListItem }) {
   return <span className="font-mono text-xs">{p.chequeNo ?? p.momoRef ?? p.transferRef ?? '—'}</span>;
 }
 
-function Table({ rows, cheques, dim }: { rows: PaymentListItem[]; cheques: boolean; dim: boolean }) {
-  const navigate = useNavigate();
+/** When a payment cleared, or when and why it was deleted. */
+function StatusNote({ p }: { p: PaymentListItem }) {
+  if (p.status === 'voided')
+    return (
+      <span className="text-muted block max-w-56 text-xs">
+        {p.voidedAt && formatDate(p.voidedAt.slice(0, 10))}: {p.voidReason}
+      </span>
+    );
+  return p.clearedOn && <span className="text-muted block text-xs">on {formatDate(p.clearedOn)}</span>;
+}
+
+function Table({ rows, cheques, dim, onOpen }: { rows: PaymentListItem[]; cheques: boolean; dim: boolean; onOpen: (p: PaymentListItem) => void }) {
   const today = todayIso();
   return (
     <>
@@ -48,15 +60,15 @@ function Table({ rows, cheques, dim }: { rows: PaymentListItem[]; cheques: boole
               const postDated = p.chequeDate && p.chequeDate > today;
               const age = daysBetween(p.chequeDate ?? p.paidOn, today);
               return (
-                <tr key={p.id} className={`hover:bg-base-200/60 cursor-pointer ${p.status === 'voided' ? 'text-muted' : ''}`} onClick={() => navigate(`/app/registers/${p.invoiceId}`)}>
+                <tr key={p.id} className={`hover:bg-base-200/60 cursor-pointer ${p.status === 'voided' ? 'text-muted' : ''}`} onClick={() => onOpen(p)}>
                   <td className="whitespace-nowrap tabular-nums">
                     {formatDate(p.paidOn)}
                     {cheques && p.status === 'pending' && <span className={`block text-xs ${postDated ? 'text-info' : age > 14 ? 'text-warning' : 'text-muted'}`}>{postDated ? `Post-dated ${formatDate(p.chequeDate)}` : `${age} days out`}</span>}
                   </td>
                   <td className="max-w-56">
-                    <Link to={`/app/registers/${p.invoiceId}`} className="block truncate font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" className="block max-w-full cursor-pointer truncate text-left font-medium hover:underline">
                       {p.supplierName ?? p.description}
-                    </Link>
+                    </button>
                     <span className="text-muted block truncate text-xs">
                       {REGISTER_LABEL[p.register]}
                       {p.invoiceNo ? ` · ${p.invoiceNo}` : ''}
@@ -69,7 +81,7 @@ function Table({ rows, cheques, dim }: { rows: PaymentListItem[]; cheques: boole
                   <td className="text-right font-medium tabular-nums">{formatGHS(p.amount)}</td>
                   <td>
                     <PaymentStatusBadge status={p.status} />
-                    {p.clearedOn && <span className="text-muted block text-xs">on {formatDate(p.clearedOn)}</span>}
+                    <StatusNote p={p} />
                   </td>
                   <td className="text-right" onClick={(e) => e.stopPropagation()}>
                     <PaymentActions payment={p} />
@@ -83,15 +95,16 @@ function Table({ rows, cheques, dim }: { rows: PaymentListItem[]; cheques: boole
       <ul className="divide-base-300 divide-y md:hidden">
         {rows.map((p) => (
           <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-            <Link to={`/app/registers/${p.invoiceId}`} className="min-w-0 flex-1">
+            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen(p)}>
               <p className="truncate font-medium">{p.supplierName ?? p.description}</p>
               <p className="text-muted truncate text-xs">
                 {formatDate(p.paidOn)} · {METHOD_LABEL[p.method]} {p.chequeNo ?? p.momoRef ?? ''}
               </p>
               <div className="mt-1">
                 <PaymentStatusBadge status={p.status} />
+                {p.status === 'voided' && <StatusNote p={p} />}
               </div>
-            </Link>
+            </button>
             <p className="font-display font-semibold tabular-nums">{formatGHS(p.amount)}</p>
             <PaymentActions payment={p} />
           </li>
@@ -101,14 +114,22 @@ function Table({ rows, cheques, dim }: { rows: PaymentListItem[]; cheques: boole
   );
 }
 
+function emptyText(status: string | undefined, searching: boolean) {
+  if (!searching && status === 'pending') return { title: 'Every cheque has cleared', text: 'There are no cheques waiting at the bank.' };
+  if (!searching && status === 'voided') return { title: 'Nothing deleted', text: 'Payments you delete are kept here, so you can restore them.' };
+  return { title: 'Nothing matches', text: 'Try a different search or filter.' };
+}
+
 function PaymentsScreen() {
   const { values, page, set } = useListParams(['view', 'q', 'status', 'method'] as const);
   const cheques = values.view !== 'all';
-  const chequeStatus: ChequeStatus = (['pending', 'cleared', 'bounced', 'all'] as const).find((s) => s === values.status) ?? 'pending';
+  const chequeStatus: ChequeStatus = (['pending', 'cleared', 'bounced', 'all', 'voided'] as const).find((s) => s === values.status) ?? 'pending';
   const method = PAYMENT_METHODS.find((m) => m === values.method);
 
   const chequeQuery = { page, limit: LIMIT, q: values.q, status: chequeStatus };
-  const payQuery = { page, limit: LIMIT, q: values.q, method };
+  const deleted = values.status === 'voided';
+  const payQuery = { page, limit: LIMIT, q: values.q, method: deleted ? undefined : method, status: deleted ? ('voided' as const) : undefined };
+  const [open, setOpen] = useState<PaymentListItem | null>(null);
   const chequeList = useQuery({ queryKey: ['cheques', chequeQuery], queryFn: () => api('listCheques', { query: chequeQuery }), enabled: cheques, placeholderData: keepPreviousData });
   const payList = useQuery({ queryKey: ['payments', payQuery], queryFn: () => api('listPayments', { query: payQuery }), enabled: !cheques, placeholderData: keepPreviousData });
   // Headline: everything still pending, whatever page or filter is showing.
@@ -136,7 +157,7 @@ function PaymentsScreen() {
       </div>
 
       <div role="tablist" className="tabs tabs-border mb-4">
-        <button type="button" role="tab" aria-selected={cheques} className={`tab ${cheques ? 'tab-active' : ''}`} onClick={() => set({ view: undefined, method: undefined })}>
+        <button type="button" role="tab" aria-selected={cheques} className={`tab ${cheques ? 'tab-active' : ''}`} onClick={() => set({ view: undefined, method: undefined, status: undefined })}>
           Cheques
         </button>
         <button type="button" role="tab" aria-selected={!cheques} className={`tab ${!cheques ? 'tab-active' : ''}`} onClick={() => set({ view: 'all', status: undefined })}>
@@ -156,10 +177,16 @@ function PaymentsScreen() {
               { value: 'cleared', label: 'Cleared' },
               { value: 'bounced', label: 'Bounced' },
               { value: 'all', label: 'All' },
+              { value: 'voided', label: 'Deleted' },
             ]}
           />
         ) : (
-          <Segmented<PaymentMethod> label="Method" value={method} onChange={(m) => set({ method: m })} options={[{ value: undefined, label: 'All' }, ...PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] }))]} />
+          <Segmented<PaymentMethod | 'voided'>
+            label="Method"
+            value={deleted ? 'voided' : method}
+            onChange={(m) => set(m === 'voided' ? { method: undefined, status: m } : { method: m, status: undefined })}
+            options={[{ value: undefined, label: 'All' }, ...PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] })), { value: 'voided', label: 'Deleted' }]}
+          />
         )}
       </div>
 
@@ -170,13 +197,14 @@ function PaymentsScreen() {
           <div className="alert alert-error alert-soft m-4">{list.error.message}</div>
         ) : rows.length === 0 ? (
           <div className="p-6">
-            <EmptyState icon={Wallet} title={cheques && chequeStatus === 'pending' && !values.q ? 'Every cheque has cleared' : 'Nothing matches'} text={cheques && chequeStatus === 'pending' && !values.q ? 'There are no cheques waiting at the bank.' : 'Try a different search or filter.'} />
+            <EmptyState icon={Wallet} {...emptyText(cheques ? chequeStatus : values.status, Boolean(values.q))} />
           </div>
         ) : (
-          <Table rows={rows} cheques={cheques} dim={list.isPlaceholderData} />
+          <Table rows={rows} cheques={cheques} dim={list.isPlaceholderData} onOpen={setOpen} />
         )}
       </Panel>
       {list.data && list.data.total > 0 && <Pager page={page} limit={LIMIT} total={list.data.total} onPage={(p) => set({ page: String(p) })} />}
+      <PaymentPopUp payment={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

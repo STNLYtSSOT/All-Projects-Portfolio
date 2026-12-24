@@ -1,6 +1,6 @@
 /**
- * Sign-in: username + 6-digit PIN for desk roles (approved devices), or
- * password + authenticator code for Admin and Manager.
+ * Sign-in: password + authenticator code for Admin and Manager (opens first, as only
+ * administrators use the app), or a 6-digit PIN for desk roles on approved devices.
  */
 import { useLightOnly } from '../lib/theme.ts';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -25,18 +25,15 @@ const Form = z.object({
 });
 
 const DEMO_ACCOUNTS = [
-  { username: 'efua', role: 'Storekeeper', method: 'pin' as const },
-  { username: 'yaw', role: 'Accounts', method: 'pin' as const },
-  { username: 'akosua', role: 'Viewer', method: 'pin' as const },
-  { username: 'kwame', role: 'Manager', method: 'password' as const },
-  { username: 'ama', role: 'Admin', method: 'password' as const },
-  { username: 'adwoa', role: 'Second admin', method: 'password' as const },
+  { username: 'nana', name: 'Nana Yeboah' },
+  { username: 'kwabena', name: 'Kwabena Yeboah' },
+  { username: 'akosua', name: 'Akosua Yeboah' },
 ];
 
 function messageFor(err: unknown, method: Method): string {
   if (isApiError(err, 'ACCOUNT_LOCKED')) return 'Too many wrong attempts. The account is locked for 15 minutes, and your administrator has been told.';
-  if (isApiError(err, 'ACCOUNT_DISABLED')) return 'This account is disabled. Ask your administrator.';
-  if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator to approve this one.';
+  if (isApiError(err, 'ACCOUNT_DISABLED')) return 'Your access has been removed. Ask an administrator.';
+  if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator.';
   if (isApiError(err, 'RATE_LIMITED')) return 'Too many attempts from this network. Wait a minute and try again.';
   if (isApiError(err, 'INVALID_CREDENTIALS') && err.fields.totp) return 'That code is not right. Codes change every 30 seconds; try the newest one.';
   if (isApiError(err, 'INVALID_CREDENTIALS')) return method === 'pin' ? 'Wrong username or PIN.' : 'Wrong username or password.';
@@ -49,7 +46,7 @@ export function SignInPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const login = useLogin();
-  const [method, setMethod] = useState<Method>('pin');
+  const [method, setMethod] = useState<Method>('password');
   const [pin, setPin] = useState('');
   const [totp, setTotp] = useState('');
   const [needsCode, setNeedsCode] = useState(false);
@@ -110,10 +107,9 @@ export function SignInPage() {
   };
 
   const fillDemo = (a: (typeof DEMO_ACCOUNTS)[number]) => {
-    switchMethod(a.method);
+    switchMethod('password');
     form.setValue('username', a.username, { shouldValidate: true });
-    if (a.method === 'password') form.setValue('password', 'Vednan-Demo-2026');
-    else setPin('246810');
+    form.setValue('password', 'Vednan-Demo-2026');
   };
 
   const busy = login.isPending;
@@ -158,7 +154,7 @@ export function SignInPage() {
           <p className="text-muted mt-1.5">Use the details your administrator gave you.</p>
 
           <div role="tablist" aria-label="Sign-in method" className="tabs tabs-box bg-base-200 mt-6 grid grid-cols-2">
-            {(['pin', 'password'] as const).map((m) => (
+            {(['password', 'pin'] as const).map((m) => (
               <button key={m} role="tab" type="button" aria-selected={method === m} onClick={() => switchMethod(m)} className={`tab gap-2 ${method === m ? 'tab-active' : ''}`}>
                 {m === 'pin' ? <KeyRound className="size-4" strokeWidth={1.5} /> : <ShieldCheck className="size-4" strokeWidth={1.5} />}
                 {m === 'pin' ? 'PIN' : 'Password + 2FA'}
@@ -245,13 +241,14 @@ export function SignInPage() {
             <div className="border-base-300 mt-8 rounded-2xl border border-dashed p-4">
               <p className="text-muted font-mono text-[10px] tracking-widest uppercase">Demo accounts (sample data)</p>
               <div className="mt-3 flex flex-wrap gap-2">
+                {/* Keeping the focus where it is stops an "enter your username" message moving the button away mid-click. */}
                 {DEMO_ACCOUNTS.map((a) => (
-                  <button key={a.username} type="button" className="btn btn-xs btn-secondary rounded-full" onClick={() => fillDemo(a)}>
-                    {a.role}
+                  <button key={a.username} type="button" className="btn btn-xs btn-secondary rounded-full" onMouseDown={(e) => e.preventDefault()} onClick={() => fillDemo(a)}>
+                    {a.name}
                   </button>
                 ))}
               </div>
-              <p className="text-muted mt-2 text-xs">Admin and Manager accept any 6-digit code.</p>
+              <p className="text-muted mt-2 text-xs">Then type any 6-digit code.</p>
             </div>
           )}
         </div>

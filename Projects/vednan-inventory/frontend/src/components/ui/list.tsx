@@ -54,9 +54,9 @@ export function SearchField({ value, onChange, placeholder }: { value: string | 
 }
 
 /** Segmented filter (All / Running low / Out of stock). */
-export function Segmented<V extends string>({ value, options, onChange, label }: { value: V | undefined; options: { value: V | undefined; label: string; count?: number }[]; onChange: (v: V | undefined) => void; label: string }) {
+export function Segmented<V extends string>({ value, options, onChange, label, wrap }: { /** On phones, stack the options over more lines instead of scrolling sideways. */ wrap?: boolean; value: V | undefined; options: { value: V | undefined; label: string; count?: number }[]; onChange: (v: V | undefined) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="bg-base-200 border-base-300 inline-flex max-w-full overflow-x-auto rounded-full border p-0.5">
+    <div role="radiogroup" aria-label={label} className={`bg-base-200 border-base-300 inline-flex max-w-full border p-0.5 ${wrap ? 'flex-wrap rounded-2xl sm:rounded-full' : 'overflow-x-auto rounded-full'}`}>
       {options.map((o) => {
         const active = o.value === value;
         return (

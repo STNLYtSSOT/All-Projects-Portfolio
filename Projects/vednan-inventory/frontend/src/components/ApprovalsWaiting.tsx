@@ -8,14 +8,12 @@ import { useCan } from '../lib/session.tsx';
 
 export function ApprovalsWaiting() {
   const { can } = useCan();
-  const enabled = can('adjustments.approve') && can('records.void');
+  const enabled = can('adjustments.approve');
   const adjustments = useQuery({ queryKey: ['adjustments', 'pending-count'], queryFn: () => api('listAdjustments', { query: { status: 'pending', limit: 1 } }), enabled });
   const counts = useQuery({ queryKey: ['counts', 'pending-count'], queryFn: () => api('listCounts', { query: { status: 'submitted', limit: 1 } }), enabled });
-  const voids = useQuery({ queryKey: ['void-requests', 'pending-count'], queryFn: () => api('listVoidRequests', { query: { status: 'pending', limit: 1 } }), enabled });
   const items = [
     { n: adjustments.data?.total ?? 0, one: 'adjustment', to: '/app/counts' },
     { n: counts.data?.total ?? 0, one: 'stock count', to: '/app/counts?tab=counts&cstatus=submitted' },
-    { n: voids.data?.total ?? 0, one: 'void', to: '/app/counts?tab=voids' },
   ].filter((i) => i.n > 0);
   if (!enabled || !items.length) return null;
   return (

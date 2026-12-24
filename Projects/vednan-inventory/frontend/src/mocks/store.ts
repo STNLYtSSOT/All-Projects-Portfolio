@@ -183,20 +183,6 @@ export interface MinimumRow {
   minLevel: number;
 }
 
-export interface VoidRequestRow {
-  id: string;
-  invoiceId: string;
-  paymentId: string | null;
-  reason: string;
-  status: ApprovalStatus;
-  decidedBy: string | null;
-  decidedAt: string | null;
-  decisionNote: string | null;
-  createdAt: string;
-  updatedAt: string;
-  createdBy: string | null;
-}
-
 export interface CountRow {
   id: string;
   locationId: string;
@@ -245,7 +231,6 @@ export interface MockDb {
   transfers: TransferRow[];
   minimums: MinimumRow[];
   adjustments: AdjustmentRow[];
-  voidRequests: VoidRequestRow[];
   counts: CountRow[];
   audit: AuditRow[];
   /** Signed-in user id for the mock session (null = signed out). */

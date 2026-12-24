@@ -1,24 +1,20 @@
 /** One register entry: lines, payments, and the actions its state allows. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatGHS, toPesewas } from '@vednan/shared';
-import { ArrowLeft, Ban, CheckCircle2, PackageCheck, PencilLine, Wallet } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, PackageCheck, PencilLine, RotateCcw, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { PaymentActions } from '../components/forms/PaymentActions.tsx';
+import { describePayment, PaymentActions } from '../components/forms/PaymentActions.tsx';
 import { ReasonDialog } from '../components/forms/ReasonDialog.tsx';
 import { RecordPaymentModal } from '../components/forms/RecordPayment.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
-import { PendingVoidNotice, usePendingVoids } from '../components/VoidRequests.tsx';
 import { Field, Modal } from '../components/ui/form.tsx';
 import { PageHeader, Panel, TableSkeleton } from '../components/ui/list.tsx';
 import { InvoiceStatusBadge, PaymentStateBadge, PaymentStatusBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { formatDate, formatDateTime, formatInt, METHOD_LABEL, REGISTER_LABEL } from '../lib/format.ts';
+import { refreshEntries } from '../lib/refresh.ts';
 import { useCan } from '../lib/session.tsx';
-
-function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of ['invoice', 'invoices', 'products', 'product', 'dashboard', 'suppliers', 'supplier', 'payments', 'cheques']) void qc.invalidateQueries({ queryKey: [k] });
-}
 
 function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: () => void; invoiceId: string }) {
   const qc = useQueryClient();
@@ -28,7 +24,7 @@ function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: (
   const receive = useMutation({
     mutationFn: () => api('receiveInvoice', { params: { id: invoiceId }, body: { locationId: chosen } }),
     onSuccess: () => {
-      invalidateAll(qc);
+      refreshEntries(qc);
       onClose();
     },
   });
@@ -67,12 +63,12 @@ function ReceiveDialog({ open, onClose, invoiceId }: { open: boolean; onClose: (
 }
 
 function InvoiceScreen({ id }: { id: string }) {
-  const pendingVoids = usePendingVoids(id);
   const qc = useQueryClient();
   const { can, canRecord } = useCan();
   const location = useLocation();
   const { created, edited } = (location.state as { created?: boolean; edited?: boolean } | null) ?? {};
-  const [dialog, setDialog] = useState<'receive' | 'void' | 'pay' | null>(null);
+  const [dialog, setDialog] = useState<'receive' | 'delete' | 'pay' | null>(null);
+  const restore = useMutation({ mutationFn: () => api('restoreInvoice', { params: { id } }), onSuccess: () => refreshEntries(qc) });
   const inv = useQuery({ queryKey: ['invoice', id], queryFn: () => api('getInvoice', { params: { id } }) });
 
   const back = (
@@ -100,9 +96,15 @@ function InvoiceScreen({ id }: { id: string }) {
   const owing = toPesewas(d.balance) > 0 && d.status !== 'voided';
   const canReceive = d.status === 'draft' && can('invoices.receive');
   const canPay = owing && can('payments.record');
+  const service = d.register === 'service';
   const holdsStock = d.register === 'medication' && d.lines.some((l) => l.productId);
   const canEdit = d.status !== 'voided' && canRecord(d.register) && (!holdsStock || can('invoices.receive'));
-  const canVoid = d.status !== 'voided' && can('voids.request') && !pendingVoids.some((v) => v.kind === 'invoice');
+  const deleted = d.status === 'voided';
+  const canDelete = can('records.delete');
+  const stockLines = holdsStock && d.status === 'received' ? d.lines : [];
+  const live = d.payments.filter((p) => p.status === 'pending' || p.status === 'cleared');
+  // Deleted payments are under Payments & cheques. Those of a deleted entry went with it, so they still show.
+  const payments = deleted ? d.payments : d.payments.filter((p) => p.status !== 'voided');
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -139,33 +141,51 @@ function InvoiceScreen({ id }: { id: string }) {
                 <PencilLine className="size-4" /> Edit
               </Link>
             )}
-            {canVoid && (
-              <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => setDialog('void')}>
-                <Ban className="size-4" /> Void
+            {canDelete && !deleted && (
+              <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => setDialog('delete')}>
+                <Trash2 className="size-4" /> Delete
               </button>
             )}
           </>
         }
       />
 
-      {created && (
+      {created && !deleted && (
         <div role="status" className="alert alert-success alert-soft mb-6">
           <CheckCircle2 className="size-5" />
           {d.status === 'received' && holdsStock ? 'Saved and received. The batches are now in stock.' : d.status === 'draft' ? 'Saved. Receive it when the delivery arrives.' : 'Saved to the register.'}
         </div>
       )}
-      {edited && (
+      {edited && !deleted && (
         <div role="status" className="alert alert-success alert-soft mb-6">
           <CheckCircle2 className="size-5" /> Changes saved. The audit log keeps the entry as it was before.
         </div>
       )}
-      {d.status === 'voided' && (
-        <div className="alert alert-soft mb-6">
-          <Ban className="size-5" /> Voided {d.voidedAt ? formatDateTime(d.voidedAt) : ''}: {d.voidReason}
+      {deleted && (
+        <div role="status" className="alert alert-soft mb-6">
+          <Trash2 className="size-5" />
+          <div>
+            <p>
+              Deleted {d.voidedAt ? formatDateTime(d.voidedAt) : ''}: {d.voidReason}
+            </p>
+            {restore.isError && (
+              <p role="alert" className="text-error text-sm">
+                {restore.error.message}
+              </p>
+            )}
+          </div>
+          {canDelete && (
+            <button type="button" className="btn btn-sm" disabled={restore.isPending} onClick={() => restore.mutate()}>
+              {restore.isPending ? <span className="loading loading-spinner loading-xs" /> : <RotateCcw className="size-4" />} Restore
+            </button>
+          )}
         </div>
       )}
-
-      <PendingVoidNotice requests={pendingVoids} />
+      {!deleted && restore.isSuccess && (
+        <div role="status" className="alert alert-success alert-soft mb-6">
+          <CheckCircle2 className="size-5" /> Restored{live.length > 0 && ' with its payments'}{holdsStock && d.status === 'received' && '. Its stock is back too'}.
+        </div>
+      )}
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         {[
@@ -187,8 +207,8 @@ function InvoiceScreen({ id }: { id: string }) {
               <tr>
                 <th>Item</th>
                 {holdsStock && <th>Batch</th>}
-                <th className="text-right">Qty</th>
-                <th className="text-right">Unit cost</th>
+                {!service && <th className="text-right">Qty</th>}
+                {!service && <th className="text-right">Unit cost</th>}
                 <th className="text-right">Total</th>
               </tr>
             </thead>
@@ -210,15 +230,15 @@ function InvoiceScreen({ id }: { id: string }) {
                       <span className="text-muted block text-xs">{l.expiryDate ? `Expires ${formatDate(l.expiryDate)}` : ''}</span>
                     </td>
                   )}
-                  <td className="text-right">{formatInt(l.qty)}</td>
-                  <td className="text-right">{formatGHS(l.unitCost)}</td>
+                  {!service && <td className="text-right">{formatInt(l.qty)}</td>}
+                  {!service && <td className="text-right">{formatGHS(l.unitCost)}</td>}
                   <td className="text-right font-medium">{formatGHS(l.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={holdsStock ? 4 : 3}>Total</td>
+                <td colSpan={service ? 1 : holdsStock ? 4 : 3}>Total</td>
                 <td className="text-right tabular-nums">{formatGHS(d.total)}</td>
               </tr>
             </tfoot>
@@ -228,7 +248,7 @@ function InvoiceScreen({ id }: { id: string }) {
       </Panel>
 
       <Panel title="Payments" className="mt-6" bodyClass="p-0">
-        {d.payments.length === 0 ? (
+        {payments.length === 0 ? (
           <p className="text-muted p-5 text-sm">No payments yet.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -244,7 +264,7 @@ function InvoiceScreen({ id }: { id: string }) {
                 </tr>
               </thead>
               <tbody>
-                {d.payments.map((p) => (
+                {payments.map((p) => (
                   <tr key={p.id} className={p.status === 'voided' || p.status === 'bounced' ? 'text-muted' : undefined}>
                     <td className="whitespace-nowrap tabular-nums">{formatDate(p.paidOn)}</td>
                     <td>
@@ -258,7 +278,7 @@ function InvoiceScreen({ id }: { id: string }) {
                       {p.clearedOn && <span className="text-muted block text-xs">on {formatDate(p.clearedOn)}</span>}
                     </td>
                     <td className="text-right">
-                      <PaymentActions payment={p} voidAsked={pendingVoids.some((v) => v.paymentId === p.id)} />
+                      {!deleted && <PaymentActions payment={p} />}
                     </td>
                   </tr>
                 ))}
@@ -271,14 +291,39 @@ function InvoiceScreen({ id }: { id: string }) {
       <ReceiveDialog open={dialog === 'receive'} onClose={() => setDialog(null)} invoiceId={d.id} />
       <RecordPaymentModal open={dialog === 'pay'} onClose={() => setDialog(null)} invoice={d} />
       <ReasonDialog
-        open={dialog === 'void'}
+        open={dialog === 'delete'}
         onClose={() => setDialog(null)}
-        title="Ask to void this entry?"
-        text={d.status === 'received' && holdsStock ? 'Another administrator must approve. Then its stock is taken back off the shelf, which only works if none of it has been issued or moved.' : 'Another administrator must approve. Then it stays in the register, marked as voided, with your reason.'}
-        confirm="Send for approval"
+        title="Delete this entry?"
+        careful
+        text={
+          <>
+            <p className="text-base-content font-medium">
+              {d.supplierName ?? d.lines[0]?.description ?? REGISTER_LABEL[d.register]}, {formatGHS(d.total)}, {formatDate(d.invoiceDate)}
+            </p>
+            {(live.length > 0 || stockLines.length > 0) && (
+              <>
+                <p className="mt-3">These go with it:</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  {live.map((p) => (
+                    <li key={p.id}>{describePayment(p)}</li>
+                  ))}
+                  {stockLines.map((l) => (
+                    <li key={l.id}>
+                      {formatInt(l.qty)} × {l.productName ?? l.description} from stock, batch {l.batchNo}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="mt-3">You can restore it later.</p>
+          </>
+        }
+        confirm="Delete"
         onConfirm={async (reason) => {
-          await api('requestInvoiceVoid', { params: { id: d.id }, body: { reason } });
-          void qc.invalidateQueries({ queryKey: ['void-requests'] });
+          await api('deleteInvoice', { params: { id: d.id }, body: { reason } });
+          restore.reset();
+          refreshEntries(qc);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
     </div>

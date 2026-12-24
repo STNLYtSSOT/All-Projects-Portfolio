@@ -7,7 +7,7 @@
  * would take back stock that has already left the store.
  * The audit log keeps the entry as it was and as it is now.
  */
-import { addMoney, can, describeEntry, formatGHS, toPesewas, type PaymentCorrection, type UpdateInvoiceRequest } from '@vednan/shared';
+import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, type PaymentCorrection, type UpdateInvoiceRequest } from '@vednan/shared';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
@@ -37,8 +37,8 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
   const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, id)).for('update');
   if (!inv) throw notFound('Invoice');
   needRegister(ctx, inv.register);
-  if (inv.status === 'voided') throw invalidState('This entry was voided, so it cannot be changed');
-  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; void it and enter it again');
+  if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be changed');
+  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; delete it and enter it again');
 
   const old = await ctx.db.select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, id)).orderBy(asc(s.invoiceLines.lineNo));
   const holdsStock = inv.register === 'medication' && old.some((l) => l.productId);
@@ -48,7 +48,7 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
   const { lines } = body;
   if (lines && inv.register === 'medication') {
     if (holdsStock && lines.some((l) => !l.productId)) throw invalidState('This entry holds stock, so every line needs its product and batch');
-    if (!holdsStock && lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and use Receive stock');
+    if (!holdsStock && lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, delete it and record it again under Purchases');
   }
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   const invoiceNo = 'invoiceNo' in body ? (body.invoiceNo ?? null) : inv.invoiceNo;
@@ -77,7 +77,8 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
     .where(and(eq(s.payments.invoiceId, id), inArray(s.payments.status, ['pending', 'cleared'])));
   if (toPesewas(addMoney('0', paid)) > toPesewas(total)) throw invalidState(`The payments add up to ${formatGHS(addMoney('0', paid))}, which is more than the total of ${formatGHS(total)}. Correct the payment amount too.`);
 
-  await audit(ctx, 'update', 'invoice', id, before, describeEntry(await invoiceDetail(ctx.db, id)));
+  const after = describeEntry(await invoiceDetail(ctx.db, id));
+  if (entryChanged(before, after)) await audit(ctx, 'update', 'invoice', id, before, after);
 }
 
 /** Update lines in place, so batches keep pointing at the line that brought them in. */
@@ -185,7 +186,7 @@ async function correctPayment(ctx: TxCtx, invoiceId: string, p: PaymentCorrectio
   };
   if (Object.entries(next).every(([k, v]) => was[k as keyof typeof was] === v)) return;
   if (!can(role, 'payments.record')) throw forbidden('Your role cannot change payments');
-  if (was.status !== 'pending' && was.status !== 'cleared') throw invalidState(`A ${was.status} payment cannot be changed`);
+  if (was.status !== 'pending' && was.status !== 'cleared') throw invalidState(`A ${was.status === 'voided' ? 'deleted' : was.status} payment cannot be changed`);
   const chequeCleared = cheque ? clearedOn : null;
   const wasCleared = was.method === 'cheque' ? was.clearedOn : null;
   if (chequeCleared !== wasCleared && !can(role, 'cheques.clear')) throw forbidden('Your role cannot change whether a cheque has cleared');

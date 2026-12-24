@@ -341,7 +341,7 @@ const ROLES = [
     name: 'Manager & Admin',
     icon: ClipboardCheck,
     blurb: 'Sees everything, approves the rest.',
-    can: ['Admin: approve adjustments, counts and voids', 'A second person approves every void', 'Read the full audit log', 'Admin: users, roles, settings and backups'],
+    can: ['Admin: approve adjustments and counts', 'Admin: delete and restore records, with a reason', 'Read the full audit log', 'Admin: users, roles, settings and backups'],
   },
 ];
 
@@ -385,7 +385,7 @@ const CHANGES = [
   { team: 'Accounts', icon: Wallet, text: 'Each invoice shows what is paid, pending and still owed.', result: 'Supplier balances: always up to date' },
   { team: 'Management', icon: BarChart3, text: 'Spend, stock value and losses on one dashboard.', result: 'Monthly reports: one click' },
   { team: 'Audit', icon: FileSpreadsheet, text: 'Every change keeps the old and new values, and who made it.', result: 'Audit trail: complete and untouchable' },
-  { team: 'IT', icon: KeyRound, text: 'Two-step sign-in, approved devices and nightly backups.', result: 'Lost laptop risk: contained' },
+  { team: 'IT', icon: KeyRound, text: 'Two-step sign-in, access removed in one step and nightly backups.', result: 'Lost laptop risk: contained' },
 ];
 
 export function WhatChanges() {

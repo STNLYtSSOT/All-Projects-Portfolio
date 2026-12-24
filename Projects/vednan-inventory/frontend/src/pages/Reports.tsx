@@ -8,23 +8,24 @@ import { formatGHS, REPORT_NAMES, STOCK_REPORTS, toPesewas, type MonthlySpend, t
 import { CalendarRange, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
-import { SpendChart } from '../components/charts/SpendChart.tsx';
+import { SpendChart, type SpendView } from '../components/charts/SpendChart.tsx';
+import { DateRangeModal } from '../components/forms/DateRangeModal.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { PageHeader, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { IS_DEMO } from '../lib/demo.ts';
 import { downloadReport } from '../lib/download.ts';
-import { formatDate, formatDateTime, formatInt, formatMonthYear, SUPPLIER_KIND_LABEL, todayIso } from '../lib/format.ts';
+import { formatDate, formatDateTime, formatInt, formatMonthYear, REPORT_TITLE, SUPPLIER_KIND_LABEL, todayIso } from '../lib/format.ts';
 import { ease } from '../lib/motion.ts';
 import { useCan } from '../lib/session.tsx';
 
-const INFO: Record<ReportName, { title: string; text: string }> = {
-  'monthly-spend': { title: 'Monthly expenditure', text: 'Spend per month in each register.' },
-  'supplier-summary': { title: 'Supplier summary', text: 'Invoiced, paid and owed per supplier.' },
-  'payment-summary': { title: 'Payments', text: 'Payments by method, cheques by status.' },
-  'stock-valuation': { title: 'Stock valuation', text: 'What is on the shelf and what it is worth at cost.' },
-  'expiry-losses': { title: 'Expiry losses', text: 'Stock written off as expired or damaged, and its cost.' },
-  'movement-history': { title: 'Movement history', text: 'Every receipt, issue and adjustment.' },
+const REPORT_TEXT: Record<ReportName, string> = {
+  'monthly-spend': 'Spend per month in each register.',
+  'supplier-summary': 'Invoiced, paid and owed per supplier.',
+  'payment-summary': 'Payments by method, cheques by status.',
+  'stock-valuation': 'What is on the shelf and what it is worth at cost.',
+  'expiry-losses': 'Stock written off as expired or damaged, and its cost.',
+  'movement-history': 'Every receipt, issue and adjustment.',
 };
 
 type Period = 'month' | '90d' | 'year' | 'all' | 'custom';
@@ -78,9 +79,13 @@ function ReportsScreen() {
   const allowed = can('reports.export') ? REPORT_NAMES : REPORT_NAMES.filter((n) => (STOCK_REPORTS as readonly string[]).includes(n));
   const { values, set } = useListParams(['report', 'period', 'from', 'to'] as const);
   const name: ReportName = allowed.find((n) => n === values.report) ?? allowed[0]!;
-  const period: Period = (['month', '90d', 'year', 'all', 'custom'] as const).find((p) => p === values.period) ?? 'year';
+  const asked = (['month', '90d', 'year', 'all', 'custom'] as const).find((p) => p === values.period) ?? 'year';
+  const period: Period = asked === 'custom' && !(values.from && values.to) ? 'year' : asked;
   const range = periodRange(period, { from: values.from, to: values.to });
+  const rangeText = range.from && range.to ? `${formatDate(range.from)} to ${formatDate(range.to)}` : 'All time';
+  const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [spendView, setSpendView] = useState<SpendView>('chart');
   const [exportError, setExportError] = useState<string | null>(null);
 
   const report = useQuery({ queryKey: ['report', name, range], queryFn: () => api('getReport', { params: { name }, query: { ...range, format: 'json' } }) });
@@ -125,8 +130,8 @@ function ReportsScreen() {
             {allowed.map((n) => (
               <li key={n}>
                 <button type="button" onClick={() => set({ report: n })} aria-current={n === name ? 'page' : undefined} className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${n === name ? 'border-neutral bg-neutral text-neutral-content' : 'border-base-300 bg-base-100 hover:border-base-content/30'}`}>
-                  <span className="block text-sm font-medium">{INFO[n].title}</span>
-                  <span className={`block text-xs ${n === name ? 'opacity-75' : 'text-muted'}`}>{INFO[n].text}</span>
+                  <span className="block text-sm font-medium">{REPORT_TITLE[n]}</span>
+                  <span className={`block text-xs ${n === name ? 'opacity-75' : 'text-muted'}`}>{REPORT_TEXT[n]}</span>
                 </button>
               </li>
             ))}
@@ -135,31 +140,35 @@ function ReportsScreen() {
 
         <div className="min-w-0 space-y-6">
           <div className="flex flex-wrap items-center gap-3 print:hidden">
-            <CalendarRange className="text-muted size-4" />
+            <button type="button" className={`btn btn-sm ${period === 'custom' ? 'btn-neutral' : 'btn-square'}`} onClick={() => setChoosing(true)} aria-label={period === 'custom' ? `Change dates: ${rangeText}` : 'Choose dates'} title="Choose dates">
+              <CalendarRange className="size-4" />
+              {period === 'custom' && rangeText}
+            </button>
             <Segmented<Period>
               label="Period"
               value={period}
-              onChange={(p) => set({ period: p === 'year' ? undefined : p })}
+              onChange={(p) => set({ period: p === 'year' ? undefined : p, from: undefined, to: undefined })}
               options={[
                 { value: 'month', label: 'This month' },
                 { value: '90d', label: '90 days' },
                 { value: 'year', label: 'This year' },
                 { value: 'all', label: 'All time' },
-                { value: 'custom', label: 'Custom' },
               ]}
             />
-            {period === 'custom' && (
-              <div className="flex items-center gap-2">
-                <input type="date" className="input input-sm w-36" aria-label="From" value={values.from ?? ''} max={values.to} onChange={(e) => set({ from: e.target.value || undefined, period: 'custom' })} />
-                <span className="text-muted text-sm">to</span>
-                <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined, period: 'custom' })} />
-              </div>
-            )}
+            <DateRangeModal
+              open={choosing}
+              start={range}
+              onClose={() => setChoosing(false)}
+              onApply={(dates) => {
+                set({ period: 'custom', ...dates });
+                setChoosing(false);
+              }}
+            />
           </div>
 
           {r && name === 'monthly-spend' && r.rows.length > 0 && (
             <Panel title="Spend by month">
-              <SpendChart data={r.rows as unknown as MonthlySpend[]} />
+              <SpendChart data={r.rows as unknown as MonthlySpend[]} view={spendView} onView={setSpendView} />
             </Panel>
           )}
           {r && name === 'supplier-summary' && r.rows.length > 0 && (
@@ -171,9 +180,9 @@ function ReportsScreen() {
           <Panel
             title={
               <div>
-                <h3 className="text-[15px] font-semibold">{r?.title ?? INFO[name].title}</h3>
+                <h3 className="text-[15px] font-semibold">{r?.title ?? REPORT_TITLE[name]}</h3>
                 <p className="text-muted text-xs">
-                  {range.from || range.to ? `${formatDate(range.from) || 'Start'} to ${formatDate(range.to) || 'today'}` : 'All time'}
+                  {rangeText}
                   {r && ` · generated ${formatDateTime(r.generatedAt)}`}
                 </p>
               </div>

@@ -23,14 +23,14 @@ authenticator app.
 | Area | Endpoints |
 |---|---|
 | Sign-in | login, logout, me, change PIN, change password, authenticator setup and confirm |
-| Staff | list, create (one-time PIN or password), edit, role change, disable, enable, reset |
+| Staff | list, create (typed first password, or one-time PIN), edit, role change, remove access (with a reason), give it back, reset |
 | Devices | list, approve, withdraw |
 | Settings and lists | clinic settings, banks, categories, locations |
 | Audit log | list with filters |
 | Products | list with live stock, value and first expiry; detail, create, edit; batches with stock per location; movement history |
 | Suppliers | list with invoiced, paid and owed; detail, create, edit; statement of account |
 | Invoices (all three registers) | list with filters and search, detail, create (with payments made at the same time), edit drafts, receive into stock |
-| Voids | ask with a reason, list, approve, reject; an entry or payment is voided only when an administrator other than the requester approves |
+| Deleting | an administrator deletes an entry or a payment at once, with a reason, and can restore it; nothing is erased |
 | Stock | stock levels by batch and location, movement ledger |
 | Issuing | preview and issue, earliest expiry first (expired batches are never issued), list |
 | Transfers | move batches between locations, list |
@@ -46,8 +46,8 @@ authenticator app.
 
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
 stock ledger; a database trigger keeps `stock_levels` in step and refuses stock going below
-zero. Voiding an invoice takes its stock back out, but only if none of it has been issued or
-moved, and its payments were voided first.
+zero. Deleting an entry takes its payments and its stock with it, but only if none of the stock
+has been issued or moved. Restoring it brings the same ones back.
 
 A stock count compares each batch's counted quantity with what the system expected at the
 moment the count was submitted. Stock that moves between counting and approval (an issue during
@@ -101,10 +101,11 @@ a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 ## Security
 
 - Admin and Manager: password (12+ characters) and a 6-digit authenticator code; ten one-time recovery codes. A code cannot be used twice.
-- Storekeeper, Accounts, Viewer: 6-digit PIN, only in a browser an administrator approved for that person. A new browser shows up under Devices, waiting.
+- Storekeeper, Accounts, Viewer: 6-digit PIN, only in a browser an administrator approved for that person. A new browser waits in `/devices`. Only administrators use the app now, so the web app has no Devices screen; approve through the API if a PIN role is ever used.
 - New and reset accounts must choose their own PIN or password before anything else works; Admin and Manager must also turn on 2FA. The server enforces this, not only the screens.
 - 5 wrong tries lock the account for 15 minutes, on the sign-in page and when changing a PIN or password (there it also signs the person out). Tries are counted before they are checked, so sending many at once does not help. Sign-in is also limited to 10 tries a minute per address. Other requests are limited per signed-in session (`REQUEST_LIMIT_PER_MINUTE`, default 600), not per address, because the whole clinic usually shares one internet address. Wrong username and wrong secret get the same answer and take the same time (only a locked account says so).
-- An administrator's reset gives a one-time password and turns 2FA off, for someone who lost their phone; both must be set again before anything else works.
+- An administrator's reset sets a password they type, which the person must replace at the next sign-in. The phone code stays on, unless they say the phone is lost too; then 2FA is set up again as well.
+- Nobody can remove their own access or the last administrator's, even when two do it at the same moment.
 - Behind a proxy (`TRUST_PROXY`) only the address the host itself adds is believed, so visitors cannot fake theirs.
 - The web app's build writes a `_headers` file (content security policy, no framing) that Cloudflare Pages applies by itself.
 - Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, Secure in production; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.

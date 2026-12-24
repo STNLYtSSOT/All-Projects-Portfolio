@@ -32,6 +32,7 @@ export function ProductFormModal({ open, onClose, product, onSaved }: { open: bo
     mutationFn: (body: Out) => (product ? api('updateProduct', { params: { id: product.id }, body }) : api('createProduct', { body })),
     onSuccess: (p) => {
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['alerts'] });
       void qc.invalidateQueries({ queryKey: ['product', p.id] });
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
       onSaved?.(p);
@@ -42,6 +43,7 @@ export function ProductFormModal({ open, onClose, product, onSaved }: { open: bo
 
   return (
     <Modal
+      blur
       open={open}
       onClose={onClose}
       title={product ? `Edit ${product.name}` : 'Add a product'}

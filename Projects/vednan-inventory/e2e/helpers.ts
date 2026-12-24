@@ -27,6 +27,7 @@ export async function signInWithPassword(page: Page, username: string) {
 
 export async function signInWithPin(page: Page, username: string) {
   await page.goto('/sign-in');
+  await page.getByRole('tab', { name: 'PIN' }).click();
   await page.fill('#username', username);
   await page.getByLabel('6-digit PIN').fill(E2E_PIN);
 }

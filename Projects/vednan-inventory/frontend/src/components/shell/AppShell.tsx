@@ -3,8 +3,8 @@
  * search, alerts, theme switch and the user menu. Menu items follow the role.
  */
 import { useQuery } from '@tanstack/react-query';
-import { ROLE_LABELS } from '@vednan/shared';
-import { Bell, ChevronsUpDown, FlaskConical, LogOut, Menu, Moon, MoreHorizontal, RotateCcw, Search, Sun } from 'lucide-react';
+import { PASSWORD_ROLES, ROLE_LABELS } from '@vednan/shared';
+import { Bell, ChevronsUpDown, FlaskConical, KeyRound, LogOut, Menu, Moon, MoreHorizontal, RotateCcw, Search, Sun } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -13,8 +13,10 @@ import { IS_DEMO, resetDemoData } from '../../lib/demo.ts';
 import { app, ease } from '../../lib/motion.ts';
 import { useCan, useLogout, useSession } from '../../lib/session.tsx';
 import { useTheme } from '../../lib/theme.ts';
+import { ChangePasswordDialog } from '../forms/PasswordDialogs.tsx';
 import { Modal } from '../ui/form.tsx';
 import { Logo } from '../ui/Logo.tsx';
+import { UndoToast } from '../UndoToast.tsx';
 import { NAV, type NavItem } from './nav.ts';
 
 const DRAWER_ID = 'app-drawer';
@@ -43,6 +45,7 @@ function Sidebar({ items }: { items: NavItem[] }) {
   const logout = useLogout();
   const navigate = useNavigate();
   const [resetOpen, setResetOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const groups = [...new Set(items.map((i) => i.group))];
   return (
     <aside className="bg-base-200 border-base-300 flex min-h-full w-72 flex-col border-r lg:w-64">
@@ -85,6 +88,13 @@ function Sidebar({ items }: { items: NavItem[] }) {
               <ChevronsUpDown className="text-muted size-4" />
             </button>
             <ul tabIndex={0} className="menu dropdown-content rounded-box border-base-300 bg-base-100 z-20 mb-2 w-full border p-2 shadow-lg">
+              {PASSWORD_ROLES.includes(data.user.role) && (
+                <li>
+                  <button type="button" onClick={() => setPasswordOpen(true)}>
+                    <KeyRound className="size-4" /> Change password
+                  </button>
+                </li>
+              )}
               {IS_DEMO && (
                 <li>
                   <button type="button" onClick={() => setResetOpen(true)}>
@@ -111,6 +121,7 @@ function Sidebar({ items }: { items: NavItem[] }) {
               <FlaskConical className="size-3" /> Demo · sample data
             </p>
           )}
+          {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
           <Modal
             open={resetOpen}
             onClose={() => setResetOpen(false)}
@@ -200,7 +211,7 @@ function TopBar({ title }: { title: string }) {
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
     const q = search.current?.value.trim();
-    if (q) navigate(`/app/stock?q=${encodeURIComponent(q)}`);
+    if (q) navigate(`/app/stock?view=all&q=${encodeURIComponent(q)}`);
   };
   return (
     <header className="border-base-300 bg-base-100/85 sticky top-0 z-20 flex h-16 items-center gap-2 border-b px-4 backdrop-blur-md sm:px-6">
@@ -267,6 +278,7 @@ export function AppShell() {
           </AnimatePresence>
         </main>
         <BottomBar items={items} />
+        <UndoToast />
       </div>
       <div className="drawer-side z-40">
         <label htmlFor={DRAWER_ID} aria-label="Close menu" className="drawer-overlay" />

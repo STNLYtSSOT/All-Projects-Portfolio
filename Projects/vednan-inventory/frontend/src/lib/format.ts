@@ -1,8 +1,9 @@
 /** Display helpers shared by every screen. Dates show in Ghana's style: 12 Dec 2026. */
-import type { ExpiryStatus, MovementType, StockStatus, SupplierKind } from '@vednan/shared';
+import type { AdjustmentType, ExpiryStatus, MovementType, ReportName, StockStatus, SupplierKind } from '@vednan/shared';
 
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const dateTimeFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fullDateTimeFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short' });
 const monthYearFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
 const intFmt = new Intl.NumberFormat('en-GH');
@@ -15,6 +16,11 @@ export function formatDate(d: string | null | undefined) {
 
 export function formatDateTime(d: string) {
   return dateTimeFmt.format(new Date(d));
+}
+
+/** With the year: "12 Dec 2026, 09:56". */
+export function formatFullDateTime(d: string) {
+  return fullDateTimeFmt.format(new Date(d));
 }
 
 /** "2026-03" to "Mar". */
@@ -91,7 +97,18 @@ export const APPROVAL_LABEL: Record<'pending' | 'approved' | 'rejected', string>
 
 export const METHOD_LABEL: Record<'cheque' | 'momo' | 'cash' | 'bank_transfer', string> = { cheque: 'Cheque', momo: 'MoMo', cash: 'Cash', bank_transfer: 'Bank transfer' };
 
-export const PAYMENT_STATUS_LABEL: Record<'pending' | 'cleared' | 'bounced' | 'voided', string> = { pending: 'Pending', cleared: 'Cleared', bounced: 'Bounced', voided: 'Voided' };
+export const PAYMENT_STATUS_LABEL: Record<'pending' | 'cleared' | 'bounced' | 'voided', string> = { pending: 'Pending', cleared: 'Cleared', bounced: 'Bounced', voided: 'Deleted' };
+
+export const ADJUSTMENT_LABEL: Record<AdjustmentType, string> = { adjust: 'Correction', return: 'Returned to supplier', expire: 'Expired', damage: 'Damaged' };
+
+export const REPORT_TITLE: Record<ReportName, string> = {
+  'monthly-spend': 'Monthly expenditure',
+  'supplier-summary': 'Supplier summary',
+  'payment-summary': 'Payments',
+  'stock-valuation': 'Stock valuation',
+  'expiry-losses': 'Expiry losses',
+  'movement-history': 'Movement history',
+};
 
 /** Today in the browser's time zone as YYYY-MM-DD. */
 export function todayIso() {

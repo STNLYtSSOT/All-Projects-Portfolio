@@ -22,17 +22,10 @@ setup('every role signs in', async ({ browser }) => {
     await signInWithPin(page, username);
     await expect(page.getByText('PIN sign-in is only allowed on approved devices')).toBeVisible();
 
-    if (username === 'efua') {
-      // The administrator approves it on the Devices screen.
-      await admin.goto('/app/settings?tab=devices');
-      const row = admin.getByRole('listitem').filter({ hasText: 'Efua Boateng' }).filter({ hasText: 'Waiting for approval' });
-      await row.getByRole('button', { name: 'Approve' }).click();
-      await expect(admin.getByRole('listitem').filter({ hasText: 'Efua Boateng' }).getByText('Approved')).toBeVisible();
-    } else {
-      const devices = await api(admin, 'GET', `/devices?q=${username}`);
-      const waiting = devices.json.data.find((d: { approved: boolean }) => !d.approved);
-      expect((await api(admin, 'POST', `/devices/${waiting.id}/approve`)).status).toBe(200);
-    }
+    // Only admins use the app, so there is no Devices screen; the API still guards PIN sign-in.
+    const devices = await api(admin, 'GET', `/devices?q=${username}`);
+    const waiting = devices.json.data.find((d: { approved: boolean }) => !d.approved);
+    expect((await api(admin, 'POST', `/devices/${waiting.id}/approve`)).status).toBe(200);
     await signInWithPin(page, username);
     await page.waitForURL('**/app');
     await page.context().storageState({ path: stateFor(username) });

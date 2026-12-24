@@ -12,6 +12,7 @@ import {
   contract,
   type EndpointName,
   type ResponseOf,
+  addMoney,
 } from '@vednan/shared';
 import { handlers, handlerList } from '../src/mocks/handlers.ts';
 import { getDb, resetDb } from '../src/mocks/route.ts';
@@ -22,8 +23,18 @@ const BASE = 'http://localhost';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
+/** The demo has only administrators; the other roles still have rules to prove. */
+const ROLE_STAFF = [
+  ['kwame', 'manager'],
+  ['efua', 'storekeeper'],
+  ['yaw', 'accounts'],
+] as const;
 beforeEach(() => {
-  resetDb('2026-12-12');
+  const { users } = resetDb('2026-12-12');
+  for (const [username, role] of ROLE_STAFF) {
+    const secret = role === 'manager' ? { password: DEMO_PASSWORD } : { password: null, pin: DEMO_PIN, mfaEnabled: false, email: null };
+    users.push({ ...users[0]!, id: crypto.randomUUID(), name: username, username, role, ...secret });
+  }
 });
 
 type CallOpts = { params?: Record<string, string>; query?: Record<string, string>; body?: unknown };
@@ -90,7 +101,7 @@ describe('auth and roles', () => {
   });
 
   it('asks admins for their 2FA code', async () => {
-    const r = await call('login', { body: { method: 'password', username: 'ama', password: DEMO_PASSWORD } });
+    const r = await call('login', { body: { method: 'password', username: 'nana', password: DEMO_PASSWORD } });
     expect(r.status).toBe(401);
     expect(r.json.error.code).toBe('MFA_REQUIRED');
   });
@@ -111,7 +122,7 @@ describe('auth and roles', () => {
 
 describe('every read endpoint returns contract-valid data (as admin)', () => {
   it('lists, details and reports', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const db = getDb();
     const product = db.products[0]!.id;
     const supplier = db.suppliers[0]!.id;
@@ -153,12 +164,11 @@ describe('every read endpoint returns contract-valid data (as admin)', () => {
     }
   });
 
-  it('dashboard shows alerts worth acting on', async () => {
+  it('dashboard shows the money and cheques waiting', async () => {
     await signIn('kwame');
     const d = (await call('dashboardSummary')).json as ResponseOf<'dashboardSummary'>;
-    expect(d.spendByMonth).toHaveLength(12);
+    expect(d.spendByMonth.length).toBeGreaterThanOrEqual(12);
     expect(d.kpis.pendingCheques.count).toBeGreaterThan(0);
-    expect(d.lowStock.length + d.expiring.length).toBeGreaterThan(0);
   });
 });
 
@@ -260,7 +270,7 @@ describe('flows', () => {
     // A manager may ask, not approve.
     await signIn('kwame');
     expect((await call('approveAdjustment', { params: { id: req.json.id }, body: {} })).status).toBe(403);
-    await signIn('ama');
+    await signIn('nana');
     const ok = await call('approveAdjustment', { params: { id: req.json.id }, body: { note: 'Seen' } });
     expect(ok.json.status).toBe('approved');
   });
@@ -274,33 +284,37 @@ describe('flows', () => {
     const updated = await call('updateCountLines', { params: { id: count.id }, body: { lines } });
     expect(updated.json.linesCounted).toBe(count.lines.length);
     expect((await call('submitCount', { params: { id: count.id } })).json.status).toBe('submitted');
-    await signIn('ama');
+    await signIn('nana');
     const approved = await call('approveCount', { params: { id: count.id }, body: {} });
     expect(approved.json.status).toBe('approved');
   });
 
-  it('voids take two administrators: nothing changes until the second approves', async () => {
-    await signIn('ama');
+  it('deletes an entry with its payment and stock, and restores both', async () => {
+    await signIn('nana');
+    const product = getDb().products[0]!;
+    const onHand = async () => (await call('getProduct', { params: { id: product.id } })).json.onHand as number;
+    const before = await onHand();
     const made = await call('createInvoice', {
-      body: { register: 'general', supplierId: getDb().suppliers.find((s) => s.kind === 'general')!.id, invoiceNo: 'V-1', invoiceDate: '2026-12-12', lines: [{ description: 'Soap', qty: 1, unitCost: '20' }], payments: [{ amount: '20', method: 'cash', paidOn: '2026-12-12' }] },
+      body: { register: 'medication', supplierId: getDb().suppliers.find((s) => s.kind === 'medical')!.id, invoiceNo: 'D-1', invoiceDate: '2026-12-12', receiveIntoLocationId: getDb().settings.defaultLocationId, lines: [{ productId: product.id, description: 'x', qty: 7, unitCost: '2', batchNo: 'DEL-1', expiryDate: '2028-12-31' }], payments: [{ amount: '4', method: 'cash', paidOn: '2026-12-12' }] },
     });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
     const id = made.json.id as string;
-    expect((await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } })).status).toBe(409); // still paid
-    const pay = await call('requestPaymentVoid', { params: { id: made.json.payments[0].id }, body: { reason: 'Twice' } });
-    expect(pay.status, JSON.stringify(pay.json)).toBe(201);
-    const entry = await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } });
-    expect(entry.status, JSON.stringify(entry.json)).toBe(201);
-    expect((await call('requestInvoiceVoid', { params: { id }, body: { reason: 'Twice' } })).status).toBe(409); // already asked
-    expect((await call('approveVoidRequest', { params: { id: pay.json.id }, body: {} })).status).toBe(403); // own request
-    expect((await call('getInvoice', { params: { id } })).json).toMatchObject({ status: 'received', paymentState: 'paid' });
-    await signIn('adwoa');
-    expect((await call('approveVoidRequest', { params: { id: pay.json.id }, body: {} })).json.status).toBe('approved');
-    expect((await call('approveVoidRequest', { params: { id: entry.json.id }, body: {} })).json.status).toBe('approved');
-    expect((await call('getInvoice', { params: { id } })).json).toMatchObject({ status: 'voided', payments: [{ status: 'voided' }] });
+    const pay = made.json.payments[0].id as string;
+    const deleted = await call('deletePayment', { params: { id: pay }, body: { reason: 'Twice' } });
+    expect(deleted.json, JSON.stringify(deleted.json)).toMatchObject({ status: 'voided', voidReason: 'Twice' });
+    expect((await call('listPayments', { query: { status: 'voided' } })).json.total).toBe(1);
+    expect((await call('restorePayment', { params: { id: pay } })).json).toMatchObject({ status: 'cleared', voidReason: null });
+
+    expect((await call('deleteInvoice', { params: { id }, body: { reason: 'Twice' } })).json).toMatchObject({ status: 'voided', payments: [{ status: 'voided' }] });
+    expect(await onHand()).toBe(before);
+    expect((await call('restorePayment', { params: { id: pay } })).status).toBe(409);
+    expect((await call('listInvoices', { query: { q: 'D-1' } })).json.total).toBe(0);
+    expect((await call('restoreInvoice', { params: { id } })).json).toMatchObject({ status: 'received', amountPaid: '4.00' });
+    expect(await onHand()).toBe(before + 7);
   });
 
   it('keeps stock at two places, each with its own minimum', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const [store, counter] = getDb().locations as unknown as [{ id: string }, { id: string }];
     const alerts = (await call('placeStockAlerts')).json as ResponseOf<'placeStockAlerts'>;
     expect(alerts.map((a) => `${a.productName}: ${a.status}`)).toEqual(expect.arrayContaining([expect.stringMatching(/^Paracetamol 500 mg: low/)]));
@@ -332,14 +346,23 @@ describe('flows', () => {
     expect(r.json.paymentState).toBe('paid');
   });
 
-  it('gives the dashboard business activity, not sign-ins', async () => {
-    await signIn('ama');
+  it('gives the dashboard full totals and the latest entries of each register', async () => {
+    await signIn('nana');
     const r = await call('dashboardSummary');
     expect(r.status).toBe(200);
     const d = r.json as ResponseOf<'dashboardSummary'>;
-    expect(d.spendByMonth).toHaveLength(12);
-    expect(d.recentActivity.length).toBeGreaterThan(0);
-    expect(d.recentActivity.every((a) => !a.action.startsWith('sign_'))).toBe(true);
+    expect(d.spendByMonth.length).toBeGreaterThanOrEqual(12);
+    const live = getDb().invoices.filter((i) => i.status !== 'voided');
+    expect(d.kpis.purchaseCount).toBe(live.length);
+    expect(d.kpis.combinedSpend).toBe(addMoney('0', ...live.map((i) => i.total)));
+    // Every month is there, so the graph and the card agree.
+    expect(addMoney('0', ...d.spendByMonth.map((m) => m.total))).toBe(d.kpis.combinedSpend);
+    for (const register of ['medication', 'general', 'service'] as const) {
+      const rows = d.recent[register];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((r) => r.register === register && r.status !== 'voided')).toBe(true);
+      expect(rows.map((r) => r.invoiceDate)).toEqual(rows.map((r) => r.invoiceDate).sort().reverse());
+    }
   });
 
   it('filters, searches and sorts the stock list like the API', async () => {
@@ -390,19 +413,53 @@ describe('flows', () => {
     expect(after.total).toBe(pending.total - 1);
   });
 
+  it('logs a downloaded report, not one that is only opened, and sends the names to read it by', async () => {
+    await signIn('nana');
+    const exports = async () => (await call('listAudit', { query: { action: 'export' } })).json as ResponseOf<'listAudit'>;
+    const before = (await exports()).total;
+    await call('getReport', { params: { name: 'monthly-spend' }, query: { format: 'json' } });
+    expect((await exports()).total).toBe(before);
+    await call('getReport', { params: { name: 'monthly-spend' }, query: { format: 'pdf', from: '2026-01-01' } });
+    expect((await exports()).total).toBe(before + 1);
+    expect((await exports()).data[0]!.after).toMatchObject({ name: 'monthly-spend', format: 'pdf', from: '2026-01-01' });
+
+    const pay = getDb().payments.find((p) => p.method === 'cash' && p.status === 'cleared' && getDb().invoices.find((i) => i.id === p.invoiceId)?.supplierId)!;
+    const supplier = getDb().suppliers.find((s) => s.id === getDb().invoices.find((i) => i.id === pay.invoiceId)!.supplierId)!;
+    await call('deletePayment', { params: { id: pay.id }, body: { reason: 'Test' } });
+    const log = (await call('listAudit', { query: { action: 'delete', q: supplier.name } })).json as ResponseOf<'listAudit'>;
+    expect(log.data.find((a) => a.entityId === pay.id)?.names[pay.invoiceId]).toBe(supplier.name);
+  });
+
   it('creates staff with a one-time PIN that works, and audits it', async () => {
-    await signIn('ama');
+    await signIn('nana');
     const r = await call('createUser', { body: { name: 'Abena Owusu', username: 'abena', email: null, role: 'storekeeper' } });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     const created = r.json as ResponseOf<'createUser'>;
     expect(created.temporaryPin).toMatch(/^\d{6}$/);
-    expect(created.temporaryPassword ?? null).toBeNull();
     const log = (await call('listAudit', { query: { action: 'create', q: 'abena' } })).json as ResponseOf<'listAudit'>;
     expect(log.total).toBeGreaterThan(0);
     expect(JSON.stringify(log.data)).not.toMatch(/pinHash|passwordHash|"pin"|"password"/);
     await call('logout', { body: {} });
     const login = await call('login', { body: { method: 'pin', username: 'abena', pin: created.temporaryPin } });
     expect(login.status, JSON.stringify(login.json)).toBe(200);
+  });
+
+  it('adds an admin, resets their password, and removes and gives back access', async () => {
+    await signIn('nana');
+    const body = { name: 'Esi Addo', username: 'esi', email: 'esi@vednan.example', role: 'admin' };
+    expect((await call('createUser', { body })).status).toBe(400);
+    const { user } = (await call('createUser', { body: { ...body, password: 'first words to use' } })).json as ResponseOf<'createUser'>;
+    const params = { id: user.id };
+    expect((await call('resetUserSecret', { params, body: { password: 'second words to use' } })).status).toBe(200);
+    expect((await call('disableUser', { params, body: {} })).status).toBe(400);
+    expect((await call('disableUser', { params, body: { reason: 'Left the clinic' } })).status).toBe(200);
+    const login = () => call('login', { body: { method: 'password', username: 'esi', password: 'second words to use' } });
+    expect((await login()).status).toBe(403);
+    const log = (await call('listAudit', { query: { limit: '20' } })).json as ResponseOf<'listAudit'>;
+    expect(log.data.find((e) => e.action === 'disable')?.after).toEqual({ isActive: false, reason: 'Left the clinic' });
+    expect(JSON.stringify(log.data)).not.toContain('words to use');
+    expect((await call('enableUser', { params, body: {} })).status).toBe(200);
+    expect(((await login()).json as ResponseOf<'login'>).setupNeeded).toEqual(['change_secret', 'mfa']);
   });
 
   it('keeps managers out of staff accounts but lets them see counts', async () => {

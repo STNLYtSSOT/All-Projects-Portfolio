@@ -5,7 +5,7 @@
  */
 import { DEFAULT_BANKS, multiplyMoney, type ProductForm, type Unit } from '@vednan/shared';
 import { addDays, at, createRandom, isoToday } from './random.ts';
-import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, requestVoid, transferStock, type Ctx } from './ops.ts';
+import { addPayment, createInvoice, issueStock, onHandMap, planIssue, receiveInvoice, transferStock, type Ctx } from './ops.ts';
 import type { MockDb, UserRow } from './store.ts';
 
 /** Demo sign-in details, shown on the demo sign-in screen. */
@@ -113,18 +113,21 @@ export function createSeedDb(today = isoToday()): MockDb {
       ...stamp(),
     };
   };
+  // The clinic's three administrators; nobody else uses the app.
   const users = [
-    user('Ama Owusu', 'ama', 'admin', 'ama.owusu@vednan.example'),
-    user('Kwame Asante', 'kwame', 'manager', 'kwame.asante@vednan.example'),
-    user('Efua Boateng', 'efua', 'storekeeper', null),
-    user('Yaw Darko', 'yaw', 'accounts', null),
-    user('Akosua Mensah', 'akosua', 'viewer', null),
+    user('Nana Yeboah', 'nana', 'admin', 'nana.yeboah@vednan.example'),
+    user('Kwabena Yeboah', 'kwabena', 'admin', 'kwabena.yeboah@vednan.example'),
+    user('Akosua Yeboah', 'akosua', 'admin', 'akosua.yeboah@vednan.example'),
   ];
-  const [admin, manager, storekeeper, accounts] = users as [UserRow, UserRow, UserRow, UserRow, UserRow];
+  // The sample figures follow from the ids drawn so far. The demo used to have two more people here
+  // (and three devices below); drawing spare ids keeps the figures the client has already seen.
+  id();
+  id();
+  const [nana, kwabena, akosua] = users as [UserRow, UserRow, UserRow];
 
   const locations = [
-    { id: id(), name: 'Main store', type: 'store' as const, isActive: true, ...stamp(admin.id) },
-    { id: id(), name: 'Pharmacy counter', type: 'pharmacy' as const, isActive: true, ...stamp(admin.id) },
+    { id: id(), name: 'Main store', type: 'store' as const, isActive: true, ...stamp(nana.id) },
+    { id: id(), name: 'Pharmacy counter', type: 'pharmacy' as const, isActive: true, ...stamp(nana.id) },
   ];
   const mainStore = locations[0]!;
 
@@ -135,14 +138,14 @@ export function createSeedDb(today = isoToday()): MockDb {
       name,
       kind: name === 'Medical consumables' || name === 'Lab & diagnostics' ? ('consumable' as const) : ('medication' as const),
       isActive: true,
-      ...stamp(admin.id),
+      ...stamp(nana.id),
     })),
-    { id: id(), name: 'Office & cleaning', kind: 'general' as const, isActive: true, ...stamp(admin.id) },
-    { id: id(), name: 'Services & allowances', kind: 'service' as const, isActive: true, ...stamp(admin.id) },
+    { id: id(), name: 'Office & cleaning', kind: 'general' as const, isActive: true, ...stamp(nana.id) },
+    { id: id(), name: 'Services & allowances', kind: 'service' as const, isActive: true, ...stamp(nana.id) },
   ];
   const catId = (name: string) => categories.find((c) => c.name === name)!.id;
 
-  const banks = DEFAULT_BANKS.map((name) => ({ id: id(), name, isActive: true, ...stamp(admin.id) }));
+  const banks = DEFAULT_BANKS.map((name) => ({ id: id(), name, isActive: true, ...stamp(nana.id) }));
 
   const products = PRODUCTS.map(([name, strength, form, unit, category, , reorderLevel]) => ({
     id: id(),
@@ -160,7 +163,7 @@ export function createSeedDb(today = isoToday()): MockDb {
     isControlled: false,
     storageNotes: form === 'injection' || form === 'infusion' ? 'Store below 25°C, away from light' : null,
     isActive: true,
-    ...stamp(admin.id),
+    ...stamp(nana.id),
   }));
   const seedOf = (productId: string) => PRODUCTS[products.findIndex((p) => p.id === productId)]!;
 
@@ -176,7 +179,7 @@ export function createSeedDb(today = isoToday()): MockDb {
     contactPerson: null,
     notes: null,
     isActive: true,
-    ...stamp(manager.id),
+    ...stamp(kwabena.id),
   });
   const suppliers = [
     ...MEDICAL_SUPPLIERS.map((n) => supplier(n, 'medical')),
@@ -185,22 +188,11 @@ export function createSeedDb(today = isoToday()): MockDb {
   ];
   const ofKind = (k: string) => suppliers.filter((s) => s.kind === k);
 
+  for (let i = 0; i < 3; i++) id();
   const db: MockDb = {
     today,
     users,
-    devices: users
-      .filter((u) => u.pin)
-      .map((u): MockDb['devices'][number] => ({
-        id: id(),
-        userId: u.id,
-        name: 'Front desk PC',
-        approvedBy: admin.id,
-        approvedAt: t0,
-        revokedAt: null,
-        lastSeenAt: at(addDays(today, -1), 9),
-        note: null,
-        createdAt: t0,
-      })),
+    devices: [],
     locations,
     categories,
     banks,
@@ -212,7 +204,7 @@ export function createSeedDb(today = isoToday()): MockDb {
       logoUrl: null,
       expiryWarningDays: [30, 60, 90],
       lowStockEmailEnabled: true,
-      alertEmails: ['kwame.asante@vednan.example'],
+      alertEmails: ['nana.yeboah@vednan.example'],
       sessionIdleMinutes: 30,
       defaultLocationId: mainStore.id,
     },
@@ -227,7 +219,6 @@ export function createSeedDb(today = isoToday()): MockDb {
     transfers: [],
     minimums: [],
     adjustments: [],
-    voidRequests: [],
     counts: [],
     audit: [],
     sessionUserId: null,
@@ -285,7 +276,7 @@ export function createSeedDb(today = isoToday()): MockDb {
       const chosen = r.shuffle(pool).slice(0, r.int(3, 7));
       if (chosen.length) {
         const sup = r.pick(ofKind('medical'));
-        const c = ctx(storekeeper, 9);
+        const c = ctx(akosua, 9);
         const inv = createInvoice(c, {
           register: 'medication',
           supplierId: sup.id,
@@ -308,7 +299,7 @@ export function createSeedDb(today = isoToday()): MockDb {
           }),
         });
         receiveInvoice(c, inv.id, mainStore.id);
-        settle(ctx(accounts, 14), inv.id, inv.total, date, age);
+        settle(ctx(kwabena, 14), inv.id, inv.total, date, age);
       }
     }
 
@@ -329,7 +320,7 @@ export function createSeedDb(today = isoToday()): MockDb {
         if (part.length) {
           const hh = r.int(9, 16);
           issueStock(
-            { ...ctx(storekeeper, hh), now: at(date, hh, r.int(0, 59)) },
+            { ...ctx(akosua, hh), now: at(date, hh, r.int(0, 59)) },
             { locationId: mainStore.id, issuedTo: r.pick(DESTINATIONS), purpose: null, issuedAt: at(date, hh), lines: part },
           );
         }
@@ -338,7 +329,7 @@ export function createSeedDb(today = isoToday()): MockDb {
     // A slow-moving batch bought too generously: it expires with stock left (expiry-loss demo).
     if (age === 150) {
       const hydro = products.find((p) => p.name === 'Hydrocortisone')!;
-      const c = ctx(storekeeper, 9);
+      const c = ctx(akosua, 9);
       const inv = createInvoice(c, {
         register: 'medication',
         supplierId: ofKind('medical')[2]!.id,
@@ -349,13 +340,13 @@ export function createSeedDb(today = isoToday()): MockDb {
         lines: [{ productId: hydro.id, description: 'Hydrocortisone 100 mg', qty: 150, unitCost: '13.50', batchNo: 'HYD0412', expiryDate: addDays(today, -12) }],
       });
       receiveInvoice(c, inv.id, mainStore.id);
-      settle(ctx(accounts, 14), inv.id, inv.total, date, age);
+      settle(ctx(kwabena, 14), inv.id, inv.total, date, age);
     }
 
     // General purchases about twice a month.
     if ((dow === 3 && r.chance(0.5)) || d === 365 - 4) {
       const sup = r.pick(ofKind('general'));
-      const c = ctx(accounts, 11);
+      const c = ctx(kwabena, 11);
       const inv = createInvoice(c, {
         register: 'general',
         supplierId: sup.id,
@@ -368,14 +359,14 @@ export function createSeedDb(today = isoToday()): MockDb {
           .slice(0, r.int(1, 3))
           .map(([description, cost]) => ({ productId: null, description, qty: r.int(1, 6), unitCost: cost.toFixed(2) })),
       });
-      settle(ctx(accounts, 15), inv.id, inv.total, date, age);
+      settle(ctx(kwabena, 15), inv.id, inv.total, date, age);
     }
 
     // Services and allowances: security on the 1st, the rest now and then.
     const dom = Number(date.slice(8, 10));
     const services = SERVICES.filter(([desc]) => (desc.startsWith('Security') ? dom === 1 : r.chance(0.025)));
     for (const [description, min, max] of services) {
-      const c = ctx(accounts, 12);
+      const c = ctx(kwabena, 12);
       const sup = description.startsWith('Security')
         ? ofKind('service')[0]!
         : description.startsWith('Plumbing')
@@ -390,18 +381,15 @@ export function createSeedDb(today = isoToday()): MockDb {
         payments: [],
         lines: [{ productId: null, description, qty: 1, unitCost: (Math.round(r.int(min, max) / 10) * 10).toFixed(2) }],
       });
-      settle(ctx(accounts, 15), inv.id, inv.total, date, age);
+      settle(ctx(kwabena, 15), inv.id, inv.total, date, age);
     }
   }
 
   db.today = today;
 
-  // A second administrator, since nobody approves their own requests.
-  users.push(user('Adwoa Sarpong', 'adwoa', 'admin', 'adwoa.sarpong@vednan.example'));
-
   // The pharmacy counter: topped up from the main store two days ago, with some sold since.
   const counter = locations[1]!;
-  const topUp = (d: number, hh: number): Ctx => ({ db, userId: storekeeper.id, now: at(addDays(today, d), hh), id });
+  const topUp = (d: number, hh: number): Ctx => ({ db, userId: akosua.id, now: at(addDays(today, d), hh), id });
   const COUNTER: [name: string, moved: number, sold: number, min: number | null][] = [
     ['Paracetamol', 300, 260, 100],
     ['Ibuprofen', 150, 40, 50],
@@ -418,10 +406,6 @@ export function createSeedDb(today = isoToday()): MockDb {
   transferStock(topUp(-2, 9), { fromLocationId: mainStore.id, toLocationId: counter.id, notes: 'Weekly top-up', lines: counterLines.flatMap((l) => l.allocations.map((a) => ({ batchId: a.batch.id, qty: a.qty }))) });
   issueStock(topUp(-1, 16), { locationId: counter.id, issuedTo: 'Outpatients', purpose: 'Dispensed at the counter', issuedAt: at(addDays(today, -1), 16), lines: counterLines.filter((l) => l.sold > 0).map((l) => ({ productId: l.p.id, qty: l.sold })) });
 
-  // An unpaid entry the manager says was typed in twice, waiting for an administrator.
-  const twice = db.invoices.findLast((i) => i.register === 'general' && i.status === 'received' && !db.payments.some((p) => p.invoiceId === i.id));
-  if (twice) requestVoid({ db, userId: manager.id, now: at(addDays(today, -1), 14), id }, { invoiceId: twice.id }, 'Same receipt entered twice');
-
   // One damaged-stock request waiting for an administrator.
   const someBatch = db.batches.find((b) => (onHandMap(db).get(`${b.id}|${mainStore.id}`) ?? 0) > 5);
   if (someBatch)
@@ -436,24 +420,11 @@ export function createSeedDb(today = isoToday()): MockDb {
       decidedBy: null,
       decidedAt: null,
       decisionNote: null,
-      ...stamp(storekeeper.id, at(addDays(today, -1), 15)),
+      ...stamp(akosua.id, at(addDays(today, -1), 15)),
     });
 
-  // A new tablet in the pharmacy, waiting for the admin to allow PIN sign-in on it.
-  db.devices.push({
-    id: id(),
-    userId: users.find((u) => u.username === 'akosua')!.id,
-    name: 'Pharmacy tablet',
-    approvedBy: null,
-    approvedAt: null,
-    revokedAt: null,
-    lastSeenAt: at(addDays(today, -1), 11),
-    note: 'Asked for at the pharmacy counter',
-    createdAt: at(addDays(today, -1), 11),
-  });
-
   // Sign-ins for the activity feed.
-  for (const u of [admin, manager, storekeeper, accounts])
+  for (const u of users)
     db.audit.push({ id: id(), at: at(today, 8, r.int(0, 50)), userId: u.id, action: 'sign_in', entity: 'session', entityId: null, before: null, after: null, ip: '127.0.0.1', device: 'Front desk PC' });
 
   return db;

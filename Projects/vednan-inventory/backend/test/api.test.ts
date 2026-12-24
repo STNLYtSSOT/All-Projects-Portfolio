@@ -4,7 +4,7 @@
  * codes, lockout), first-sign-in setup, roles, staff management, devices,
  * settings, the audit log and the request guards.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { API_PREFIX, contract } from '@vednan/shared';
 import { buildApp, handlers } from '../src/app.ts';
@@ -148,17 +148,55 @@ describe('staff and roles', () => {
   it('disabling someone ends their sessions; the last admin cannot be removed or demote themselves', async () => {
     const { browser: admin, } = await adminWithMfa('abena');
     const { browser: viewer, user } = await pinUser(admin, 'nana', 'viewer');
-    expect((await admin.call('disableUser', { params: { id: user.id } })).json.isActive).toBe(false);
+    expect((await admin.call('disableUser', { params: { id: user.id } })).status).toBe(400);
+    expect((await admin.call('disableUser', { params: { id: user.id }, body: { reason: 'Left the clinic' } })).json.isActive).toBe(false);
     expect((await viewer.call('me')).status).toBe(401);
     const me = (await admin.call('me')).json.user;
-    expect((await admin.call('disableUser', { params: { id: me.id } })).status).toBe(409);
+    expect((await admin.call('disableUser', { params: { id: me.id }, body: { reason: 'Me' } })).status).toBe(409);
     expect((await admin.call('updateUser', { params: { id: me.id }, body: { role: 'viewer' } })).status).toBe(409);
+    const log = await admin.call('listAudit', { query: { action: 'disable' } });
+    expect(log.json.data.find((e: { entityId: string }) => e.entityId === user.id).after).toEqual({ isActive: false, reason: 'Left the clinic' });
+    expect((await admin.call('enableUser', { params: { id: user.id } })).json.isActive).toBe(true);
+  });
+
+  it('two administrators removing each other at the same moment leaves one', async () => {
+    const { browser: a } = await adminWithMfa('serwaa');
+    const { browser: b } = await adminWithMfa('maame');
+    const [ida, idb] = [(await a.call('me')).json.user.id, (await b.call('me')).json.user.id];
+    const others = await db.update(s.users).set({ isActive: false }).where(and(eq(s.users.role, 'admin'), notInArray(s.users.id, [ida, idb]))).returning({ id: s.users.id });
+    const both = await Promise.all([a.call('disableUser', { params: { id: idb }, body: { reason: 'x' } }), b.call('disableUser', { params: { id: ida }, body: { reason: 'y' } })]);
+    expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+    await db.update(s.users).set({ isActive: true }).where(inArray(s.users.id, [...others.map((o) => o.id), ida, idb]));
+  });
+
+  it('adding an admin and resetting a password use the one typed, which they must replace', async () => {
+    const { browser: admin } = await adminWithMfa('gifty');
+    const add = (password?: string) => admin.call('createUser', { body: { name: 'Akua Badu', username: 'badu', email: 'badu@example.com', role: 'admin', password } });
+    expect((await add()).json.error.fields.password).toBeDefined();
+    expect((await add('short')).json.error.fields.password).toBeDefined();
+    expect((await add('badu-is-the-best')).json.error.fields.password).toBeDefined();
+    const made = await add('first words to use');
+    expect(made.status).toBe(201);
+    expect(JSON.stringify(made.json)).not.toContain('first words');
+    const b = new Browser();
+    const signIn = (password: string) => b.call('login', { body: { method: 'password', username: 'badu', password } });
+    expect((await signIn('first words to use')).json.setupNeeded).toEqual(['change_secret', 'mfa']);
+
+    const reset = (password?: string) => admin.call('resetUserSecret', { params: { id: made.json.user.id }, body: { password } });
+    expect((await reset()).json.error.fields.password).toBeDefined();
+    expect((await reset('Badu needs a new one')).json.error.fields.password).toBeDefined();
+    expect((await reset('second words to use')).status).toBe(200);
+    expect((await b.call('me')).status).toBe(401);
+    expect((await signIn('first words to use')).status).toBe(401);
+    expect((await signIn('second words to use')).status).toBe(200);
+    const log = await admin.call('listAudit', { query: { limit: '100' } });
+    expect(JSON.stringify(log.json)).not.toMatch(/words to use/);
   });
 
   it('a reset gives a new one-time PIN, unlocks, and signs the person out everywhere', async () => {
     const { browser: admin } = await adminWithMfa('akua');
     const { browser: b, user } = await pinUser(admin, 'kweku', 'accounts');
-    const r = await admin.call('resetUserSecret', { params: { id: user.id } });
+    const r = await admin.call('resetUserSecret', { params: { id: user.id }, body: {} });
     expect(r.json.temporaryPin).toMatch(/^\d{6}$/);
     expect((await b.call('me')).status).toBe(401);
     const again = await b.call('login', { body: { method: 'pin', username: 'kweku', pin: r.json.temporaryPin } });

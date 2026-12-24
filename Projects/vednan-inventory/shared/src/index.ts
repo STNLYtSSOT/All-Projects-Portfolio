@@ -11,3 +11,4 @@ export * from './schemas/stock.ts';
 export * from './schemas/insights.ts';
 export * from './contract.ts';
 export * from './register-book.ts';
+export * from './audit-refs.ts';

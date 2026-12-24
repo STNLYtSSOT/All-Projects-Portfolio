@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { AuditAction, ExpiryStatus, ReportFormat, ReportName, Unit } from '../enums.ts';
 import { Id, IsoDate, IsoDateTime, ListQuery, Money } from '../primitives.ts';
+import { InvoiceListItem } from './purchasing.ts';
 
 /* ---------- Alerts ---------- */
 
@@ -69,19 +70,13 @@ export const MonthlySpend = z.object({
 });
 export type MonthlySpend = z.infer<typeof MonthlySpend>;
 
-export const ActivityItem = z.object({
-  at: IsoDateTime,
-  userName: z.string().nullable(),
-  action: AuditAction,
-  entity: z.string(),
-  entityId: Id.nullable(),
-  summary: z.string(),
-});
-export type ActivityItem = z.infer<typeof ActivityItem>;
-
 export const DashboardSummary = z.object({
   generatedAt: IsoDateTime,
   kpis: z.object({
+    /** All three registers together, for all time, voided entries left out. */
+    combinedSpend: Money,
+    /** Entries in all three registers, voided ones left out. */
+    purchaseCount: z.number().int(),
     stockValue: Money,
     productCount: z.number().int(),
     batchCount: z.number().int(),
@@ -94,12 +89,15 @@ export const DashboardSummary = z.object({
     spendLastMonth: Money,
     outstandingToSuppliers: Money,
   }),
-  /** Last 12 months, oldest first. */
+  /** Every month from the first entry (at least the last 12, at most 10 years), oldest first, none skipped. */
   spendByMonth: z.array(MonthlySpend),
   topSuppliers: z.array(z.object({ supplierId: Id, name: z.string(), total: Money })),
-  lowStock: z.array(LowStockAlert),
-  expiring: z.array(ExpiryAlert),
-  recentActivity: z.array(ActivityItem),
+  /** The latest entries of each register by date, voided ones left out. */
+  recent: z.object({
+    medication: z.array(InvoiceListItem),
+    general: z.array(InvoiceListItem),
+    service: z.array(InvoiceListItem),
+  }),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummary>;
 
@@ -181,6 +179,8 @@ export const AuditEntry = z.object({
   entityId: Id.nullable(),
   before: z.record(z.string(), z.unknown()).nullable(),
   after: z.record(z.string(), z.unknown()).nullable(),
+  /** Names for the ids above, so nobody has to read an id. An entry with no supplier reads "for Generator servicing". */
+  names: z.record(z.string(), z.string()),
   ip: z.string().nullable(),
   device: z.string().nullable(),
 });

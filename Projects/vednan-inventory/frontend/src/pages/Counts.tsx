@@ -2,8 +2,7 @@
  * Stock counts and adjustments. Nothing here changes stock straight away:
  * a storekeeper records what is on the shelf (or asks to write off broken or
  * expired stock), and an administrator approves it. Approval posts the movement and
- * lands in the audit log. Nobody can approve their own request. Voids asked for in
- * the registers wait here for a second administrator too.
+ * lands in the audit log. Nobody can approve their own request.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ADJUSTMENT_TYPES, formatGHS, type Adjustment, type AdjustmentType, type ApprovalStatus, type CountStatus, type StockCount } from '@vednan/shared';
@@ -12,16 +11,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/forms/ReasonDialog.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
-import { VoidsTab } from '../components/VoidRequests.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { Field, Modal } from '../components/ui/form.tsx';
 import { PageHeader, Pager, Panel, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { ApprovalBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
-import { formatDate, formatDateTime, formatInt, unitLabel } from '../lib/format.ts';
+import { ADJUSTMENT_LABEL, formatDate, formatDateTime, formatInt, unitLabel } from '../lib/format.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
-export const ADJUSTMENT_LABEL: Record<AdjustmentType, string> = { adjust: 'Correction', return: 'Returned to supplier', expire: 'Expired', damage: 'Damaged' };
 export const COUNT_LABEL: Record<CountStatus, string> = { draft: 'Counting', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Sent back' };
 const COUNT_TONE: Record<CountStatus, string> = { draft: 'badge-info', submitted: 'badge-warning', approved: 'badge-success', rejected: 'badge-ghost' };
 
@@ -210,6 +207,7 @@ function AdjustmentsTab() {
   const done = () => {
     void qc.invalidateQueries({ queryKey: ['adjustments'] });
     void qc.invalidateQueries({ queryKey: ['products'] });
+    void qc.invalidateQueries({ queryKey: ['alerts'] });
     void qc.invalidateQueries({ queryKey: ['dashboard'] });
   };
   const approve = useMutation({
@@ -552,18 +550,15 @@ function CountsTab() {
 }
 
 export function CountsPage() {
-  const { canAny } = useCan();
-  const { values, set } = useListParams(['tab', 'status', 'cstatus', 'vstatus'] as const);
-  const seesVoids = canAny(['voids.request', 'records.void']);
-  const tab = values.tab === 'counts' ? 'counts' : values.tab === 'voids' && seesVoids ? 'voids' : 'adjustments';
+  const { values, set } = useListParams(['tab', 'status', 'cstatus'] as const);
+  const tab = values.tab === 'counts' ? 'counts' : 'adjustments';
   const tabs = [
     { id: 'adjustments', label: 'Adjustments' },
     { id: 'counts', label: 'Stock counts' },
-    ...(seesVoids ? [{ id: 'voids', label: 'Voids' }] : []),
   ];
   return (
     <RequirePermission needs={['counts.record', 'adjustments.request', 'adjustments.approve']}>
-      <PageHeader title="Counts & adjustments" sub={`Write-offs${seesVoids ? ', shelf counts and voids' : ' and shelf counts'} only take effect after an administrator approves them.`} />
+      <PageHeader title="Counts & adjustments" sub="Write-offs and shelf counts only take effect after an administrator approves them." />
       <div role="tablist" className="tabs tabs-border mb-4">
         {tabs.map((t) => (
           <button
@@ -572,13 +567,13 @@ export function CountsPage() {
             role="tab"
             aria-selected={tab === t.id}
             className={`tab ${tab === t.id ? 'tab-active' : ''}`}
-            onClick={() => set({ tab: t.id === 'adjustments' ? undefined : t.id, status: undefined, cstatus: undefined, vstatus: undefined })}
+            onClick={() => set({ tab: t.id === 'adjustments' ? undefined : t.id, status: undefined, cstatus: undefined })}
           >
             {t.label}
           </button>
         ))}
       </div>
-      {tab === 'adjustments' ? <AdjustmentsTab /> : tab === 'counts' ? <CountsTab /> : <VoidsTab />}
+      {tab === 'adjustments' ? <AdjustmentsTab /> : <CountsTab />}
     </RequirePermission>
   );
 }

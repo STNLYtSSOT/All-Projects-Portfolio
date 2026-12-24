@@ -3,7 +3,7 @@
  * (backend/src/modules/corrections.ts). The mock has no transactions, so every
  * check runs before anything is changed.
  */
-import { addMoney, can, describeEntry, formatGHS, toPesewas, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
+import { addMoney, can, describeEntry, entryChanged, formatGHS, toPesewas, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
 import { audit, find, invalidState, lineTotal, MockApiError, newId, onHand, postMovement, stockFields, type Ctx } from './ops.ts';
 import type { BatchRow, InvoiceLineRow, InvoiceRow, PaymentRow } from './store.ts';
 import { invoiceDetail } from './views.ts';
@@ -20,14 +20,14 @@ export function netReceived(ctx: Ctx, invoiceId: string) {
 export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInvoiceRequest) {
   const { db } = ctx;
   const inv = find(db.invoices, id, 'Invoice');
-  if (inv.status === 'voided') throw invalidState('This entry was voided, so it cannot be changed');
-  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; void it and enter it again');
+  if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be changed');
+  if (body.register !== inv.register) throw invalidState('An entry cannot move to another register; delete it and enter it again');
   const old = db.invoiceLines.filter((l) => l.invoiceId === id).sort((a, b) => a.lineNo - b.lineNo);
   const holdsStock = inv.register === 'medication' && old.some((l) => l.productId);
   if (holdsStock && !can(role, 'invoices.receive')) throw forbidden('This entry added stock, so only someone who receives stock can change it');
   if (body.lines && inv.register === 'medication') {
     if (holdsStock && body.lines.some((l) => !l.productId)) throw invalidState('This entry holds stock, so every line needs its product and batch');
-    if (!holdsStock && body.lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, void it and use Receive stock');
+    if (!holdsStock && body.lines.some((l) => l.productId)) throw invalidState('This entry was recorded as an amount only. To add stock, delete it and record it again under Purchases');
   }
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   if (supplierId) find(db.suppliers, supplierId, 'Supplier');
@@ -82,7 +82,8 @@ export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInv
     Object.assign(row, p);
     audit(ctx, 'update', 'payment', p.id, was, { ...row });
   }
-  audit(ctx, 'update', 'invoice', id, before, describeEntry(invoiceDetail(db, id)));
+  const after = describeEntry(invoiceDetail(db, id));
+  if (entryChanged(before, after)) audit(ctx, 'update', 'invoice', id, before, after);
 }
 
 function planStock(ctx: Ctx, inv: InvoiceRow, lines: InvoiceLineRow[]) {

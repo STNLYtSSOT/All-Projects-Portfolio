@@ -45,7 +45,7 @@ function ChangeSecret({ session, step, total }: { session: Session; step: number
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const f: Record<string, string> = {};
-    if (!current) f.current = password ? 'Enter the one-time password you were given' : 'Enter the one-time PIN you were given';
+    if (!current) f.current = password ? 'Enter the password you were given' : 'Enter the one-time PIN you were given';
     if (password ? next.length < 12 : !/^\d{6}$/.test(next)) f.next = password ? 'At least 12 characters' : '6 digits';
     if (next !== again) f.again = password ? 'The passwords do not match' : 'The PINs do not match';
     setFields(f);
@@ -73,17 +73,17 @@ function ChangeSecret({ session, step, total }: { session: Session; step: number
       total={total}
       icon={<KeyRound className="size-5" />}
       title={password ? 'Choose your password' : 'Choose your PIN'}
-      text={`Welcome, ${session.user.name.split(' ')[0]}. Replace the one-time ${password ? 'password' : 'PIN'} with one only you know.`}
+      text={`Welcome, ${session.user.name.split(' ')[0]}. Replace the ${password ? 'password' : 'PIN'} you were given with one only you know.`}
     >
       <form className="space-y-4" onSubmit={(e) => void submit(e)} noValidate>
         {fields.form && <p className="alert alert-error alert-soft text-sm">{fields.form}</p>}
-        <Field label={password ? 'One-time password' : 'One-time PIN'} error={fields.current || undefined}>
+        <Field label={password ? 'Old password' : 'One-time PIN'} hint={password ? 'The one you were given' : undefined} error={fields.current || undefined}>
           <input className="input w-full" type="password" autoComplete="current-password" inputMode={password ? undefined : 'numeric'} value={current} onChange={(e) => setCurrent(clean(e.target.value))} />
         </Field>
         <Field label={password ? 'New password' : 'New PIN'} error={fields.next || undefined} hint={password ? 'At least 12 characters. A short sentence is easy to remember.' : '6 digits. Not 123456 or the same digit six times.'}>
           <input className="input w-full" type="password" autoComplete="new-password" inputMode={password ? undefined : 'numeric'} value={next} onChange={(e) => setNext(clean(e.target.value))} />
         </Field>
-        <Field label={password ? 'New password again' : 'New PIN again'} error={fields.again || undefined}>
+        <Field label={password ? 'Confirm new password' : 'New PIN again'} error={fields.again || undefined}>
           <input className="input w-full" type="password" autoComplete="new-password" inputMode={password ? undefined : 'numeric'} value={again} onChange={(e) => setAgain(clean(e.target.value))} />
         </Field>
         <button type="submit" className="btn btn-neutral w-full" disabled={busy}>

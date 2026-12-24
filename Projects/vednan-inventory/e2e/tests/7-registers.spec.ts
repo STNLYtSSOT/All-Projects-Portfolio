@@ -6,16 +6,11 @@ test.describe('accounts', () => {
   test.use({ storageState: stateFor('yaw') });
 
   test('records a purchase with its payment, then corrects both', async ({ page }) => {
-    await page.goto('/app/purchase');
+    await page.goto('/app/purchases');
     await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
     await page.fill('input[name=amount]', '750.00');
     await page.getByRole('radio', { name: 'Cash' }).click();
-    // The payment follows the amount until someone types over it.
-    await expect(page.locator('input[name="payment.amount"]')).toHaveValue('750.00');
-    await page.getByRole('button', { name: 'Save and add another' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Saved Ernest Chemists Ltd' })).toContainText('750.00');
-    await expect(page.locator('input[name=amount]')).toHaveValue('');
-    await page.getByRole('link', { name: 'Open it' }).click();
+    await page.getByRole('button', { name: 'Save to register' }).click();
     await page.waitForURL(/\/app\/registers\/[0-9a-f-]{36}$/);
 
     await page.getByRole('link', { name: 'Edit' }).click();
@@ -35,6 +30,58 @@ test.describe('accounts', () => {
     await expect(page.locator('tbody tr')).toHaveCount(1);
     const row = page.locator('tbody tr').first();
     for (const text of ['Ernest Chemists Ltd', '780.00', 'Cheque', '770155', 'Pending', 'Yaw Mensah']) await expect(row).toContainText(text);
+  });
+
+  test('adds an entry in a pop-up over the register', async ({ page }) => {
+    await page.goto('/app/registers?register=general');
+    const popUp = page.getByRole('dialog', { name: 'New entry' });
+    const ask = page.getByRole('dialog', { name: 'Discard this entry?' });
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await expect(popUp).toBeVisible();
+    // It is already on this register, so there is no type to choose.
+    await expect(popUp.getByRole('radiogroup', { name: 'Type' })).toHaveCount(0);
+    // Nothing typed: it just closes.
+    await page.keyboard.press('Escape');
+    await expect(popUp).toBeHidden();
+
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await popUp.locator('input[name="lines.0.description"]').fill('Printer paper');
+    await popUp.locator('input[name="lines.0.unitCost"]').fill('47.10');
+    // Esc (twice, which browsers let through), the blurred page and the cross all ask first.
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeHidden();
+    await expect(popUp).toBeVisible();
+    await page.mouse.click(4, 300);
+    await ask.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(popUp.locator('input[name="lines.0.description"]')).toHaveValue('Printer paper');
+    await popUp.locator('select[name=supplierId]').selectOption({ label: 'Accra Office World' });
+    await popUp.getByRole('radio', { name: 'Not paid yet' }).click();
+    await expect(popUp.getByRole('radio', { name: 'Part payment' })).toHaveCount(0);
+    await popUp.getByRole('radio', { name: 'MoMo' }).click();
+    await expect(popUp.getByRole('radio', { name: 'Full payment' })).toBeChecked();
+    await popUp.getByRole('radio', { name: 'Part payment' }).click();
+    await popUp.locator('input[name="payment.momoRef"]').fill('MM-PART');
+    await popUp.getByLabel('Amount paid now (GH₵)').fill('47.10');
+    await popUp.getByRole('button', { name: 'Save to register' }).click();
+    await expect(popUp.getByText('This is not less than the total.')).toBeVisible();
+    await popUp.getByLabel('Amount paid now (GH₵)').fill('17.10');
+    await expect(popUp.getByText('Still to pay: GH₵ 30.00')).toBeVisible();
+    await popUp.getByRole('button', { name: 'Save to register' }).click();
+    await expect(popUp).toBeHidden();
+    await expect(page).toHaveURL(/\/app\/registers\?register=general$/);
+    await expect(page.getByRole('status').filter({ hasText: 'Saved Accra Office World' })).toContainText('47.10');
+    await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toHaveCount(1);
+    await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toContainText('GH₵ 30.00 to pay');
+    await expect(page.locator('tbody tr').filter({ hasText: 'Printer paper' })).toContainText('Part paid');
+
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await expect(popUp.locator('input[name="lines.0.description"]')).toHaveValue('');
+    await popUp.locator('input[name="lines.0.description"]').fill('Mistake');
+    await popUp.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await ask.getByRole('button', { name: 'Discard' }).click();
+    await expect(popUp).toBeHidden();
   });
 
   test('downloads the registers as PDF and Excel', async ({ page }) => {
@@ -70,8 +117,8 @@ test.describe('administrator', () => {
 
   test('sees the old and new values in the audit log', async ({ page }) => {
     await page.goto('/app/audit?action=update');
-    await page.getByRole('button', { name: /^Changed Yaw Mensah · Invoice/ }).first().click();
-    const total = page.getByRole('row').filter({ hasText: /^Total/ });
+    await page.getByRole('button', { name: /^Yaw Mensah changed the GH₵ 780.00 purchase from/ }).first().click();
+    const total = page.getByRole('dialog', { name: 'What happened' }).locator('dl > div').filter({ hasText: /^Total/ });
     await expect(total).toContainText('750.00');
     await expect(total).toContainText('780.00');
   });

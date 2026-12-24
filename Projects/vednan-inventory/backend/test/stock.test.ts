@@ -1,16 +1,15 @@
 /**
  * Day 9: products, suppliers, invoices for the three registers, receiving into
- * stock, voiding, and the stock and movement lists, on the real API and database.
+ * stock, deleting, and the stock and movement lists, on the real API and database.
  */
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as s from '../src/db/schema.ts';
-import { Browser, adminWithMfa, db, pinUser, storeId, useApi, voidRecord } from './harness.ts';
+import { Browser, adminWithMfa, db, pinUser, storeId, useApi, deleteRecord } from './harness.ts';
 
 useApi();
 
 let admin: Browser;
-let admin2: Browser;
 let productId: string;
 let supplierId: string;
 let bankId: string;
@@ -34,7 +33,6 @@ const onHand = async () => (await admin.call('getProduct', { params: { id: produ
 
 beforeAll(async () => {
   ({ browser: admin } = await adminWithMfa('ama'));
-  ({ browser: admin2 } = await adminWithMfa('nana'));
   const cat = await admin.call('createCategory', { body: { name: 'Analgesics', kind: 'medication' } });
   const product = await admin.call('createProduct', {
     body: { name: 'Paracetamol', strength: '500 mg', form: 'tablet', unit: 'tablet', categoryId: cat.json.id, reorderLevel: 100 },
@@ -133,33 +131,25 @@ describe('receiving an invoice', () => {
     expect(await onHand()).toBe(before + 25);
   });
 
-  it('voiding takes the stock back out, but not while payments stand or once stock has been issued', async () => {
+  it('deleting takes the stock back out, but not once some has been issued', async () => {
     const start = await onHand();
-    const paid = await admin.call('createInvoice', {
-      body: medInvoice([{ batchNo: 'PCM-V1', qty: 10, unitCost: '1.00' }], { receiveIntoLocationId: storeId, payments: [{ amount: '10.00', method: 'cash', paidOn: '2026-12-10' }] }),
-    });
-    expect(paid.json).toMatchObject({ paymentState: 'paid', balance: '0.00' });
-    expect(paid.json.payments[0]).toMatchObject({ status: 'cleared', clearedOn: '2026-12-10' });
-    const refused = await admin.call('requestInvoiceVoid', { params: { id: paid.json.id }, body: { reason: 'Wrong supplier' } });
-    expect(refused.json.error).toMatchObject({ code: 'INVALID_STATE', message: 'Void its payments first' });
-
     const inv = await admin.call('createInvoice', { body: medInvoice([{ batchNo: 'PCM-V2', qty: 30, unitCost: '1.00' }], { receiveIntoLocationId: storeId }) });
-    expect(await onHand()).toBe(start + 40);
-    expect((await voidRecord(admin, admin2, { invoice: inv.json.id }, 'Entered twice')).status).toBe(200);
+    expect(await onHand()).toBe(start + 30);
+    await deleteRecord(admin, { invoice: inv.json.id }, 'Entered twice');
     const voided = await admin.call('getInvoice', { params: { id: inv.json.id } });
     expect(voided.json).toMatchObject({ status: 'voided', voidReason: 'Entered twice', balance: '0.00' });
-    expect(await onHand()).toBe(start + 10);
+    expect(await onHand()).toBe(start);
     const reversal = (await admin.call('listMovements', { query: { type: 'adjust' } })).json.data[0];
-    expect(reversal).toMatchObject({ qty: -30, refId: inv.json.id, reason: 'Invoice voided: Entered twice' });
-    // A voided number can be used again.
+    expect(reversal).toMatchObject({ qty: -30, refId: inv.json.id, reason: 'Entry deleted: Entered twice' });
+    // A deleted entry's number can be used again.
     expect((await admin.call('createInvoice', { body: { ...medInvoice([{ batchNo: 'PCM-V2', qty: 1, unitCost: '1.00' }]), invoiceNo: inv.json.invoiceNo } })).status).toBe(201);
 
     // Stock already issued (issuing arrives on day 10, so write the ledger row directly).
     const third = await admin.call('createInvoice', { body: medInvoice([{ batchNo: 'PCM-V3', qty: 5, unitCost: '1.00' }], { receiveIntoLocationId: storeId }) });
     const batch = (await admin.call('listProductBatches', { params: { id: productId } })).json.find((b: { batchNo: string }) => b.batchNo === 'PCM-V3');
     await db.insert(s.stockMovements).values({ batchId: batch.id, productId, locationId: storeId, qty: -2, type: 'issue', refType: 'issue', refId: randomUUID() });
-    const blocked = await admin.call('requestInvoiceVoid', { params: { id: third.json.id }, body: { reason: 'Mistake' } });
-    expect(blocked.json.error.message).toBe('Some of this stock has already been issued or moved; bring it back first, or record a return instead');
+    const blocked = await admin.call('deleteInvoice', { params: { id: third.json.id }, body: { reason: 'Mistake' } });
+    expect(blocked.json.error.message).toMatch(/already been issued or moved/);
   });
 
   it('the database itself refuses stock going below zero, with a clear message', async () => {

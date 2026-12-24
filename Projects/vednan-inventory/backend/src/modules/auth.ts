@@ -9,7 +9,7 @@
  *   cannot outrun the lock. Every attempt is audited.
  * - Wrong username, wrong secret and wrong method all get the same answer.
  */
-import { PASSWORD_ROLES } from '@vednan/shared';
+import { holdsUsername, PASSWORD_ROLES } from '@vednan/shared';
 import { and, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { schema as s } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
@@ -129,7 +129,7 @@ export const authHandlers: Handlers = {
     // Said only to someone who knows the secret, so a stranger cannot learn who works here.
     if (!u.isActive) {
       await returnTry(ctx, attempt);
-      throw new AppError('ACCOUNT_DISABLED', 403, 'This account is disabled. Ask an administrator.');
+      throw new AppError('ACCOUNT_DISABLED', 403, 'Your access has been removed. Ask an administrator.');
     }
 
     const token = deviceToken(ctx.req, ctx.reply, ctx.config);
@@ -152,7 +152,7 @@ export const authHandlers: Handlers = {
       }
       if (!device?.approvedAt || device.revokedAt) {
         await returnTry(ctx, attempt);
-        throw new AppError('DEVICE_NOT_APPROVED', 403, 'This device is not approved for PIN sign-in yet. Ask an administrator to approve it in Users & settings → Devices.');
+        throw new AppError('DEVICE_NOT_APPROVED', 403, 'This device is not approved for PIN sign-in yet. Ask an administrator.');
       }
       deviceId = device.id;
       await ctx.db.update(s.devices).set({ lastSeenAt: iso(ctx.now) }).where(eq(s.devices.id, device.id));
@@ -196,9 +196,9 @@ export const authHandlers: Handlers = {
     const u = ctx.auth!.user;
     if (!PASSWORD_ROLES.includes(u.role)) throw invalidState('Your account signs in with a PIN');
     if (body.newPassword === body.currentPassword) throw new AppError('VALIDATION_FAILED', 400, 'Choose a new password', { newPassword: ['Must differ from the current one'] });
-    if (body.newPassword.toLowerCase().includes(u.username.toLowerCase()))
+    if (holdsUsername(body.newPassword, u.username))
       throw new AppError('VALIDATION_FAILED', 400, 'Do not use your username in the password', { newPassword: ['Contains your username'] });
-    await checkCurrent(ctx, u.passwordHash, body.currentPassword, new AppError('INVALID_CREDENTIALS', 400, 'Your current password is wrong', { currentPassword: ['Wrong password'] }));
+    await checkCurrent(ctx, u.passwordHash, body.currentPassword, new AppError('INVALID_CREDENTIALS', 400, 'Your old password is wrong', { currentPassword: ['This is not your old password'] }));
     await ctx.db.update(s.users).set({ passwordHash: await hashSecret(body.newPassword), mustChangeSecret: false, failedAttempts: 0, lockedUntil: null }).where(eq(s.users.id, u.id));
     await revokeUserSessions(ctx.db, u.id, ctx.now, ctx.auth!.sessionId);
     await audit(ctx, 'update', 'user', u.id, null, { passwordChanged: true });

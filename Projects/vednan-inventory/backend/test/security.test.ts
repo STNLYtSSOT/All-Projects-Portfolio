@@ -96,9 +96,14 @@ describe('two-step sign-in', () => {
   it('a reset by another administrator lets someone who lost their phone set up a new one', async () => {
     const { browser: admin } = await adminWithMfa('helper');
     await adminWithMfa('lostphone', 'manager');
-    const reset = await admin.call('resetUserSecret', { params: { id: (await user('lostphone')).id } });
+    const reset = (body: object) => user('lostphone').then((u) => admin.call('resetUserSecret', { params: { id: u.id }, body }));
     const b = new Browser();
-    const r = await b.call('login', { body: { method: 'password', username: 'lostphone', password: reset.json.temporaryPassword } });
+    const signIn = (password: string) => b.call('login', { body: { method: 'password', username: 'lostphone', password } });
+    // Only the password forgotten: the phone code is still asked for.
+    expect((await reset({ password: 'forgotten it again' })).status).toBe(200);
+    expect((await signIn('forgotten it again')).json.error.code).toBe('MFA_REQUIRED');
+    expect((await reset({ password: 'phone in the taxi', newPhone: true })).status).toBe(200);
+    const r = await signIn('phone in the taxi');
     expect(r.status).toBe(200);
     expect(r.json.setupNeeded).toEqual(['change_secret', 'mfa']);
     expect((await b.call('listSuppliers')).status).toBe(403);

@@ -22,8 +22,7 @@ export const PERMISSIONS = [
   'payments.record',
   'cheques.clear',
   'services.record', // services & allowances register
-  'voids.request', // ask for an entry or payment to be voided
-  'records.void', // approve a void someone else asked for (administrators only)
+  'records.delete', // delete and restore entries and payments (administrators only)
   'reports.export',
   'reports.export_stock_only', // storekeeper: stock reports only ("own area")
   'audit.view',
@@ -37,7 +36,7 @@ const ALL = PERMISSIONS.filter((p) => p !== 'catalogue.propose' && p !== 'report
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: ALL,
-  manager: ALL.filter((p) => !['users.manage', 'devices.manage', 'settings.manage', 'adjustments.approve', 'records.void'].includes(p)),
+  manager: ALL.filter((p) => !['users.manage', 'devices.manage', 'settings.manage', 'adjustments.approve', 'records.delete'].includes(p)),
   storekeeper: [
     'dashboard.view',
     'stock.view',

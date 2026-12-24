@@ -623,9 +623,9 @@ export const stockCountLines = pgTable(
   ],
 );
 
-/* ---------- Voids ---------- */
+/* ---------- Old void requests ---------- */
 
-/** Requests to void an entry, or one of its payments; nothing is voided until a second person approves. */
+/** No longer written: deleting is now one step (deletions.ts). Kept so earlier requests are not lost. */
 export const voidRequests = pgTable(
   'void_requests',
   {

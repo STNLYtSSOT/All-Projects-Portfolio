@@ -14,8 +14,10 @@ import {
   toPesewas,
   type EndpointName,
   type MonthlySpend,
+  type Register,
   type Report,
   type ReportName,
+  holdsUsername,
 } from '@vednan/shared';
 import { HttpResponse, type HttpHandler } from 'msw';
 import { correctInvoice } from './corrections.ts';
@@ -25,7 +27,8 @@ import {
   addPayment,
   audit,
   createInvoice,
-  decideVoid,
+  deleteInvoice,
+  deletePayment,
   find,
   invalidState,
   issueStock,
@@ -35,7 +38,8 @@ import {
   planIssue,
   postMovement,
   receiveInvoice,
-  requestVoid,
+  restoreInvoice,
+  restorePayment,
   transferStock,
   type Ctx,
 } from './ops.ts';
@@ -52,7 +56,12 @@ const session = (db: MockDb, u: UserRow) => ({
 
 const bool = (v?: 'true' | 'false') => (v === undefined ? undefined : v === 'true');
 const pin = () => String(Math.floor(100000 + Math.random() * 900000));
-const tempPassword = () => `Temp-${Math.random().toString(36).slice(2, 8)}-${Math.random().toString(36).slice(2, 8)}`;
+/** The password typed for someone else, checked as the real system does. */
+function typedPassword(password: string | undefined, username: string) {
+  if (!password) throw new MockApiError('VALIDATION_FAILED', 400, 'Type a password for them', { password: ['Type a password'] });
+  if (holdsUsername(password, username)) throw new MockApiError('VALIDATION_FAILED', 400, 'Do not use their username in the password', { password: ['Contains their username'] });
+  return password;
+}
 const requireDraftCount = (status: string) => {
   if (status !== 'draft') throw invalidState('Only draft counts can be changed');
 };
@@ -226,7 +235,7 @@ export const handlers = {
   login: route('login', ({ db, body, ctx }) => {
     const u = db.users.find((x) => x.username === body.username);
     if (!u) return errorResponse('INVALID_CREDENTIALS', 401, 'Wrong username or secret');
-    if (!u.isActive) return errorResponse('ACCOUNT_DISABLED', 403, 'This account is disabled');
+    if (!u.isActive) return errorResponse('ACCOUNT_DISABLED', 403, 'Your access has been removed. Ask an administrator.');
     if (u.lockedUntil && u.lockedUntil > ctx.now)
       return errorResponse('ACCOUNT_LOCKED', 423, 'Too many attempts. Try again in 15 minutes');
     const ok = body.method === 'pin' ? u.pin === body.pin : u.password === body.password;
@@ -279,7 +288,9 @@ export const handlers = {
   }),
   changePassword: route('changePassword', ({ user, body, ctx }) => {
     if (user!.password !== body.currentPassword)
-      throw new MockApiError('INVALID_CREDENTIALS', 400, 'Current password is wrong', { currentPassword: ['Wrong password'] });
+      throw new MockApiError('INVALID_CREDENTIALS', 400, 'Your old password is wrong', { currentPassword: ['This is not your old password'] });
+    if (body.newPassword === body.currentPassword) throw new MockApiError('VALIDATION_FAILED', 400, 'Choose a new password', { newPassword: ['Must differ from the old one'] });
+    if (holdsUsername(body.newPassword, user!.username)) throw new MockApiError('VALIDATION_FAILED', 400, 'Do not use your username in the password', { newPassword: ['Contains your username'] });
     user!.password = body.newPassword;
     user!.mustChangeSecret = false;
     audit(ctx, 'update', 'user', user!.id, null, { passwordChanged: true });
@@ -298,7 +309,7 @@ export const handlers = {
   createUser: route('createUser', ({ db, body, ctx }) => {
     if (db.users.some((u) => u.username === body.username)) throw new MockApiError('CONFLICT', 409, 'Username taken', { username: ['Already in use'] });
     const usesPassword = PASSWORD_ROLES.includes(body.role);
-    const secret = usesPassword ? tempPassword() : pin();
+    const secret = usesPassword ? typedPassword(body.password, body.username) : pin();
     const u: UserRow = {
       id: newId(),
       name: body.name,
@@ -319,7 +330,7 @@ export const handlers = {
     };
     db.users.push(u);
     audit(ctx, 'create', 'user', u.id, null, V.userView(u));
-    return { user: V.userView(u), temporaryPin: usesPassword ? null : secret, temporaryPassword: usesPassword ? secret : null };
+    return { user: V.userView(u), temporaryPin: usesPassword ? null : secret };
   }),
   updateUser: route('updateUser', ({ db, params, body, ctx, user }) => {
     const u = find(db.users, params.id, 'User');
@@ -331,29 +342,32 @@ export const handlers = {
     audit(ctx, body.role && body.role !== before.role ? 'role_change' : 'update', 'user', u.id, before, V.userView(u));
     return V.userView(u);
   }),
-  disableUser: route('disableUser', ({ db, params, ctx, user }) => {
+  disableUser: route('disableUser', ({ db, params, body, ctx, user }) => {
     const u = find(db.users, params.id, 'User');
-    if (u.id === user!.id) throw invalidState('You cannot disable yourself');
-    if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin' && x.isActive).length === 1) throw invalidState('Keep at least one active administrator');
+    if (u.id === user!.id) throw invalidState('You cannot remove your own access');
+    if (!u.isActive) throw invalidState('Their access was already removed');
+    if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin' && x.isActive).length === 1) throw invalidState('This is the last administrator, so their access cannot be removed');
     u.isActive = false;
     u.updatedAt = ctx.now;
-    audit(ctx, 'disable', 'user', u.id, null, null);
+    audit(ctx, 'disable', 'user', u.id, { isActive: true }, { isActive: false, reason: body.reason });
     return V.userView(u);
   }),
   enableUser: route('enableUser', ({ db, params, ctx }) => {
     const u = find(db.users, params.id, 'User');
     u.isActive = true;
     u.updatedAt = ctx.now;
-    audit(ctx, 'enable', 'user', u.id, null, null);
+    audit(ctx, 'enable', 'user', u.id, { isActive: false }, { isActive: true });
     return V.userView(u);
   }),
-  resetUserSecret: route('resetUserSecret', ({ db, params, ctx }) => {
+  resetUserSecret: route('resetUserSecret', ({ db, params, body, ctx, user }) => {
     const u = find(db.users, params.id, 'User');
+    if (u.id === user!.id) throw new MockApiError('FORBIDDEN', 403, 'Change your own password from your account menu');
     const usesPassword = PASSWORD_ROLES.includes(u.role);
-    const secret = usesPassword ? tempPassword() : pin();
-    Object.assign(u, usesPassword ? { password: secret, mfaEnabled: false } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
-    audit(ctx, 'reset_pin', 'user', u.id, null, null);
-    return { temporaryPin: usesPassword ? null : secret, temporaryPassword: usesPassword ? secret : null };
+    const secret = usesPassword ? typedPassword(body.password, u.username) : pin();
+    const newPhone = usesPassword && body.newPhone === true;
+    Object.assign(u, usesPassword ? { password: secret, ...(newPhone ? { mfaEnabled: false } : {}) } : { pin: secret }, { mustChangeSecret: true, lockedUntil: null, failedAttempts: 0 });
+    audit(ctx, 'reset_pin', 'user', u.id, null, { method: usesPassword ? 'password' : 'pin', ...(newPhone ? { mfaReset: true } : {}) });
+    return { temporaryPin: usesPassword ? null : secret };
   }),
   listDevices: route('listDevices', ({ db, query }) => paginate(db.devices.map((d) => V.deviceView(db, d)), query, (d) => `${d.name} ${d.userName}`, '-createdAt')),
   approveDevice: route('approveDevice', ({ db, params, ctx }) => {
@@ -508,7 +522,7 @@ export const handlers = {
       .filter(
         (i) =>
           (!query.register || i.register === query.register) &&
-          (!query.status || i.status === query.status) &&
+          (query.status ? i.status === query.status : i.status !== 'voided') &&
           (!query.supplierId || i.supplierId === query.supplierId) &&
           (!query.method || db.payments.some((p) => p.invoiceId === i.id && p.method === query.method)) &&
           inRange(i.invoiceDate, query.from, query.to),
@@ -535,17 +549,14 @@ export const handlers = {
     receiveInvoice(ctx, params.id, body.locationId);
     return V.invoiceDetail(db, params.id);
   }),
-  requestInvoiceVoid: route('requestInvoiceVoid', ({ db, params, body, ctx }) => V.voidRequestView(db, requestVoid(ctx, { invoiceId: params.id }, body.reason))),
-  listVoidRequests: route('listVoidRequests', ({ db, query }) =>
-    paginate(
-      db.voidRequests.filter((v) => (!query.status || v.status === query.status) && (!query.invoiceId || v.invoiceId === query.invoiceId) && inRange(v.createdAt, query.from, query.to)).map((v) => V.voidRequestView(db, v)),
-      query,
-      (v) => `${v.supplierName ?? ''} ${v.invoiceNo ?? ''} ${v.reason}`,
-      '-createdAt',
-    ),
-  ),
-  approveVoidRequest: route('approveVoidRequest', ({ db, params, body, ctx }) => V.voidRequestView(db, decideVoid(ctx, params.id, true, body.note ?? null))),
-  rejectVoidRequest: route('rejectVoidRequest', ({ db, params, body, ctx }) => V.voidRequestView(db, decideVoid(ctx, params.id, false, body.note ?? null))),
+  deleteInvoice: route('deleteInvoice', ({ db, params, body, ctx }) => {
+    deleteInvoice(ctx, params.id, body.reason);
+    return V.invoiceDetail(db, params.id);
+  }),
+  restoreInvoice: route('restoreInvoice', ({ db, params, ctx }) => {
+    restoreInvoice(ctx, params.id);
+    return V.invoiceDetail(db, params.id);
+  }),
 
   /* ---------- Payments ---------- */
   listPayments: route('listPayments', ({ db, query }) => {
@@ -554,7 +565,7 @@ export const handlers = {
       .filter(
         (p) =>
           (!query.method || p.method === query.method) &&
-          (!query.status || p.status === query.status) &&
+          (query.status ? p.status === query.status : p.status !== 'voided') &&
           (!query.register || p.register === query.register) &&
           (!query.supplierId || p.supplierId === query.supplierId) &&
           (!query.bankId || p.bankId === query.bankId) &&
@@ -571,6 +582,7 @@ export const handlers = {
     const p = find(db.payments, params.id, 'Payment');
     if (p.method !== 'cheque' || p.status !== 'pending') throw invalidState('Only pending cheques can be cleared');
     if (body.clearedOn < p.paidOn) throw new MockApiError('VALIDATION_FAILED', 400, 'Cleared date is before the cheque was paid', { clearedOn: ['Too early'] });
+    if (p.chequeDate && body.clearedOn < p.chequeDate) throw new MockApiError('VALIDATION_FAILED', 400, `This cheque is dated ${p.chequeDate}, so it cannot clear before then`, { clearedOn: ['Too early'] });
     const before = { ...p };
     Object.assign(p, { status: 'cleared', clearedOn: body.clearedOn, updatedAt: ctx.now });
     audit(ctx, 'clear_cheque', 'payment', p.id, before, { ...p });
@@ -584,10 +596,11 @@ export const handlers = {
     audit(ctx, 'update', 'payment', p.id, before, { ...p });
     return V.paymentView(db, p);
   }),
-  requestPaymentVoid: route('requestPaymentVoid', ({ db, params, body, ctx }) => V.voidRequestView(db, requestVoid(ctx, { paymentId: params.id }, body.reason))),
+  deletePayment: route('deletePayment', ({ db, params, body, ctx }) => V.paymentView(db, deletePayment(ctx, params.id, body.reason))),
+  restorePayment: route('restorePayment', ({ db, params, ctx }) => V.paymentView(db, restorePayment(ctx, params.id))),
   listCheques: route('listCheques', ({ db, query }) => {
     const rows = db.payments
-      .filter((p) => p.method === 'cheque' && (query.status === 'all' || p.status === query.status) && (!query.bankId || p.bankId === query.bankId) && inRange(p.paidOn, query.from, query.to))
+      .filter((p) => p.method === 'cheque' && (query.status === 'all' ? p.status !== 'voided' : p.status === query.status) && (!query.bankId || p.bankId === query.bankId) && inRange(p.paidOn, query.from, query.to))
       .map((p) => V.paymentView(db, p));
     return paginate(rows, query, (p) => `${p.chequeNo ?? ''} ${p.supplierName ?? ''} ${p.bankName ?? ''}`, '-paidOn');
   }),
@@ -742,9 +755,17 @@ export const handlers = {
     const levels = onHandMap(db);
     const products = db.products.filter((p) => p.isActive).map((p) => V.productView(db, p.id, levels));
     const pending = db.payments.filter((p) => p.method === 'cheque' && p.status === 'pending');
-    const spend = monthlySpend(db, 12);
+    const live = db.invoices.filter((i) => i.status !== 'voided');
+    const first = live.map((i) => i.invoiceDate.slice(0, 7)).sort()[0] ?? db.today.slice(0, 7);
+    const monthNo = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7));
+    const spend = monthlySpend(db, Math.min(120, Math.max(12, monthNo(db.today) - monthNo(first) + 1)));
+    const latest = (register: Register, limit: number) =>
+      live
+        .filter((i) => i.register === register)
+        .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit)
+        .map((i) => V.invoiceListView(db, i));
     const expiringSoon = V.expiring(db, 90, true);
-    const low = V.lowStock(db);
     const supplierTotals = db.suppliers
       .map((s) => ({ supplierId: s.id, name: s.name, total: addMoney('0', ...db.invoices.filter((i) => i.supplierId === s.id && i.status !== 'voided' && i.invoiceDate >= addDays(db.today, -365)).map((i) => i.total)) }))
       .sort((a, b) => toPesewas(b.total) - toPesewas(a.total))
@@ -752,6 +773,8 @@ export const handlers = {
     return {
       generatedAt: new Date().toISOString(),
       kpis: {
+        combinedSpend: addMoney('0', ...live.map((i) => i.total)),
+        purchaseCount: live.length,
         stockValue: addMoney('0', ...products.map((p) => p.stockValue)),
         productCount: products.length,
         batchCount: new Set([...levels].filter(([, q]) => q > 0).map(([k]) => k.split('|')[0])).size,
@@ -762,13 +785,11 @@ export const handlers = {
         pendingCheques: { count: pending.length, amount: addMoney('0', ...pending.map((p) => p.amount)) },
         spendThisMonth: spend.at(-1)?.total ?? '0.00',
         spendLastMonth: spend.at(-2)?.total ?? '0.00',
-        outstandingToSuppliers: addMoney('0', ...db.invoices.filter((i) => i.status !== 'voided').map((i) => V.invoiceView(db, i).balance)),
+        outstandingToSuppliers: addMoney('0', ...live.map((i) => V.invoiceView(db, i).balance)),
       },
       spendByMonth: spend,
       topSuppliers: supplierTotals,
-      lowStock: low.slice(0, 6),
-      expiring: expiringSoon.slice(0, 6),
-      recentActivity: db.audit.filter((a) => !a.action.startsWith('sign_')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((a) => V.activityView(db, a)),
+      recent: { medication: latest('medication', 8), general: latest('general', 6), service: latest('service', 6) },
     };
   }),
   registerBook: route('registerBook', ({ db, query, ctx }) => {
@@ -792,8 +813,8 @@ export const handlers = {
     if (!can(user!.role, 'reports.export') && !(STOCK_REPORTS as readonly string[]).includes(params.name))
       return errorResponse('FORBIDDEN', 403, 'Your role can export stock reports only');
     const report = buildReport(db, params.name, query.from, query.to, query.supplierId);
-    audit(ctx, 'export', 'report', null, null, { name: params.name, format: query.format });
     if (query.format !== 'json') {
+      audit(ctx, 'export', 'report', null, null, { name: params.name, format: query.format, from: query.from ?? null, to: query.to ?? null, rows: report.rows.length });
       // The real API returns an .xlsx or .pdf; the demo returns a CSV so the download button works.
       const csv = [report.columns.map((c) => c.label).join(','), ...report.rows.map((r) => report.columns.map((c) => JSON.stringify(r[c.key] ?? '')).join(','))].join('\n');
       return new HttpResponse(csv, { headers: { 'Content-Type': 'text/csv', 'Content-Disposition': `attachment; filename="${params.name}.csv"` } });
@@ -807,7 +828,7 @@ export const handlers = {
         .map((a) => V.auditView(db, a)),
       query,
       // Search who, what, and the readable values of the record (names, numbers), not ids.
-      (a) => [a.userName ?? '', a.entity, a.action, ...[a.before, a.after].flatMap((r) => Object.values(r ?? {}).filter((v) => typeof v === 'string' && !/^[0-9a-f-]{36}$/.test(v)))].join(' '),
+      (a) => [a.userName ?? '', a.entity, a.action, ...Object.values(a.names), ...[a.before, a.after].flatMap((r) => Object.values(r ?? {}).filter((v) => typeof v === 'string' && !/^[0-9a-f-]{36}$/.test(v)))].join(' '),
       '-at',
     ),
   ),
@@ -830,8 +851,9 @@ export const handlers = {
   }),
   updateBank: route('updateBank', ({ db, params, body, ctx }) => {
     const b = find(db.banks, params.id, 'Bank');
+    const before = { ...b };
     Object.assign(b, body, { updatedAt: ctx.now });
-    audit(ctx, 'update', 'bank', b.id, null, { ...b });
+    audit(ctx, 'update', 'bank', b.id, before, { ...b });
     return b;
   }),
   listCategories: route('listCategories', ({ db }) => db.categories),
@@ -844,8 +866,9 @@ export const handlers = {
   }),
   updateCategory: route('updateCategory', ({ db, params, body, ctx }) => {
     const c = find(db.categories, params.id, 'Category');
+    const before = { ...c };
     Object.assign(c, body, { updatedAt: ctx.now });
-    audit(ctx, 'update', 'category', c.id, null, { ...c });
+    audit(ctx, 'update', 'category', c.id, before, { ...c });
     return c;
   }),
   listLocations: route('listLocations', ({ db }) => db.locations),
@@ -858,8 +881,9 @@ export const handlers = {
   }),
   updateLocation: route('updateLocation', ({ db, params, body, ctx }) => {
     const l = find(db.locations, params.id, 'Location');
+    const before = { ...l };
     Object.assign(l, body, { updatedAt: ctx.now });
-    audit(ctx, 'update', 'location', l.id, null, { ...l });
+    audit(ctx, 'update', 'location', l.id, before, { ...l });
     return l;
   }),
 } satisfies Record<EndpointName, HttpHandler>;

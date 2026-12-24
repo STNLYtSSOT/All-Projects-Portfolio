@@ -4,7 +4,7 @@ Generated from `shared/src/contract.ts` by `npm run docs -w shared`. Do not edit
 
 All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and return `{ data, page, limit, total }`. Errors return `{ error: { code, message, fields? } }`. Money is a decimal string in GH₵ ("1250.50").
 
-80 endpoints.
+79 endpoints.
 
 ## /auth
 
@@ -23,11 +23,11 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
 | `listUsers` | GET | `/users` | `users.manage` or `audit.view` | All staff accounts. |
-| `createUser` | POST | `/users` | `users.manage` | Create an account; returns a one-time PIN or password. |
+| `createUser` | POST | `/users` | `users.manage` | Create an account with a first password (Admin and Manager); PIN roles get a one-time PIN back. |
 | `updateUser` | PATCH | `/users/:id` | `users.manage` | Rename, change email or role. |
-| `disableUser` | POST | `/users/:id/disable` | `users.manage` | Disable an account and end its sessions. History is kept. |
-| `enableUser` | POST | `/users/:id/enable` | `users.manage` | Re-enable a disabled account. |
-| `resetUserSecret` | POST | `/users/:id/reset-pin` | `users.manage` | Issue a new one-time PIN (or password for Admin/Manager) and unlock. |
+| `disableUser` | POST | `/users/:id/disable` | `users.manage` | Remove someone’s access, with a reason, and end their sessions at once. History is kept. Never your own or the last administrator’s. |
+| `enableUser` | POST | `/users/:id/enable` | `users.manage` | Give access back. |
+| `resetUserSecret` | POST | `/users/:id/reset-pin` | `users.manage` | Set a new password for someone else (or, for PIN roles, issue a one-time PIN) and unlock. They choose their own at the next sign-in. |
 
 ## /devices
 
@@ -69,31 +69,25 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | `getInvoice` | GET | `/invoices/:id` | `invoices.view` | Invoice with lines and payments. |
 | `updateInvoice` | PATCH | `/invoices/:id` | `invoices.receive` or `purchases.record` or `services.record` | Correct an entry and its payments, saved or received. The audit log keeps the old and new values; stock already issued is protected. |
 | `receiveInvoice` | POST | `/invoices/:id/receive` | `invoices.receive` | Create batches and receive movements for every product line. |
-| `requestInvoiceVoid` | POST | `/invoices/:id/void-request` | `voids.request` | Ask for an entry to be voided, with a reason. Nothing changes until another administrator approves. |
+| `deleteInvoice` | POST | `/invoices/:id/delete` | `records.delete` | Delete an entry with its payments, giving a reason. Its stock is taken back out, so it is refused once any was issued or moved. The entry is hidden, not erased. |
+| `restoreInvoice` | POST | `/invoices/:id/restore` | `records.delete` | Bring back a deleted entry, with the payments and stock that went with it. |
 
 ## /payments
 
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
-| `listPayments` | GET | `/payments` | `payments.view` | All payments, filterable by method, status, register and supplier. |
+| `listPayments` | GET | `/payments` | `payments.view` | All payments, filterable by method, status, register and supplier. Deleted ones only with status=voided. |
 | `createPayment` | POST | `/payments` | `payments.record` | Record a (part-)payment against an invoice. |
 | `clearCheque` | POST | `/payments/:id/clear` | `cheques.clear` | Mark a pending cheque as cleared on a date. |
 | `bounceCheque` | POST | `/payments/:id/bounce` | `cheques.clear` | Mark a pending cheque as bounced; the invoice balance goes back up. |
-| `requestPaymentVoid` | POST | `/payments/:id/void-request` | `voids.request` | Ask for a payment recorded in error to be voided. Nothing changes until another administrator approves. |
+| `deletePayment` | POST | `/payments/:id/delete` | `records.delete` | Delete a payment recorded in error, giving a reason. The amount is owed again. The payment is hidden, not erased. |
+| `restorePayment` | POST | `/payments/:id/restore` | `records.delete` | Bring back a deleted payment, if the entry still has room for it. |
 
 ## /cheques
 
 | Name | Method | Path | Who | What |
 | --- | --- | --- | --- | --- |
-| `listCheques` | GET | `/cheques` | `payments.view` | Cheques across all registers: status=pending|cleared|bounced|all. |
-
-## /void-requests
-
-| Name | Method | Path | Who | What |
-| --- | --- | --- | --- | --- |
-| `listVoidRequests` | GET | `/void-requests` | `voids.request` or `records.void` | Requests to void an entry or payment; status=pending for the approval queue. |
-| `approveVoidRequest` | POST | `/void-requests/:id/approve` | `records.void` | Approve: voids the record, and takes back its stock if none was issued. Cannot approve your own request. |
-| `rejectVoidRequest` | POST | `/void-requests/:id/reject` | `records.void` | Reject with a note; the record stays as it is. |
+| `listCheques` | GET | `/cheques` | `payments.view` | Cheques across all registers: status=pending|cleared|bounced|all, or voided for deleted ones. |
 
 ## /stock
 

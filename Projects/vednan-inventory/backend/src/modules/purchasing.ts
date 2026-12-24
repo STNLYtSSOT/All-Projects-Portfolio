@@ -1,6 +1,6 @@
 /**
  * Invoices for all three registers (medication, general items, services),
- * payments made when an invoice is recorded, receiving into stock and voiding,
+ * payments made when an invoice is recorded, receiving into stock,
  * plus the stock level and movement lists.
  *
  * Every write runs in one transaction. The database has the last word: triggers
@@ -32,7 +32,7 @@ import type { Ctx, Handlers } from '../http/route.ts';
 import { AppError, conflict, forbidden, invalidState, notFound } from '../lib/errors.ts';
 import { iso, isoOrNull, like, paginate, todayOf } from '../lib/paging.ts';
 import { audit } from './audit.ts';
-import { checkCleared, correctInvoice, netReceived } from './corrections.ts';
+import { checkCleared, correctInvoice } from './corrections.ts';
 import { movementPage } from './catalogue.ts';
 
 type Q = Db | Tx;
@@ -107,10 +107,12 @@ const INVOICE_SORT: Record<string, SQL | AnyPgColumn> = {
   balance: sql`(CASE WHEN ${s.invoices.status} = 'voided' THEN 0 ELSE ${s.invoices.total} - ${paidSql} END)`,
 };
 
-async function invoiceList(db: Q, query: { page: number; limit: number; q?: string; sort?: string; from?: string; to?: string; register?: string; status?: string; supplierId?: string; method?: string; paymentState?: keyof typeof paymentStateSql }) {
+export async function invoiceList(db: Q, query: { page: number; limit: number; q?: string; sort?: string; from?: string; to?: string; register?: string; status?: string; supplierId?: string; method?: string; paymentState?: keyof typeof paymentStateSql }) {
   const where = and(
     query.register ? eq(s.invoices.register, query.register as never) : undefined,
     query.status ? eq(s.invoices.status, query.status as never) : undefined,
+    // Deleted entries show only when they are asked for.
+    query.status ? undefined : ne(s.invoices.status, 'voided'),
     query.supplierId ? eq(s.invoices.supplierId, query.supplierId) : undefined,
     query.method ? sql`EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id = invoices.id AND p.method = ${query.method})` : undefined,
     query.from ? gte(s.invoices.invoiceDate, query.from) : undefined,
@@ -272,7 +274,7 @@ export async function checkProducts(tx: Tx, lines: CreateInvoiceParsed['lines'])
 export async function addPayment(ctx: TxCtx, invoiceId: string, p: PaymentInput) {
   const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, invoiceId)).for('update');
   if (!inv) throw notFound('Invoice');
-  if (inv.status === 'voided') throw invalidState('Cannot pay a voided invoice');
+  if (inv.status === 'voided') throw invalidState('This entry was deleted, so it cannot be paid');
   const [{ paid } = { paid: '0' }] = await ctx.db
     .select({ paid: sql<string>`coalesce(sum(${s.payments.amount}), 0)::text` })
     .from(s.payments)
@@ -321,7 +323,7 @@ async function receive(ctx: TxCtx, invoiceId: string, locationId: string) {
   const [loc] = await ctx.db.select({ id: s.locations.id, isActive: s.locations.isActive }).from(s.locations).where(eq(s.locations.id, locationId));
   if (!loc) throw notFound('Location');
   if (!loc.isActive) throw invalidState('That location is closed');
-  if (inv.status !== 'draft') throw invalidState(`This invoice is already ${inv.status}`);
+  if (inv.status !== 'draft') throw invalidState(inv.status === 'voided' ? 'This entry was deleted' : 'This invoice is already received');
   const lines = await ctx.db.select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, invoiceId)).orderBy(asc(s.invoiceLines.lineNo));
   for (const l of lines) {
     if (!l.productId || !l.batchNo || !l.expiryDate) continue;
@@ -403,59 +405,6 @@ async function createInvoice(ctx: TxCtx, input: CreateInvoiceParsed) {
   if (input.receiveIntoLocationId && !complete) await receive(ctx, id, input.receiveIntoLocationId);
   for (const p of input.payments) await addPayment(ctx, id, p);
   return id;
-}
-
-/**
- * Lock an entry and check it can be voided, returning the stock to take back out.
- * While it is only being asked for, payments already waiting to be voided are fine.
- */
-export async function checkVoidable(ctx: TxCtx, invoiceId: string, asking: boolean) {
-  const [inv] = await ctx.db.select().from(s.invoices).where(eq(s.invoices.id, invoiceId)).for('update');
-  if (!inv) throw notFound('Invoice');
-  if (inv.status === 'voided') throw invalidState('Already voided');
-  const [live] = await ctx.db
-    .select({ id: s.payments.id })
-    .from(s.payments)
-    .where(
-      and(
-        eq(s.payments.invoiceId, invoiceId),
-        inArray(s.payments.status, ['pending', 'cleared']),
-        asking ? sql`NOT EXISTS (SELECT 1 FROM ${s.voidRequests} vr WHERE vr.payment_id = ${s.payments.id} AND vr.status = 'pending')` : undefined,
-      ),
-    )
-    .limit(1);
-  if (live) throw invalidState('Void its payments first');
-  // Reverse received stock, only if all of it is still on the shelf.
-  const received = (await netReceived(ctx, invoiceId)).filter((m) => m.qty > 0);
-  for (const m of received) {
-    const [level] = await ctx.db.select({ onHand: s.stockLevels.onHand }).from(s.stockLevels).where(and(eq(s.stockLevels.batchId, m.batchId), eq(s.stockLevels.locationId, m.locationId)));
-    if ((level?.onHand ?? 0) < m.qty) throw invalidState('Some of this stock has already been issued or moved; bring it back first, or record a return instead');
-  }
-  return { inv, received };
-}
-
-export async function voidInvoice(ctx: TxCtx, invoiceId: string, reason: string) {
-  const userId = ctx.auth!.user.id;
-  const { inv, received } = await checkVoidable(ctx, invoiceId, false);
-  for (const m of received)
-    await ctx.db.insert(s.stockMovements).values({
-      batchId: m.batchId,
-      productId: m.productId,
-      locationId: m.locationId,
-      qty: -m.qty,
-      type: 'adjust',
-      refType: 'invoice',
-      refId: invoiceId,
-      reason: `Invoice voided: ${reason}`,
-      movedAt: ctx.now.toISOString(),
-      createdBy: userId,
-    });
-  const [after] = await ctx.db
-    .update(s.invoices)
-    .set({ status: 'voided', voidedAt: ctx.now.toISOString(), voidedBy: userId, voidReason: reason })
-    .where(eq(s.invoices.id, invoiceId))
-    .returning();
-  await audit(ctx, 'void', 'invoice', invoiceId, inv, after);
 }
 
 export function needRegister(ctx: Pick<Ctx, 'auth'>, register: Register) {

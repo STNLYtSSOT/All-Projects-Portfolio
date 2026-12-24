@@ -14,9 +14,23 @@ export type LineDraft = {
   unitCost: string;
   batchNo: string;
   expiryDate: string;
-  /** As recorded: keeps the invoice's own line total until the quantity or cost changes. */
-  saved?: { qty: number; unitCost: string; lineTotal: string };
+  /**
+   * As recorded: keeps the invoice's own line total until the quantity or cost changes.
+   * `sent` is what to send back when that differs from what the form shows (see `serviceLine`).
+   */
+  saved?: { qty: number; unitCost: string; lineTotal: string; sent?: { qty: number; unitCost: string } };
 };
+
+/** Services have no quantity or unit cost: the form holds the total as one unit. */
+export function serviceLine(l: LineDraft): LineDraft {
+  if (l.saved) {
+    const { qty, unitCost, lineTotal } = l.saved;
+    return { ...l, qty: 1, unitCost: lineTotal, saved: { qty: 1, unitCost: lineTotal, lineTotal, sent: { qty, unitCost } } };
+  }
+  const amount = lineAmount(l);
+  return { ...l, qty: 1, unitCost: amount === null ? l.unitCost : fromPesewas(amount) };
+}
+
 export type LinesForm = { lines: LineDraft[] };
 
 export const blankLine: LineDraft = { productId: '', description: '', qty: 1, unitCost: '', batchNo: '', expiryDate: '' };
@@ -41,6 +55,7 @@ export function lineRequest(l: LineDraft, reg: Register) {
     description: l.description,
     qty: Number.isFinite(l.qty) ? l.qty : 0,
     unitCost: l.unitCost.trim(),
+    ...(kept ? l.saved?.sent : {}),
     batchNo: reg === 'medication' ? nul(l.batchNo) : null,
     expiryDate: reg === 'medication' ? nul(l.expiryDate) : null,
     ...(kept ? { lineTotal: kept } : {}),
@@ -51,23 +66,31 @@ function productText(p: ProductListItem) {
   return [p.name, p.strength].filter(Boolean).join(' ');
 }
 
-export function InvoiceLine({ i, form, reg, products, remove, canRemove }: { i: number; form: UseFormReturn<LinesForm>; reg: Register; products: ProductListItem[]; remove: () => void; canRemove: boolean }) {
+/**
+ * `count` is how many lines there are: the line numbers only show when there are several.
+ * A removed line leaves at once. Fading it out kept its boxes alive, and they put a hidden
+ * blank line back into the form, which then would not save.
+ */
+export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i: number; count: number; /** Inside a panel already, so no box of its own. */ flat?: boolean; form: UseFormReturn<LinesForm>; reg: Register; products: ProductListItem[]; remove: () => void }) {
   const { register, setValue, formState, control } = form;
   const line = useWatch({ control, name: `lines.${i}` });
   const e = formState.errors.lines?.[i];
   const product = products.find((p) => p.id === line?.productId);
   const cents = line ? lineAmount(line) : null;
   const total = cents === null ? null : fromPesewas(cents);
+  const several = count > 1;
+  const totalLabel = several ? `Line ${i + 1} total` : 'Total amount';
+  const service = reg === 'service';
   return (
-    <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease }} className="border-base-300 bg-base-100 rounded-2xl border p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-muted font-mono text-[11px] tracking-wider uppercase">Line {i + 1}</span>
-        {canRemove && (
+    <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease }} className={flat ? 'border-base-300 px-5 py-4 not-last:border-b' : 'border-base-300 bg-base-100 rounded-2xl border p-4'}>
+      {several && (
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-muted font-mono text-[11px] tracking-wider uppercase">Line {i + 1}</span>
           <button type="button" className="btn btn-ghost btn-xs text-muted" onClick={remove} aria-label={`Remove line ${i + 1}`}>
             <Trash2 className="size-3.5" /> Remove
           </button>
-        )}
-      </div>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-6">
         {reg === 'medication' && (
           <Field label="Product" error={e?.productId?.message} className="sm:col-span-3">
@@ -90,19 +113,27 @@ export function InvoiceLine({ i, form, reg, products, remove, canRemove }: { i: 
             </select>
           </Field>
         )}
-        <Field label="Description" error={e?.description?.message} className={reg === 'medication' ? 'sm:col-span-3' : 'sm:col-span-6'}>
-          <input className="input w-full" {...register(`lines.${i}.description`)} placeholder={reg === 'service' ? 'e.g. Night duty allowance, December' : 'As on the invoice'} />
+        <Field label="Description" error={e?.description?.message} className={reg === 'medication' ? 'sm:col-span-3' : service ? 'sm:col-span-4' : 'sm:col-span-6'}>
+          <input className="input w-full" {...register(`lines.${i}.description`)} placeholder={service ? 'e.g. Night duty allowance, December' : 'As on the invoice'} />
         </Field>
-        <Field label={product ? `Quantity (${unitLabel(product.unit)})` : 'Quantity'} error={e?.qty?.message} className="sm:col-span-2">
-          <input className="input w-full" type="number" min={1} inputMode="numeric" {...register(`lines.${i}.qty`, { valueAsNumber: true })} />
-        </Field>
-        <Field label={product ? `Cost per ${product.unit} (GH₵)` : 'Unit cost (GH₵)'} error={e?.unitCost?.message} className="sm:col-span-2">
-          <input className="input w-full" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
-        </Field>
-        <div className="sm:col-span-2">
-          <span className="fieldset-legend pb-1 text-[13px] font-medium">Line total</span>
-          <p className="bg-base-200 flex h-10 items-center rounded-[var(--radius-field)] px-3 font-medium tabular-nums">{total ? formatGHS(total) : '—'}</p>
-        </div>
+        {service ? (
+          <Field label={`${totalLabel} (GH₵)`} error={e?.unitCost?.message} className="sm:col-span-2">
+            <input className="input w-full tabular-nums" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
+          </Field>
+        ) : (
+          <>
+            <Field label={product ? `Quantity (${unitLabel(product.unit)})` : 'Quantity'} error={e?.qty?.message} className="sm:col-span-2">
+              <input className="input w-full" type="number" min={1} inputMode="numeric" {...register(`lines.${i}.qty`, { valueAsNumber: true })} />
+            </Field>
+            <Field label={product ? `Cost per ${product.unit} (GH₵)` : 'Unit cost (GH₵)'} error={e?.unitCost?.message} className="sm:col-span-2">
+              <input className="input w-full" inputMode="decimal" {...register(`lines.${i}.unitCost`)} placeholder="0.00" />
+            </Field>
+            <div className="fieldset py-0 sm:col-span-2">
+              <span className="fieldset-legend pb-1 text-[13px] font-medium">{totalLabel}</span>
+              <p className="bg-base-200 flex h-10 items-center rounded-[var(--radius-field)] px-3 text-sm font-medium tabular-nums">{total ? formatGHS(total) : '—'}</p>
+            </div>
+          </>
+        )}
         {reg === 'medication' && (
           <>
             <Field label="Batch number" error={e?.batchNo?.message} className="sm:col-span-3">

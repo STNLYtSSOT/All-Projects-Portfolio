@@ -3,13 +3,15 @@
  * allowances) as tabs over one invoice list.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { formatGHS, REGISTERS, toPesewas, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
-import { BookOpenText, ChevronRight, FileSpreadsheet, FileText, PackagePlus, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { formatGHS, REGISTERS, toPesewas, type InvoiceDetail, type InvoiceListItem, type PaymentState, type Register } from '@vednan/shared';
+import { BookOpenText, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, Plus, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { PurchaseForm } from '../components/forms/PurchaseForm.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { PageHeader, Pager, Panel, SearchField, Segmented, SortHeader, TableSkeleton, useListParams } from '../components/ui/list.tsx';
+import { PopUp } from '../components/ui/PopUp.tsx';
 import { InvoiceStatusBadge, PaymentStateBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { downloadRegisters } from '../lib/download.ts';
@@ -72,6 +74,9 @@ function RegistersScreen() {
   const query = { page, limit: LIMIT, register, q: values.q, paymentState: pay, status, sort: values.sort, from: values.from, to: values.to };
   const list = useQuery({ queryKey: ['invoices', query], queryFn: () => api('listInvoices', { query }), placeholderData: keepPreviousData });
   const rows = list.data?.data ?? [];
+  const [adding, setAdding] = useState(false);
+  const [saved, setSaved] = useState<InvoiceDetail | null>(null);
+  const unsaved = useRef<(() => boolean) | null>(null);
   const filtered = Boolean(values.q || pay || status || values.from || values.to);
 
   return (
@@ -82,15 +87,17 @@ function RegistersScreen() {
         actions={
           <>
             {can('reports.export') && <ExportButtons from={values.from} to={values.to} />}
-            {register === 'medication' && can('invoices.receive') && (
-              <Link to="/app/receive" className="btn btn-sm">
-                <PackagePlus className="size-4" /> Receive stock
-              </Link>
-            )}
             {canRecord(register) && (
-              <Link to={register === 'medication' ? '/app/purchase' : `/app/receive?register=${register}`} className="btn btn-neutral btn-sm">
-                <Plus className="size-4" /> {register === 'service' ? 'Record a service' : register === 'general' ? 'Record general items' : 'Record purchase'}
-              </Link>
+              <button
+                type="button"
+                className="btn btn-neutral btn-sm"
+                onClick={() => {
+                  setSaved(null);
+                  setAdding(true);
+                }}
+              >
+                <Plus className="size-4" /> New entry
+              </button>
             )}
           </>
         }
@@ -117,14 +124,16 @@ function RegistersScreen() {
           <span className="text-muted text-sm">to</span>
           <input type="date" className="input input-sm w-36" aria-label="To" value={values.to ?? ''} min={values.from} onChange={(e) => set({ to: e.target.value || undefined })} />
         </div>
-        {register === 'medication' && (
-          <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
-            <option value="">Any status</option>
-            <option value="draft">Waiting to receive</option>
-            <option value="received">Received</option>
-            <option value="voided">Voided</option>
-          </select>
-        )}
+        <select className="select select-sm bg-base-100 w-full sm:ml-auto sm:w-44" value={status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
+          <option value="">{register === 'medication' ? 'Any status' : 'Entries'}</option>
+          {register === 'medication' && (
+            <>
+              <option value="draft">Waiting to receive</option>
+              <option value="received">Received</option>
+            </>
+          )}
+          <option value="voided">Deleted</option>
+        </select>
       </div>
 
       <Panel bodyClass="p-0" className="overflow-hidden">
@@ -236,6 +245,39 @@ function RegistersScreen() {
         )}
       </Panel>
       {list.data && list.data.total > 0 && <Pager page={page} limit={LIMIT} total={list.data.total} onPage={(p) => set({ page: String(p) })} />}
+
+      <PopUp open={adding} onClose={() => setAdding(false)} title="New entry" sub={REGISTER_LABEL[register]} discard={{ question: 'Discard this entry?', needed: () => unsaved.current?.() ?? false }}>
+        {adding && (
+          <div className="mx-auto max-w-4xl p-4 sm:p-6">
+            <PurchaseForm
+              registers={[register]}
+              unsaved={unsaved}
+              onSaved={(inv) => {
+                setAdding(false);
+                setSaved(inv);
+              }}
+            />
+          </div>
+        )}
+      </PopUp>
+
+      {/* Floats, so the list stays where it was. */}
+      {saved && (
+        <div className="toast toast-center bottom-20 z-20 lg:bottom-4">
+          <div role="status" className="alert alert-success shadow-lg">
+            <CheckCircle2 className="size-5" />
+            <span>
+              Saved {saved.supplierName ?? saved.lines[0]?.description}, {formatGHS(saved.total)}.{' '}
+              <Link to={`/app/registers/${saved.id}`} className="underline">
+                Open it
+              </Link>
+            </span>
+            <button type="button" className="btn btn-ghost btn-circle btn-xs" onClick={() => setSaved(null)} aria-label="Close message">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
