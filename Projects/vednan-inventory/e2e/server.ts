@@ -24,6 +24,8 @@ const config = loadConfig({
   APP_KEY: Buffer.alloc(32, 9).toString('base64'),
   WEB_ORIGIN: process.env.E2E_WEB_ORIGIN ?? 'http://localhost:5180',
   LOGIN_LIMIT_PER_MINUTE: '1000',
+  // These tests do in a minute what a person does in a day. The limit itself is tested in backend/test.
+  REQUEST_LIMIT_PER_MINUTE: '10000',
   BACKUP_HOUR: 'off',
 });
 const handle = await connect(url);

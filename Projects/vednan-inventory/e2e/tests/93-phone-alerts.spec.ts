@@ -36,12 +36,32 @@ const openBell = async (page: Page) => {
   await page.getByRole('button', { name: /^Alerts/ }).click();
 };
 
-/** What the server's message does when it reaches this phone. */
+/** The part of the app that receives messages while it is closed (public/sw.js). */
+const workerOf = (context: BrowserContext) => context.serviceWorkers().find((w) => w.url() === `${BUILT}/sw.js`)!;
+type Showing = { registration: ServiceWorkerRegistration; showing: Promise<void> };
+
+/**
+ * What the server's message does when it reaches this phone. Waits until the notification is on the
+ * screen: Chrome forgets one that is asked for (`shown`) in the few milliseconds it takes to appear.
+ */
 async function deliver(context: BrowserContext, page: Page, message: object | string) {
+  const worker = workerOf(context);
+  await worker.evaluate(() => {
+    const sw = self as unknown as Showing;
+    const show = ServiceWorkerRegistration.prototype.showNotification.bind(sw.registration);
+    sw.showing = new Promise((done, fail) => {
+      sw.registration.showNotification = (...args) => {
+        const asked = show(...args);
+        asked.then(done, fail);
+        return asked;
+      };
+    });
+  });
   const cdp = await context.newCDPSession(page);
   const found = new Promise<string>((resolve) => cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations[0] && resolve(registrations[0].registrationId)));
   await cdp.send('ServiceWorker.enable');
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: BUILT, registrationId: await found, data: typeof message === 'string' ? message : JSON.stringify(message) });
+  await worker.evaluate(() => (self as unknown as Showing).showing);
   await cdp.detach();
 }
 const shown = (page: Page) =>
@@ -83,7 +103,7 @@ test.describe('on an Android phone', () => {
     await deliver(context, page, { title: 'Ceftriaxone 1 g is running low', body: '2 left at the clinic, reorder at 40.', url: '/app/stock?view=low', at: Date.now() });
     await expect.poll(() => shown(page)).toEqual([{ title: 'Ceftriaxone 1 g is running low', body: '2 left at the clinic, reorder at 40.', url: '/app/stock?view=low', buttons: ['View now', 'Dismiss'] }]);
 
-    const worker = context.serviceWorkers().find((w) => w.url() === `${BUILT}/sw.js`)!;
+    const worker = workerOf(context);
     const press = (action: string) =>
       worker.evaluate(async (a) => {
         const sw = self as unknown as { registration: ServiceWorkerRegistration; dispatchEvent: (e: Event) => void };
