@@ -10,6 +10,7 @@ import { buildApp } from '../backend/src/app.ts';
 import { loadConfig } from '../backend/src/config.ts';
 import { connect, migrate, schema as s } from '../backend/src/db/client.ts';
 import { encrypt, hashSecret } from '../backend/src/lib/crypto.ts';
+import { pusherFor } from '../backend/src/lib/push.ts';
 import { E2E_PASSWORD, E2E_PIN, PEOPLE, TOTP_SECRET } from './people.ts';
 
 const dir = new URL('./.data/', import.meta.url).pathname;
@@ -49,7 +50,9 @@ for (const p of PEOPLE.filter((x) => x.username !== 'ama')) {
 }
 await db.insert(s.locations).values({ name: 'Main store', type: 'store', createdBy: admin!.id });
 
-const app = await buildApp({ db, config });
+// Notifications are made as always, but never leave this computer.
+const push = pusherFor(config, console.warn, { post: async () => 201 });
+const app = await buildApp({ db, config, push });
 const stop = async () => {
   await app.close();
   await handle.close();
