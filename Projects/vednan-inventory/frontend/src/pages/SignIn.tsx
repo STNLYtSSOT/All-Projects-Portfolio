@@ -13,6 +13,7 @@ import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
+import { TestSiteStrip } from '../components/TestSiteStrip.tsx';
 import { Logo, LogoFull } from '../components/ui/Logo.tsx';
 import { PinInput } from '../components/ui/PinInput.tsx';
 import { isApiError } from '../lib/api.ts';
@@ -150,6 +151,7 @@ export function SignInPage() {
 
       {/* Form side */}
       <main className="flex flex-col px-5 py-8 sm:px-10">
+        <TestSiteStrip />
         <div className="flex items-center justify-between lg:justify-end">
           <Link to="/" className="lg:hidden">
             <Logo />

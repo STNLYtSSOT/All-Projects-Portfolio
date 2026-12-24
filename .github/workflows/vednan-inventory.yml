@@ -1,11 +1,13 @@
 name: vednan-inventory
 
+# Runs on every pull request, because `main` only accepts one after "Vednan tests passed", and a
+# check that never starts would block the other projects in this repository. When nothing of
+# this app changed, the tests are skipped and the check passes within seconds.
 on:
   push:
-    branches: [main]
+    branches: [main, test]
     paths: ['Projects/vednan-inventory/**', '.github/workflows/vednan-inventory.yml']
   pull_request:
-    paths: ['Projects/vednan-inventory/**', '.github/workflows/vednan-inventory.yml']
 
 # The checks only read the code.
 permissions:
@@ -16,7 +18,29 @@ defaults:
     working-directory: Projects/vednan-inventory
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      app: ${{ steps.look.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: look
+        # On a pull request the checked-out commit is the merge, so its first parent is the branch merged into.
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- Projects/vednan-inventory .github/workflows/vednan-inventory.yml; then
+            echo app=true >> "$GITHUB_OUTPUT"
+          else
+            echo app=false >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +54,15 @@ jobs:
       - run: npm test
       - run: npm run build -w frontend
       - run: npm run build:demo -w frontend
+      # Exactly what goes to the live and the test site.
+      - run: npm run build:live -w frontend
+      - run: npm run build:testsite -w frontend
+      - run: npx --yes wrangler@4 deploy --dry-run --config frontend/wrangler.jsonc --env test
+      - run: npx --yes wrangler@4 deploy --dry-run --config frontend/wrangler.jsonc --env ""
 
   e2e:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     # Every role through the real app in a real browser, against the real API on a fresh database.
     runs-on: ubuntu-latest
     steps:
@@ -51,3 +82,19 @@ jobs:
           name: e2e-report
           path: Projects/vednan-inventory/e2e/playwright-report
           retention-days: 7
+
+  passed:
+    # The one check `main` waits for.
+    name: Vednan tests passed
+    needs: [changes, check, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - run: |
+          echo "changes: ${{ needs.changes.result }}, app changed: ${{ needs.changes.outputs.app }}, check: ${{ needs.check.result }}, e2e: ${{ needs.e2e.result }}"
+          [ "${{ needs.changes.result }}" = success ] || exit 1
+          [ "${{ needs.changes.outputs.app }}" = false ] && exit 0
+          [ "${{ needs.check.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ]

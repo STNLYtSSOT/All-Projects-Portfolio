@@ -18,6 +18,7 @@ import { useInstall } from '../../lib/install.ts';
 import { ChangePasswordDialog } from '../forms/PasswordDialogs.tsx';
 import { Modal } from '../ui/form.tsx';
 import { Logo, LogoMark } from '../ui/Logo.tsx';
+import { TestSiteStrip } from '../TestSiteStrip.tsx';
 import { RenewalNotice } from '../WebAddress.tsx';
 import { UndoToast } from '../UndoToast.tsx';
 import { NAV, type NavItem } from './nav.ts';
@@ -301,6 +302,7 @@ export function AppShell() {
     <div className="drawer lg:drawer-open">
       <input id={DRAWER_ID} type="checkbox" className="drawer-toggle" aria-label="Menu" />
       <div className="drawer-content flex min-h-dvh min-w-0 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+        <TestSiteStrip />
         <TopBar title={current?.label ?? 'Vednan'} />
         <main className="flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 lg:pb-10">
           <RenewalNotice where="every-page" />

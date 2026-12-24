@@ -122,10 +122,10 @@ export async function invoiceList(db: Q, query: { page: number; limit: number; q
     query.paymentState ? paymentStateSql[query.paymentState] : undefined,
     query.q
       ? sql`(${s.invoices.invoiceNo} ILIKE ${like(query.q)} OR ${s.suppliers.name} ILIKE ${like(query.q)} OR ${s.invoices.notes} ILIKE ${like(query.q)}
-          OR (NOT ${s.invoices.isHistorical} AND ${userNameSql} ILIKE ${like(query.q)})
-          OR EXISTS (SELECT 1 FROM payments p LEFT JOIN banks b ON b.id = p.bank_id WHERE p.invoice_id = invoices.id AND p.status IN ('pending','cleared')
+          OR (NOT ${s.invoices.isHistorical} AND invoices.created_by IN (SELECT u.id FROM users u WHERE u.name ILIKE ${like(query.q)}))
+          OR invoices.id IN (SELECT p.invoice_id FROM payments p LEFT JOIN banks b ON b.id = p.bank_id WHERE p.status IN ('pending','cleared')
             AND (p.cheque_no ILIKE ${like(query.q)} OR p.momo_ref ILIKE ${like(query.q)} OR p.transfer_ref ILIKE ${like(query.q)} OR b.name ILIKE ${like(query.q)} OR replace(p.method::text, '_', ' ') ILIKE ${like(query.q)}))
-          OR EXISTS (SELECT 1 FROM invoice_lines l WHERE l.invoice_id = invoices.id AND l.description ILIKE ${like(query.q)}))`
+          OR invoices.id IN (SELECT l.invoice_id FROM invoice_lines l WHERE l.description ILIKE ${like(query.q)}))`
       : undefined,
   );
   const [{ total } = { total: 0 }] = await db

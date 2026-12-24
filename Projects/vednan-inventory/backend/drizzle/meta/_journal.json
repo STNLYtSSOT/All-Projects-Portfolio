@@ -57,6 +57,13 @@
       "when": 1798066697567,
       "tag": "0007_exact_unit_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798124856883,
+      "tag": "0008_quicker_lists",
+      "breakpoints": true
     }
   ]
 }

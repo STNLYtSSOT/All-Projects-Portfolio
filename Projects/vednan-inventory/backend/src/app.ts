@@ -10,6 +10,7 @@ import { API_PREFIX } from '@vednan/shared';
 import Fastify, { type FastifyError } from 'fastify';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
+import { gzipAnswers } from './http/gzip.ts';
 import { registerContract, type Handlers } from './http/route.ts';
 import { SESSION_COOKIE, sessionPlugin } from './http/session.ts';
 import { sha256 } from './lib/crypto.ts';
@@ -85,6 +86,7 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
     reply.header('X-Robots-Tag', 'noindex, nofollow');
   });
 
+  gzipAnswers(app);
   sessionPlugin(app, { db, config, liveSessions });
 
   registerContract(app, { db, config, mail: opts.mail ?? mailerFor(config, (msg) => app.log.info(msg)), handlers: { ...handlers, ...opts.extraHandlers } });

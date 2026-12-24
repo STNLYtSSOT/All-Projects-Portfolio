@@ -2,14 +2,17 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate } from './db/client.ts';
-import { runNightlyBackup } from './lib/backup.ts';
+import { backupBeforeUpdate, runNightlyBackup } from './lib/backup.ts';
 import { mailerFor } from './lib/mail.ts';
 import { runDailyDigest } from './modules/alerts.ts';
 import { runRenewalReminder } from './modules/renewal-reminder.ts';
+import { fillTestSite } from './sample-data.ts';
 
 const config = loadConfig();
-const handle = await connect(config.databaseUrl);
+const handle = await connect(config.databaseUrl, config.databaseConnections);
+await backupBeforeUpdate(handle.db, config, console.log);
 await migrate(handle, config.databaseUrl);
+if (config.samplePassword && (await fillTestSite(handle.db, config.samplePassword))) console.log('Sample records loaded: this is the test site');
 const app = await buildApp({ db: handle.db, config });
 
 // The daily alert email: checked every 10 minutes, sent once a day after DIGEST_HOUR.
@@ -26,11 +29,15 @@ const renewal = () =>
 // The nightly backup: once a day after BACKUP_HOUR, to BACKUP_DIR and the bucket if set.
 const backup = () =>
   runNightlyBackup(handle.db, config, new Date(), (msg) => app.log.info(msg)).catch((err) => app.log.error({ err }, 'Nightly backup failed'));
-const timer = setInterval(() => {
+const jobs = () => {
+  // The test site emails nobody and keeps no backups. Asking its free database every 10 minutes
+  // would keep it awake and use up its monthly hours.
+  if (config.samplePassword) return;
   void digest();
   void renewal();
   void backup();
-}, 10 * 60_000);
+};
+const timer = setInterval(jobs, 10 * 60_000);
 timer.unref();
 
 const stop = async () => {
@@ -48,6 +55,4 @@ if (config.env === 'production') {
 }
 
 await app.listen({ port: config.port, host: config.host });
-void digest();
-void renewal();
-void backup();
+jobs();

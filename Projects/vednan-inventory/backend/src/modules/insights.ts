@@ -30,10 +30,12 @@ const addMonths = (month: string, n: number) => {
 async function spendByMonth(db: Db, first: string, count: number, supplierId?: string): Promise<MonthlySpend[]> {
   const last = addMonths(first, count);
   const result = await db.execute(sql`
-    SELECT to_char(invoice_date, 'YYYY-MM') AS month, register, sum(total)::text AS total
+    SELECT to_char(day, 'YYYY-MM') AS month, register, sum(total)::text AS total
+    FROM (SELECT invoice_date AS day, register, sum(total) AS total
     FROM invoices
     WHERE status <> 'voided' AND invoice_date >= ${`${first}-01`} AND invoice_date < ${`${last}-01`}
       ${supplierId ? sql`AND supplier_id = ${supplierId}` : sql``}
+    GROUP BY 1, 2) d
     GROUP BY 1, 2`);
   const got = rowsOf<{ month: string; register: string; total: string }>(result);
   return Array.from({ length: count }, (_, i) => {
@@ -65,7 +67,7 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
   const thisMonth = today.slice(0, 7);
   const latest = (register: string, limit: number) => invoiceList(db, { register, limit, page: 1 });
   const [products, soon, batches, medication, general, service] = await Promise.all([
-    productViews(db, today, eq(s.products.isActive, true)),
+    productViews(db, today).then((all) => all.filter((p) => p.isActive)),
     expiring(db, today, 90, true),
     db.select({ n: sql<number>`count(DISTINCT ${s.stockLevels.batchId})::int` }).from(s.stockLevels).where(sql`${s.stockLevels.onHand} > 0`),
     latest('medication', 8),
@@ -82,16 +84,15 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
   let spend: MonthlySpend[] = [];
   let topSuppliers: DashboardSummary['topSuppliers'] = [];
   if (seesMoney) {
-    const [cheques, outstanding, top, months, all] = await Promise.all([
+    const [cheques, paid, top, months, all] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)::int`, amount: sql<string>`coalesce(sum(${s.payments.amount}), 0)::text` })
         .from(s.payments)
         .where(and(eq(s.payments.method, 'cheque'), eq(s.payments.status, 'pending'))),
       db.execute(sql`
-        SELECT coalesce(sum(i.total - coalesce(p.paid, 0)), 0)::text AS owed
-        FROM invoices i
-        LEFT JOIN (SELECT invoice_id, sum(amount) AS paid FROM payments WHERE status IN ('pending','cleared') GROUP BY invoice_id) p ON p.invoice_id = i.id
-        WHERE i.status <> 'voided'`),
+        SELECT coalesce(sum(p.amount), 0)::text AS paid
+        FROM payments p JOIN invoices i ON i.id = p.invoice_id
+        WHERE p.status IN ('pending','cleared') AND i.status <> 'voided'`),
       db
         .select({ supplierId: s.suppliers.id, name: s.suppliers.name, total: sql<string>`sum(${s.invoices.total})::text` })
         .from(s.invoices)
@@ -110,7 +111,7 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
       pendingCheques: { count: Number(cheques[0]?.count ?? 0), amount: money(cheques[0]?.amount) },
       spendThisMonth: spend.at(-1)!.total,
       spendLastMonth: spend.at(-2)!.total,
-      outstandingToSuppliers: money(rowsOf<{ owed: string }>(outstanding)[0]?.owed),
+      outstandingToSuppliers: subtractMoney(money(all[0]?.total), money(rowsOf<{ paid: string }>(paid)[0]?.paid)),
     };
   }
   return {

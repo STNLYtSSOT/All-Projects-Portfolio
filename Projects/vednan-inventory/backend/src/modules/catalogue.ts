@@ -12,6 +12,7 @@ import { schema as s, type Db } from '../db/client.ts';
 import type { Ctx, Handlers } from '../http/route.ts';
 import { conflict, notFound } from '../lib/errors.ts';
 import { iso, nextDay, paginate, todayOf } from '../lib/paging.ts';
+import { shared } from '../lib/shared-answers.ts';
 import { audit } from './audit.ts';
 import { groupBy, minimums, placeLevels, productPlaces, setMinimum } from './places.ts';
 
@@ -26,10 +27,14 @@ const pgCode = (err: unknown) => (err as { cause?: { code?: string } }).cause?.c
 /* ---------- Products ---------- */
 
 /**
- * Every product (or one) with its usable stock, value and nearest expiry. With a
+ * Every product with its usable stock, value and nearest expiry. With a
  * location, the figures are for that place alone and only what is kept there is listed.
  */
-export async function productViews(db: Db, today: string, where?: SQL, locationId?: string): Promise<ProductListItem[]> {
+export function productViews(db: Db, today: string, locationId?: string): Promise<ProductListItem[]> {
+  return shared(db, `products ${today} ${locationId}`, () => readProductViews(db, today, undefined, locationId));
+}
+
+async function readProductViews(db: Db, today: string, where?: SQL, locationId?: string): Promise<ProductListItem[]> {
   const rows = await db
     .select({
       p: s.products,
@@ -63,7 +68,7 @@ export async function productViews(db: Db, today: string, where?: SQL, locationI
 }
 
 async function oneProduct(ctx: Ctx, id: string) {
-  const [p] = await productViews(ctx.db, todayOf(ctx.now), eq(s.products.id, id));
+  const [p] = await readProductViews(ctx.db, todayOf(ctx.now), eq(s.products.id, id));
   if (!p) throw notFound('Product');
   return p;
 }
@@ -172,20 +177,35 @@ export async function movementPage(
 
 /* ---------- Suppliers ---------- */
 
-/** Money owed counts pending cheques as paid: the clinic has handed them over. */
-const LIVE_PAYMENT = sql`status IN ('pending','cleared')`;
-
-export async function supplierViews(db: Db, where?: SQL): Promise<SupplierListItem[]> {
+/** Every supplier (or one, or one kind) with what was invoiced and paid. Money owed counts pending cheques as paid: the clinic has handed them over. */
+export async function supplierViews(db: Db, where?: SQL, id?: string): Promise<SupplierListItem[]> {
+  // Added up once for all suppliers, not once per supplier.
+  const live = and(ne(s.invoices.status, 'voided'), id ? eq(s.invoices.supplierId, id) : sql`${s.invoices.supplierId} IS NOT NULL`);
+  const inv = db
+    .select({ supplierId: s.invoices.supplierId, n: sql<number>`count(*)::int`.as('n'), total: sql<string>`sum(${s.invoices.total})`.as('total'), last: sql<string>`max(${s.invoices.invoiceDate})::text`.as('last') })
+    .from(s.invoices)
+    .where(live)
+    .groupBy(s.invoices.supplierId)
+    .as('inv');
+  const paid = db
+    .select({ supplierId: s.invoices.supplierId, amount: sql<string>`sum(${s.payments.amount})`.as('amount') })
+    .from(s.payments)
+    .innerJoin(s.invoices, eq(s.invoices.id, s.payments.invoiceId))
+    .where(and(live, inArray(s.payments.status, ['pending', 'cleared'])))
+    .groupBy(s.invoices.supplierId)
+    .as('paid');
   const rows = await db
     .select({
       x: s.suppliers,
-      invoiceCount: sql<number>`(SELECT count(*)::int FROM invoices i WHERE i.supplier_id = suppliers.id AND i.status <> 'voided')`,
-      totalInvoiced: sql<string>`(SELECT coalesce(sum(i.total), 0)::numeric(14,2)::text FROM invoices i WHERE i.supplier_id = suppliers.id AND i.status <> 'voided')`,
-      totalPaid: sql<string>`(SELECT coalesce(sum(p.amount), 0)::numeric(14,2)::text FROM payments p JOIN invoices i ON i.id = p.invoice_id WHERE i.supplier_id = suppliers.id AND i.status <> 'voided' AND p.${LIVE_PAYMENT})`,
-      lastInvoiceDate: sql<string | null>`(SELECT max(i.invoice_date)::text FROM invoices i WHERE i.supplier_id = suppliers.id AND i.status <> 'voided')`,
+      invoiceCount: sql<number>`coalesce(${inv.n}, 0)`,
+      totalInvoiced: sql<string>`coalesce(${inv.total}, 0)::numeric(14,2)::text`,
+      totalPaid: sql<string>`coalesce(${paid.amount}, 0)::numeric(14,2)::text`,
+      lastInvoiceDate: sql<string | null>`${inv.last}`,
     })
     .from(s.suppliers)
-    .where(where);
+    .leftJoin(inv, eq(inv.supplierId, s.suppliers.id))
+    .leftJoin(paid, eq(paid.supplierId, s.suppliers.id))
+    .where(id ? eq(s.suppliers.id, id) : where);
   return rows.map(({ x, invoiceCount, totalInvoiced, totalPaid, lastInvoiceDate }) => ({
     ...supplierOut(x),
     invoiceCount: Number(invoiceCount),
@@ -197,7 +217,7 @@ export async function supplierViews(db: Db, where?: SQL): Promise<SupplierListIt
 }
 
 async function oneSupplier(ctx: Ctx, id: string) {
-  const [x] = await supplierViews(ctx.db, eq(s.suppliers.id, id));
+  const [x] = await supplierViews(ctx.db, undefined, id);
   if (!x) throw notFound('Supplier');
   return x;
 }
@@ -216,13 +236,8 @@ const methodLabel = (m: string) => ({ cheque: 'Cheque', momo: 'MoMo', cash: 'Cas
 export const catalogueHandlers: Handlers = {
   listProducts: async ({ query, ctx }) => {
     const rows = (
-      await productViews(
-        ctx.db,
-        todayOf(ctx.now),
-        and(query.categoryId ? eq(s.products.categoryId, query.categoryId) : undefined, query.active ? eq(s.products.isActive, query.active === 'true') : undefined),
-        query.locationId,
-      )
-    ).filter((p) => !query.stockStatus || p.stockStatus === query.stockStatus);
+      await productViews(ctx.db, todayOf(ctx.now), query.locationId)
+    ).filter((p) => (!query.categoryId || p.categoryId === query.categoryId) && (!query.active || p.isActive === (query.active === 'true')) && (!query.stockStatus || p.stockStatus === query.stockStatus));
     return paginate(rows, query, (p) => `${p.name} ${p.genericName ?? ''} ${p.strength ?? ''} ${p.barcode ?? ''}`, 'name');
   },
   getProduct: async ({ params, ctx }) => oneProduct(ctx, params.id),

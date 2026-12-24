@@ -2,13 +2,15 @@
  * Day 11: nightly backups and restoring one into a fresh database.
  */
 import { mkdtempSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { sql, type SQL } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { connect, migrate, type DbHandle } from '../src/db/client.ts';
-import { createBackup, restoreBackup, runNightlyBackup } from '../src/lib/backup.ts';
+import { backupBeforeUpdate, createBackup, restoreBackup, runNightlyBackup, saveBackup } from '../src/lib/backup.ts';
 import { Browser, adminWithMfa, config, db, storeId, useApi } from './harness.ts';
 
 useApi();
@@ -83,6 +85,68 @@ describe('backups', () => {
     try {
       await expect(restoreBackup(target.db, Buffer.from('hello'))).rejects.toThrow(/not a Vednan backup/);
       await expect(restoreBackup(target.db, gzipSync('{"format":"other"}'))).rejects.toThrow(/not a Vednan backup/);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('still restores a file written before backups were made in pieces', async () => {
+    const [head, ...parts] = gunzipSync((await createBackup(db)).data).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const tables: Record<string, unknown[]> = {};
+    for (const p of parts) if (p.table) tables[p.table] = [...(tables[p.table] ?? []), ...p.rows];
+    const target = await freshDb();
+    try {
+      await restoreBackup(target.db, gzipSync(JSON.stringify({ ...head, version: 1, tables })));
+      expect(await counts(target.db)).toEqual(await counts(db));
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('restores nothing at all from a file that was cut short', async () => {
+    const lines = gunzipSync((await createBackup(db)).data).toString('utf8').trim().split('\n');
+    const target = await freshDb();
+    try {
+      await expect(restoreBackup(target.db, gzipSync(lines.slice(0, -2).join('\n')))).rejects.toThrow(/not complete/);
+      const whole = (await createBackup(db)).data;
+      await expect(restoreBackup(target.db, whole.subarray(0, whole.length - 200))).rejects.toThrow(/could not be read/);
+      expect(await one(target.db, sql`SELECT count(*)::int AS n FROM users`)).toBe(0);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('sorts the copies in the bucket by how long they are kept', async () => {
+    const got: string[] = [];
+    const bucket = createServer((req, res) => {
+      got.push(`${req.method} ${req.url}`);
+      req.resume().on('end', () => res.end());
+    });
+    await new Promise<void>((r) => bucket.listen(0, '127.0.0.1', r));
+    const s3 = { url: `http://127.0.0.1:${(bucket.address() as AddressInfo).port}/b`, keyId: 'k', secret: 's', region: 'auto' };
+    const cfg = { ...config, backup: { hour: 1, dir: mkdtempSync(join(tmpdir(), 'vednan-backups-')), keep: 2, s3 } };
+    try {
+      await saveBackup(db, cfg, new Date('2026-12-31T01:00:00Z'), undefined, 'nightly');
+      await saveBackup(db, cfg, new Date('2027-01-01T01:00:00Z'), undefined, 'nightly');
+      await saveBackup(db, cfg, new Date('2027-01-02T09:00:00Z'), undefined, 'before-update');
+    } finally {
+      bucket.close();
+    }
+    expect(got).toEqual(['PUT /b/nightly/vednan-2026-12-31T0100.json.gz.enc', 'PUT /b/nightly/vednan-2027-01-01T0100.json.gz.enc', 'PUT /b/monthly/vednan-2027-01-01T0100.json.gz.enc', 'PUT /b/before-update/vednan-2027-01-02T0900.json.gz.enc']);
+  });
+
+  it('takes a backup before an update that changes the database, and only then', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vednan-backups-'));
+    const cfg = { ...config, backup: { hour: 1, dir, keep: 2, s3: null } };
+    const target = await freshDb();
+    try {
+      await restoreBackup(target.db, (await createBackup(db)).data);
+      expect(await backupBeforeUpdate(target.db, cfg)).toBe(false);
+      // As if the newest migration had not been applied yet.
+      await target.db.execute(sql`DELETE FROM drizzle.__drizzle_migrations WHERE id = (SELECT max(id) FROM drizzle.__drizzle_migrations)`);
+      expect(await backupBeforeUpdate(target.db, { ...cfg, backup: { ...cfg.backup, hour: null } })).toBe(false);
+      expect(await backupBeforeUpdate(target.db, cfg)).toBe(true);
+      expect(readdirSync(dir)).toHaveLength(1);
     } finally {
       await target.close();
     }

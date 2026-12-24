@@ -1,0 +1,122 @@
+# What runs on Render: the live server and its database, and the free test server.
+# Render reads this file when the Blueprint is created (docs/hosting.md) and again on
+# every change to it on main. Prices are Render's, before tax (checked 2026-12-24).
+#
+#   vednan-db         $6 a month, plus $0.30 for its 1 GB of storage
+#   vednan-api        $7 a month
+#   vednan-api-test   free; its database is on Neon's free plan
+#
+# A bigger `plan` or `diskSizeGB` costs more every month: agree it with the client first.
+
+databases:
+  - name: vednan-db
+    region: frankfurt
+    plan: 0.1c-256mb
+    postgresMajorVersion: "18"
+    diskSizeGB: 1
+    # On, it would grow the storage (and the bill) by itself. The next size is 5 GB, $1.50 a month.
+    storageAutoscalingEnabled: false
+    # Nobody on the internet can reach the database, only the server beside it.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: vednan-api
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    branch: main
+    # main is locked: a change only gets there after its tests passed.
+    autoDeployTrigger: commit
+    buildCommand: cd Projects/vednan-inventory && npm ci --omit=dev -w backend -w shared
+    startCommand: cd Projects/vednan-inventory && exec node --import tsx backend/src/server.ts
+    healthCheckPath: /health
+    # The rest of this repository is other projects.
+    buildFilter:
+      paths:
+        - Projects/vednan-inventory/backend/**
+        - Projects/vednan-inventory/shared/**
+        - Projects/vednan-inventory/package.json
+        - Projects/vednan-inventory/package-lock.json
+      ignoredPaths:
+        - Projects/vednan-inventory/**/*.md
+        - Projects/vednan-inventory/**/test/**
+    domains:
+      - api.vednanmedicalcentre.org
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: vednan-db
+          property: connectionString
+      # Made by Render. Copy it to the clinic's password manager: no backup opens without it.
+      - key: APP_KEY
+        generateValue: true
+      - key: WEB_ORIGIN
+        value: https://vednanmedicalcentre.org
+      # Render has three proxies in front of the server. Checked at launch: the audit log must show people's own addresses.
+      - key: TRUST_PROXY
+        value: "3"
+      # The clinic shares one internet address, and a whole shift may sign in at the same time.
+      - key: LOGIN_LIMIT_PER_MINUTE
+        value: "30"
+      - key: MAIL_FROM
+        value: Vednan Stock <alerts@vednanmedicalcentre.org>
+      - key: RESEND_API_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: BACKUP_S3_URL
+        sync: false
+      - key: BACKUP_S3_KEY_ID
+        sync: false
+      - key: BACKUP_S3_SECRET
+        sync: false
+
+  - type: web
+    name: vednan-api-test
+    runtime: node
+    region: frankfurt
+    # Sleeps after 15 minutes without visitors; the next one waits about a minute.
+    plan: free
+    branch: test
+    autoDeployTrigger: commit
+    buildCommand: cd Projects/vednan-inventory && npm ci --omit=dev -w backend -w shared
+    startCommand: cd Projects/vednan-inventory && exec node --import tsx backend/src/server.ts
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - Projects/vednan-inventory/backend/**
+        - Projects/vednan-inventory/shared/**
+        - Projects/vednan-inventory/package.json
+        - Projects/vednan-inventory/package-lock.json
+      ignoredPaths:
+        - Projects/vednan-inventory/**/*.md
+        - Projects/vednan-inventory/**/test/**
+    domains:
+      - api-test.vednanmedicalcentre.org
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # The free Neon database. Never the live one.
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_KEY
+        generateValue: true
+      - key: WEB_ORIGIN
+        value: https://test.vednanmedicalcentre.org
+      - key: TRUST_PROXY
+        value: "3"
+      # Fills the empty database with made-up records and three administrators.
+      - key: SAMPLE_DATA
+        value: "true"
+      # Their first password. Each chooses a new one at the first sign-in.
+      - key: SAMPLE_PASSWORD
+        sync: false
+      - key: BACKUP_HOUR
+        value: "off"

@@ -8,7 +8,7 @@ const Env = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(3000),
   HOST: z.string().default('0.0.0.0'),
-  /** postgres://… (Neon) or pglite://./.data/dev for a local database with no install. */
+  /** postgres://… (Render) or pglite://./.data/dev for a local database with no install. */
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is not set'),
   /** 32 random bytes, base64. Encrypts authenticator secrets at rest. Generate: openssl rand -base64 32 */
   APP_KEY: z
@@ -22,7 +22,7 @@ const Env = z.object({
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
   /**
-   * How many proxies stand in front of the server (Render, Railway: "true" means 1). Each adds
+   * How many proxies stand in front of the server ("true" means 1; Render has 3). Each adds
    * the address it saw to the end of X-Forwarded-For; anything before that was sent by the
    * visitor and can be made up, so only this many are believed.
    */
@@ -36,19 +36,27 @@ const Env = z.object({
   LOGIN_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
   /** API requests allowed per minute for one signed-in session (or one address when signed out). */
   REQUEST_LIMIT_PER_MINUTE: z.coerce.number().int().min(60).default(600),
+  /** How long people who open the same screen share one answer (any change ends it at once). 0 turns sharing off. */
+  SHARED_ANSWER_SECONDS: z.coerce.number().int().min(0).max(300).default(20),
+  /** Connections to the database. Each one takes several MB there, so a 256 MB database wants few. */
+  DATABASE_CONNECTIONS: z.coerce.number().int().min(2).max(50).default(4),
   /** Optional. Sends the account-lock and daily alert emails through Resend (resend.com, free for 100 a day). */
   RESEND_API_KEY: z.string().optional(),
   /** The sender, on a domain verified with Resend. */
   MAIL_FROM: z.string().default('Vednan Stock <alerts@example.com>'),
   /** Optional. Secret key of the Cloudflare Turnstile widget on the sign-in page; the web app is built with its site key. */
   TURNSTILE_SECRET_KEY: z.string().optional(),
+  /** The test site only: "true" fills an empty database with made-up records. Never set it on the live server. */
+  SAMPLE_DATA: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** With SAMPLE_DATA: the first password of the three made-up administrators. */
+  SAMPLE_PASSWORD: z.string().optional(),
   /** Hour of the day (UTC, which is Ghana time) after which the daily alert email goes out. */
   DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
   /** Nightly backups: hour (UTC) after which the day's backup is taken. Set to "off" to stop them. */
   BACKUP_HOUR: z.union([z.literal('off'), z.coerce.number().int().min(0).max(23)]).default(1),
   /** Folder for backup files on the server. */
   BACKUP_DIR: z.string().default('./backups'),
-  /** How many backup files to keep in BACKUP_DIR (and in the bucket). */
+  /** How many backup files to keep in BACKUP_DIR (the bucket has its own rules). */
   BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(14),
   /** Optional off-site copy: an S3 or Cloudflare R2 bucket address, e.g. https://<account>.r2.cloudflarestorage.com/vednan-backups */
   BACKUP_S3_URL: z.string().url().optional(),
@@ -70,10 +78,14 @@ export type Config = {
   sessionMaxHours: number;
   loginLimitPerMinute: number;
   requestLimitPerMinute: number;
+  sharedAnswerSeconds: number;
+  databaseConnections: number;
   resendApiKey: string | null;
   mailFrom: string;
   turnstileSecret: string | null;
   digestHour: number;
+  /** First password of the sample administrators; null when there is to be no sample data. */
+  samplePassword: string | null;
   backup: {
     hour: number | null;
     dir: string;
@@ -98,6 +110,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   // Cloudflare's published test keys let everyone, or no one, through.
   if (e.NODE_ENV === 'production' && /^[123]x0{10,}/.test(e.TURNSTILE_SECRET_KEY?.trim() ?? ''))
     throw new Error('Server settings are not valid:\n  TURNSTILE_SECRET_KEY is a test key; use the real one from Cloudflare');
+  if (e.SAMPLE_DATA && (e.SAMPLE_PASSWORD?.length ?? 0) < 12) throw new Error('Server settings are not valid:\n  SAMPLE_PASSWORD of at least 12 characters is needed with SAMPLE_DATA');
   return {
     env: e.NODE_ENV,
     port: e.PORT,
@@ -110,10 +123,13 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     sessionMaxHours: e.SESSION_MAX_HOURS,
     loginLimitPerMinute: e.LOGIN_LIMIT_PER_MINUTE,
     requestLimitPerMinute: e.REQUEST_LIMIT_PER_MINUTE,
+    sharedAnswerSeconds: e.SHARED_ANSWER_SECONDS,
+    databaseConnections: e.DATABASE_CONNECTIONS,
     resendApiKey: e.RESEND_API_KEY || null,
     mailFrom: e.MAIL_FROM,
     turnstileSecret: e.TURNSTILE_SECRET_KEY?.trim() || null,
     digestHour: e.DIGEST_HOUR,
+    samplePassword: e.SAMPLE_DATA ? (e.SAMPLE_PASSWORD ?? null) : null,
     backup: {
       hour: e.BACKUP_HOUR === 'off' ? null : e.BACKUP_HOUR,
       dir: e.BACKUP_DIR,

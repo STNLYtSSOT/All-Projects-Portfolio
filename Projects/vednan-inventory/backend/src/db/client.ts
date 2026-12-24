@@ -1,5 +1,5 @@
 /**
- * Database connection. Neon (or any Postgres) through node-postgres in production;
+ * Database connection. Render Postgres (or any other) through node-postgres in production;
  * PGlite (Postgres compiled to WebAssembly, in-process) for tests and for trying
  * the app locally with no database server: DATABASE_URL=pglite://./.data/dev
  */
@@ -15,7 +15,7 @@ export interface DbHandle {
   close: () => Promise<void>;
 }
 
-export async function connect(url: string): Promise<DbHandle> {
+export async function connect(url: string, connections = 4): Promise<DbHandle> {
   if (url.startsWith('pglite:')) {
     const { PGlite } = await import('@electric-sql/pglite');
     const { drizzle } = await import('drizzle-orm/pglite');
@@ -25,7 +25,21 @@ export async function connect(url: string): Promise<DbHandle> {
   }
   const pg = (await import('pg')).default;
   const { drizzle } = await import('drizzle-orm/node-postgres');
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: connections,
+    // Wait for a free connection, but not for ever: a clear error beats a screen that never loads.
+    connectionTimeoutMillis: 30_000,
+    keepAlive: true,
+    // Splitting one query over several processes, and compiling it first, cost more than they give
+    // on a database with a tenth of a processor and 256 MB of memory. Any query over a minute is stopped.
+    onConnect: async (c) => {
+      await c.query("SET max_parallel_workers_per_gather = 0; SET jit = off; SET statement_timeout = '60s'");
+    },
+  });
+  // The database closes idle connections when it restarts (for maintenance, say). Without this line
+  // that would stop the whole server; with it, the pool simply opens new ones.
+  pool.on('error', (err) => console.warn(`Database connection lost, a new one will be opened: ${err.message}`));
   return { db: drizzle(pool, { schema }) as unknown as Db, close: () => pool.end() };
 }
 

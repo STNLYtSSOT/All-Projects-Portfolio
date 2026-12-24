@@ -4,10 +4,11 @@
  * places need topping up from another.
  */
 import { placeStatus, stockStatus, type PlaceStockAlert, type ProductPlace } from '@vednan/shared';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { schema as s, type Db, type Tx } from '../db/client.ts';
 import type { Ctx } from '../http/route.ts';
 import { notFound } from '../lib/errors.ts';
+import { shared } from '../lib/shared-answers.ts';
 import { audit } from './audit.ts';
 
 type Q = Db | Tx;
@@ -19,19 +20,25 @@ export function groupBy<T>(rows: T[], key: (row: T) => string) {
 }
 
 /** Usable stock per product and place. A place that ran out stays listed with 0. */
-export async function placeLevels(db: Q, today: string, productId?: string) {
-  const rows = await db
-    .select({
-      productId: s.stockLevels.productId,
-      locationId: s.stockLevels.locationId,
-      locationName: s.locations.name,
-      onHand: sql<number>`coalesce(sum(${s.stockLevels.onHand}) filter (where ${s.batches.expiryDate} >= ${today}), 0)::int`,
-    })
+export function placeLevels(db: Q, today: string, productId?: string) {
+  return shared(db, `places ${today} ${productId}`, () => readPlaceLevels(db, today, productId));
+}
+
+async function readPlaceLevels(db: Q, today: string, productId?: string) {
+  // Used-up batches stay in stock_levels for ever, so only the ones with stock are added up.
+  const usable = db
+    .select({ productId: s.stockLevels.productId, locationId: s.stockLevels.locationId, onHand: sql<number>`sum(${s.stockLevels.onHand})`.as('usable') })
     .from(s.stockLevels)
     .innerJoin(s.batches, eq(s.batches.id, s.stockLevels.batchId))
-    .innerJoin(s.locations, eq(s.locations.id, s.stockLevels.locationId))
-    .where(productId ? eq(s.stockLevels.productId, productId) : undefined)
-    .groupBy(s.stockLevels.productId, s.stockLevels.locationId, s.locations.name, s.locations.createdAt)
+    .where(and(gt(s.stockLevels.onHand, 0), sql`${s.batches.expiryDate} >= ${today}`, productId ? eq(s.stockLevels.productId, productId) : undefined))
+    .groupBy(s.stockLevels.productId, s.stockLevels.locationId)
+    .as('u');
+  const rows = await db
+    .select({ productId: s.products.id, locationId: s.locations.id, locationName: s.locations.name, onHand: sql<number>`coalesce(${usable.onHand}, 0)::int` })
+    .from(s.products)
+    .crossJoin(s.locations)
+    .leftJoin(usable, and(eq(usable.productId, s.products.id), eq(usable.locationId, s.locations.id)))
+    .where(and(productId ? eq(s.products.id, productId) : undefined, sql`EXISTS (SELECT 1 FROM stock_levels x WHERE x.product_id = ${s.products.id} AND x.location_id = ${s.locations.id})`))
     .orderBy(asc(s.locations.createdAt));
   return rows.map((r) => ({ ...r, onHand: Number(r.onHand) }));
 }
