@@ -3,7 +3,7 @@
  * their old Purchase Register printed them, plus totals and summaries. Built here
  * once so the API's Excel and PDF files and the demo always agree.
  */
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type Register } from './enums.ts';
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, SERVICE_DESCRIPTION_LABEL, type Register } from './enums.ts';
 import { addMoney, formatGHS, multiplyMoney, subtractMoney, toPesewas } from './money.ts';
 import type { InvoiceDetail, PaymentBrief } from './schemas/purchasing.ts';
 import type { RegisterBook } from './schemas/insights.ts';
@@ -117,7 +117,7 @@ export function buildRegisterBook(input: BookEntry[], meta: { from: string | nul
     'Services and allowances',
     [
       { key: 'date', label: 'Date', type: 'date' },
-      { key: 'description', label: 'Description', type: 'text' },
+      { key: 'description', label: SERVICE_DESCRIPTION_LABEL, type: 'text' },
       { key: 'amount', label: 'Amount', type: 'money' },
     ],
     of('service').map((e) => ({ ...common(e), description: e.lines.map((l) => l.description).join('; ') || null, amount: e.total })),

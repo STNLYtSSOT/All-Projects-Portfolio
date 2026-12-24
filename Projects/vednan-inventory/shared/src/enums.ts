@@ -82,6 +82,9 @@ export const REGISTER_LABELS: Record<Register, string> = {
   service: 'Services & allowances',
 };
 
+/** The client's own wording for what a service or allowance was, used everywhere it is named. */
+export const SERVICE_DESCRIPTION_LABEL = 'Description / Service type';
+
 /** `voided` is what people see as Deleted: hidden, out of every total, and restorable. */
 export const INVOICE_STATUSES = ['draft', 'received', 'voided'] as const;
 export const InvoiceStatus = z.enum(INVOICE_STATUSES);

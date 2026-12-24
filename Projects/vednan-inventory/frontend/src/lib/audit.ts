@@ -3,7 +3,7 @@
  * turns it into one sentence, and into the details worth reading. Nothing here may show an
  * id, a field name or raw data: what cannot be put into words is left out.
  */
-import { formatGHS, ROLE_LABELS, type AuditAction, type AuditEntry } from '@vednan/shared';
+import { formatGHS, ROLE_LABELS, SERVICE_DESCRIPTION_LABEL, type AuditAction, type AuditEntry } from '@vednan/shared';
 import { ADJUSTMENT_LABEL, capitalise, formatDate, formatFullDateTime, formatInt, METHOD_LABEL, PAYMENT_STATUS_LABEL, REGISTER_LABEL, REPORT_TITLE } from './format.ts';
 
 type Rec = Record<string, unknown>;
@@ -288,7 +288,10 @@ function worthShowing(e: AuditEntry, key: string, r: Rec) {
   return true;
 }
 
-const label = (e: AuditEntry, key: string) => (key === 'invoiceId' && named(e, record(e).invoiceId)?.startsWith('for ') ? 'Paid for' : key === 'invoiceDate' && record(e).register === 'service' ? 'Date' : (LABEL[key] ?? capitalise(key)));
+/** Services and allowances have wording of their own. */
+const SERVICE_LABEL: Record<string, string> = { invoiceDate: 'Date', lines: SERVICE_DESCRIPTION_LABEL };
+const label = (e: AuditEntry, key: string) =>
+  key === 'invoiceId' && named(e, record(e).invoiceId)?.startsWith('for ') ? 'Paid for' : ((record(e).register === 'service' && SERVICE_LABEL[key]) || (LABEL[key] ?? capitalise(key)));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 function period(r: Rec): Detail {

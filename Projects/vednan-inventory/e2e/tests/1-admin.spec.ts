@@ -75,7 +75,7 @@ test('receives an invoice into stock', async ({ page }) => {
 test('pays a service with a post-dated cheque, by its total alone', async ({ page }) => {
   await page.goto('/app/purchases?register=service');
   for (const gone of ['lines.0.qty', 'supplierId']) await expect(page.locator(`[name="${gone}"]`)).toHaveCount(0);
-  await page.fill('input[name="lines.0.description"]', 'Generator repair');
+  await page.getByLabel('Description / Service type').fill('Generator repair');
   await page.getByRole('button', { name: 'Add another line' }).click();
   await page.getByRole('button', { name: 'Remove line 2' }).click();
   await page.getByLabel('Total amount (GH₵)').fill('320.00');
@@ -107,7 +107,7 @@ test('pays a service with a post-dated cheque, by its total alone', async ({ pag
   await expect(same).toContainText('Generator repair, GH₵ 320.00');
   await same.getByRole('button', { name: 'Go back' }).click();
   await page.goto('/app/registers?register=service');
-  await expect(page.getByRole('columnheader', { name: 'Description' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Description / Service type' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Paid to' })).toHaveCount(0);
   await page.goto('/app/suppliers');
   await expect(page.getByRole('tab')).toHaveText(['Medication suppliers', 'General suppliers']);

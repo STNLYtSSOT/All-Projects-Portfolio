@@ -1,5 +1,5 @@
 /** One item on an entry, used when receiving an invoice and when correcting one. */
-import { formatGHS, fromPesewas, toPesewas, type ProductListItem, type Register } from '@vednan/shared';
+import { formatGHS, fromPesewas, SERVICE_DESCRIPTION_LABEL, toPesewas, type ProductListItem, type Register } from '@vednan/shared';
 import { Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
@@ -131,7 +131,7 @@ export function InvoiceLine({ i, count, form, reg, products, remove, flat }: { i
             </select>
           </Field>
         )}
-        <Field label="Description" error={e?.description?.message} className={`col-span-2 ${reg === 'medication' ? 'sm:col-span-3' : service ? 'sm:col-span-4' : 'sm:col-span-6'}`}>
+        <Field label={service ? SERVICE_DESCRIPTION_LABEL : 'Description'} error={e?.description?.message} className={`col-span-2 ${reg === 'medication' ? 'sm:col-span-3' : service ? 'sm:col-span-4' : 'sm:col-span-6'}`}>
           <input className="input w-full" {...register(`lines.${i}.description`)} placeholder={service ? 'e.g. Night duty allowance, December' : 'As on the invoice'} />
         </Field>
         {service ? (
