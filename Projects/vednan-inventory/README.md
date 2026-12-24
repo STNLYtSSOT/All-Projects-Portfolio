@@ -9,7 +9,7 @@ Plan: https://claude.ai/artifact/YEDUUf9HATm68oScQ94CBe
 | Folder | What goes there |
 |---|---|
 | `shared/` | Zod schemas, enums, permissions and the API contract used by both sides |
-| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Day 1: database schema and rules |
+| `backend/` | API server: Fastify + TypeScript + Drizzle ORM, Postgres on Neon. Database schema and rules; sign-in (PIN on approved devices, password + 2FA), staff, devices, settings, reference lists and audit log. See backend/README.md |
 | `frontend/` | Web app: React + Vite + Tailwind CSS + daisyUI, React Router, TanStack Query, Motion. Landing page, sign-in, app shell, dashboard (Recharts), stock, supplier, register, receiving, issuing, payment, counts and adjustments, reports, audit log and users & settings screens, a demo reset and a shareable demo build (`npm run build:demo -w frontend`, see docs/demo-guide.md), served by the MSW mock API until the backend lands |
 | `docs/` | Data model, API contract (generated), client documents |
 | `design/` | Palette, fonts, mockups, icons and images |
@@ -21,6 +21,9 @@ Needs Node 22+.
 ```bash
 npm install
 npm run dev:web      # http://localhost:5173, served by the mock API
+# or, against the real API (see backend/README.md):
+npm run dev:api      # API on :3000
+npm run dev:web:api  # web app using it
 npm run typecheck    # all workspaces
 npm test             # contract, database rules (real Postgres via PGlite), mocks
 ```

@@ -4,7 +4,7 @@ Generated from `shared/src/contract.ts` by `npm run docs -w shared`. Do not edit
 
 All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and return `{ data, page, limit, total }`. Errors return `{ error: { code, message, fields? } }`. Money is a decimal string in GH₵ ("1250.50").
 
-70 endpoints.
+72 endpoints.
 
 ## /auth
 
@@ -15,6 +15,8 @@ All routes are under `/api/v1`. Lists take `?page&limit&q&from&to&sort` and retu
 | `me` | GET | `/auth/me` | Any signed-in user | The signed-in user and session timing. |
 | `changePin` | POST | `/auth/change-pin` | Any signed-in user | Change your own PIN. |
 | `changePassword` | POST | `/auth/change-password` | Any signed-in user | Change your own password (Admin and Manager). |
+| `startMfaSetup` | POST | `/auth/mfa/setup` | Any signed-in user | Admin and Manager: get a new authenticator secret to scan. Not active until confirmed. |
+| `confirmMfaSetup` | POST | `/auth/mfa/confirm` | Any signed-in user | Confirm the authenticator with a code; turns on 2FA and returns 10 recovery codes (shown once). |
 
 ## /users
 

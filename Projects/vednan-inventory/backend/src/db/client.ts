@@ -1,15 +1,42 @@
 /**
- * Database connection. Neon needs TLS; the pooled connection string is used by the app.
+ * Database connection. Neon (or any Postgres) through node-postgres in production;
+ * PGlite (Postgres compiled to WebAssembly, in-process) for tests and for trying
+ * the app locally with no database server: DATABASE_URL=pglite://./.data/dev
  */
-import { drizzle } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as schema from './schema.ts';
 
-export function createDb(url = process.env.DATABASE_URL) {
-  if (!url) throw new Error('DATABASE_URL is not set');
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
-  return drizzle(pool, { schema });
+export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+export { schema };
+
+export interface DbHandle {
+  db: Db;
+  close: () => Promise<void>;
 }
 
-export type Db = ReturnType<typeof createDb>;
-export { schema };
+export async function connect(url: string): Promise<DbHandle> {
+  if (url.startsWith('pglite:')) {
+    const { PGlite } = await import('@electric-sql/pglite');
+    const { drizzle } = await import('drizzle-orm/pglite');
+    const dir = url.slice('pglite:'.length).replace(/^\/\//, '');
+    const client = dir && dir !== 'memory' ? new PGlite(dir) : new PGlite();
+    return { db: drizzle(client, { schema }) as unknown as Db, close: () => client.close() };
+  }
+  const pg = (await import('pg')).default;
+  const { drizzle } = await import('drizzle-orm/node-postgres');
+  const pool = new pg.Pool({ connectionString: url, max: 10 });
+  return { db: drizzle(pool, { schema }) as unknown as Db, close: () => pool.end() };
+}
+
+/** Apply every migration in backend/drizzle (safe to run on each start). */
+export async function migrate(handle: DbHandle, url: string) {
+  const folder = new URL('../../drizzle', import.meta.url).pathname;
+  if (url.startsWith('pglite:')) {
+    const { migrate: run } = await import('drizzle-orm/pglite/migrator');
+    await run(handle.db as never, { migrationsFolder: folder });
+  } else {
+    const { migrate: run } = await import('drizzle-orm/node-postgres/migrator');
+    await run(handle.db as never, { migrationsFolder: folder });
+  }
+}

@@ -37,6 +37,7 @@ function messageFor(err: unknown, method: Method): string {
   if (isApiError(err, 'ACCOUNT_DISABLED')) return 'This account is disabled. Ask your administrator.';
   if (isApiError(err, 'DEVICE_NOT_APPROVED')) return 'PIN sign-in is only allowed on approved devices. Ask your administrator to approve this one.';
   if (isApiError(err, 'RATE_LIMITED')) return 'Too many attempts from this network. Wait a minute and try again.';
+  if (isApiError(err, 'INVALID_CREDENTIALS') && err.fields.totp) return 'That code is not right. Codes change every 30 seconds; try the newest one.';
   if (isApiError(err, 'INVALID_CREDENTIALS')) return method === 'pin' ? 'Wrong username or PIN.' : 'Wrong username or password.';
   return err instanceof Error ? err.message : 'Sign-in failed. Try again.';
 }

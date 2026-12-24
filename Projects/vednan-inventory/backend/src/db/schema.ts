@@ -98,6 +98,10 @@ export const users = pgTable(
     passwordHash: text('password_hash'),
     /** TOTP secret, encrypted at rest with the app key (never plain). */
     totpSecretEnc: text('totp_secret_enc'),
+    /** A secret being set up but not yet confirmed with a code (encrypted). */
+    totpPendingEnc: text('totp_pending_enc'),
+    /** The last 30-second step a code was accepted for, so a code cannot be used twice. */
+    totpLastStep: integer('totp_last_step'),
     /** Argon2id hashes of the 10 one-time recovery codes; used ones are removed. */
     recoveryCodeHashes: text('recovery_code_hashes').array().notNull().default(sql`'{}'::text[]`),
     mustChangeSecret: boolean('must_change_secret').notNull().default(true),
@@ -148,7 +152,7 @@ export const devices = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 100 }).notNull(),
-    /** SHA-256 of the long-lived device cookie. */
+    /** SHA-256 of the long-lived device cookie (vd_device). */
     deviceHash: text('device_hash').notNull(),
     approvedBy: uuid('approved_by').references(() => users.id),
     approvedAt: ts('approved_at'),
@@ -157,7 +161,8 @@ export const devices = pgTable(
     note: text('note'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('devices_hash_uq').on(t.deviceHash), index('devices_user_idx').on(t.userId)],
+  // One row per person per browser: a shared front-desk PC has a row for each person approved on it.
+  (t) => [uniqueIndex('devices_user_hash_uq').on(t.userId, t.deviceHash), index('devices_hash_idx').on(t.deviceHash)],
 );
 
 /* ---------- Reference data ---------- */
