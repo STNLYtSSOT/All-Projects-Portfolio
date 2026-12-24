@@ -26,7 +26,7 @@ export function listenForInstall() {
   });
 }
 
-const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+export const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 /** An iPad calls itself a Mac, but a Mac has no touch screen. */
 export const isApple = (nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> = navigator) => /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
 

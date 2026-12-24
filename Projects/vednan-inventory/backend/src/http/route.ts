@@ -15,6 +15,7 @@ import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
 import { AppError, forbidden } from '../lib/errors.ts';
 import type { Mailer } from '../lib/mail.ts';
+import type { Push } from '../lib/push.ts';
 import { CHANGES_NOTHING, SHARED, shareAnswersOf } from '../lib/shared-answers.ts';
 import { gzipped, squeeze } from './gzip.ts';
 import type { Auth } from './session.ts';
@@ -23,6 +24,7 @@ export interface Ctx {
   db: Db;
   config: Config;
   mail: Mailer;
+  push: Push;
   auth: Auth | null;
   req: FastifyRequest;
   reply: FastifyReply;
@@ -68,7 +70,7 @@ export function describeDevice(ua: string | undefined): string | null {
   return `${browser} on ${os}`;
 }
 
-export function registerContract(app: FastifyInstance, deps: { db: Db; config: Config; mail: Mailer; handlers: Handlers }) {
+export function registerContract(app: FastifyInstance, deps: { db: Db; config: Config; mail: Mailer; push: Push; handlers: Handlers; onChange?: () => void }) {
   const shared = shareAnswersOf(deps.db, deps.config.sharedAnswerSeconds * 1000);
   for (const name of Object.keys(contract) as EndpointName[]) {
     const e = contract[name] as E[EndpointName];
@@ -96,6 +98,7 @@ export function registerContract(app: FastifyInstance, deps: { db: Db; config: C
             db: deps.db,
             config: deps.config,
             mail: deps.mail,
+            push: deps.push,
             auth,
             req,
             reply,
@@ -123,7 +126,10 @@ export function registerContract(app: FastifyInstance, deps: { db: Db; config: C
         try {
           result = await handler(input);
         } finally {
-          if (e.method !== 'GET' && !CHANGES_NOTHING.has(name)) shared.forget();
+          if (e.method !== 'GET' && !CHANGES_NOTHING.has(name)) {
+            shared.forget();
+            deps.onChange?.();
+          }
         }
         if (reply.sent) return reply;
         const out = checked(result);

@@ -59,6 +59,29 @@ export const ExpiringQuery = z.object({
   includeExpired: z.enum(['true', 'false']).default('true'),
 });
 
+/* ---------- Alerts on a phone ---------- */
+
+/** SHA-256 of a browser's push address, in hex. */
+const PushId = z.string().regex(/^[0-9a-f]{64}$/);
+const base64url = (length: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${length}}$`));
+
+export const PhoneAlertsQuery = z.object({ phone: PushId.optional() });
+export const PhoneAlertsStatus = z.object({
+  /** The server's public key, which the browser needs to accept its messages. */
+  publicKey: base64url(87),
+  /** Whether this phone (?phone) gets the alerts. */
+  on: z.boolean(),
+});
+export type PhoneAlertsStatus = z.infer<typeof PhoneAlertsStatus>;
+
+/** What the browser hands out when someone allows notifications (PushSubscription.toJSON()). */
+export const PhoneAlertsRequest = z.object({
+  endpoint: z.url({ protocol: /^https$/ }).max(2000),
+  keys: z.object({ p256dh: base64url(87), auth: base64url(22) }),
+});
+export type PhoneAlertsRequest = z.infer<typeof PhoneAlertsRequest>;
+export const ThisPhoneRequest = z.object({ phone: PushId });
+
 /* ---------- Dashboard ---------- */
 
 export const MonthlySpend = z.object({
