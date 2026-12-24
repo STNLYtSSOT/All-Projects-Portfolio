@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /** The app on a phone, and installed as an app: nothing is cut off, every feature is in reach, and no records stay on the device. */
-import { expect, navLinks, stateFor, test } from '../helpers.ts';
+import { expect, stateFor, test } from '../helpers.ts';
 
 const BUILT = 'http://localhost:5181';
 
@@ -10,8 +10,10 @@ test.describe('at phone size', () => {
   test('no tab is wider than the screen', async ({ page }) => {
     await page.goto('/app');
     await page.getByRole('navigation', { name: 'Quick' }).getByText('More').click();
-    await navLinks(page);
-    const hrefs = await page.getByRole('navigation', { name: 'Main' }).getByRole('link').evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+    // The menu slides in, and its links only count once it is showing.
+    const menu = page.getByRole('navigation', { name: 'Main' });
+    await expect(menu.getByRole('link', { name: 'Dashboard' })).toBeVisible();
+    const hrefs = await menu.getByRole('link').evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
     expect(hrefs.length).toBeGreaterThan(9);
     for (const href of hrefs) {
       await page.goto(href);
