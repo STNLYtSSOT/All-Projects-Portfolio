@@ -131,7 +131,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const holdings = [
     { label: 'Capital', val: totalCapitalGhs, bar: 'bg-indigo-500' },
     { label: 'Portfolio value', val: portfolioWorthGhs, bar: 'bg-cyan-500' },
-    { label: 'Dues collected', val: collectedGhs, bar: 'bg-amber-400' },
+    { label: 'Dues collected', val: collectedGhs, bar: 'bg-slate-400' },
     { label: 'Liabilities', val: totalDebtGhs, bar: 'bg-rose-500' },
   ];
   const largestHolding = Math.max(...holdings.map(h => h.val), 1);
