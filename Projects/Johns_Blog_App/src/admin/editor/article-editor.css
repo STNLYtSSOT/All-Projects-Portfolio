@@ -1,0 +1,42 @@
+/* The writing area carries the same "prose" classes as the public article, so
+   text looks the way readers will see it. Only editor-specific touches live here. */
+
+.article-canvas {
+  min-height: 50vh;
+  outline: none;
+  caret-color: #000;
+  overflow-wrap: break-word;
+}
+
+.article-canvas > :first-child {
+  margin-top: 0;
+}
+
+.article-canvas ::selection {
+  background: #eaf528;
+  color: #000;
+}
+
+.article-canvas p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.article-canvas img {
+  max-width: 100%;
+  height: auto;
+}
+
+.article-canvas img.ProseMirror-selectednode,
+.article-canvas hr.ProseMirror-selectednode {
+  outline: 3px solid #eaf528;
+  outline-offset: 3px;
+}
+
+.article-title {
+  field-sizing: content;
+  resize: none;
+}

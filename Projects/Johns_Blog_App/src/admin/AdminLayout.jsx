@@ -153,7 +153,7 @@ export default function AdminLayout() {
       )}
 
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden md:flex w-64 bg-black text-white p-6 flex-col shrink-0 overflow-y-auto">
+      <aside className="hidden md:flex md:sticky md:top-0 md:h-screen w-64 bg-black text-white p-6 flex-col shrink-0 overflow-y-auto">
         <div className="mb-12"><Logo /></div>
         <SidebarLinks />
         <button onClick={handleSignOut} className="mt-8 text-left text-sm font-bold text-white/40 hover:text-white transition-colors">
@@ -162,7 +162,7 @@ export default function AdminLayout() {
       </aside>
 
       {/* MAIN CONTENT */}
-      <main className="grow p-4 sm:p-6 md:p-12 overflow-y-auto">
+      <main className="grow min-w-0 p-4 sm:p-6 md:p-12">
         <Outlet />
       </main>
     </div>
