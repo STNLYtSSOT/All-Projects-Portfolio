@@ -98,3 +98,12 @@ export function clearBackup(id) {
     localStorage.removeItem(backupKey(id));
   } catch { /* nothing to clear */ }
 }
+
+/** All unsaved work in this browser as one text, to see which images it still uses. */
+export function allBackups() {
+  if (typeof localStorage === 'undefined') return '';
+  return Object.keys(localStorage)
+    .filter((key) => key.startsWith('article-backup:'))
+    .map((key) => localStorage.getItem(key))
+    .join('\n');
+}
