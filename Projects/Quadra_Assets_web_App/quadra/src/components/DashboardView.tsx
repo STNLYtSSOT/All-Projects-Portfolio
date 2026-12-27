@@ -116,9 +116,9 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   const showValue = (ghs: number) => (hasLoadError ? '—' : formatGlobalValue(ghs));
 
   const assetParts = [
-    { label: 'Capital', ghs: metrics.capital, fill: 'bg-[#4b9bff]' },
-    { label: 'Portfolio', ghs: metrics.portfolioWorth, fill: 'bg-glow' },
-    { label: isStaff ? 'Member dues' : 'Dues you have paid', ghs: metrics.duesCollected, fill: 'bg-[#b79cff]' },
+    { label: 'Capital', ghs: metrics.capital, fill: 'bg-white' },
+    { label: 'Portfolio', ghs: metrics.portfolioWorth, fill: 'bg-cyan-400' },
+    { label: isStaff ? 'Member dues' : 'Dues you have paid', ghs: metrics.duesCollected, fill: 'bg-amber-300' },
   ];
 
   return (
@@ -144,9 +144,9 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
       ) : (
         <div className="grid lg:grid-cols-3 gap-5">
           {/* Total assets, and what they are made of */}
-          <section data-theme="dark" className="lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-navy text-white flex flex-col justify-between gap-8">
+          <section className="lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-linear-to-br from-indigo-600 to-purple-800 text-white flex flex-col justify-between gap-8">
             <div>
-              <h3 className="text-sm font-medium font-sans text-slate-200">Total assets</h3>
+              <h3 className="text-sm font-medium font-sans text-indigo-100">Total assets</h3>
               <p className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight mt-2 wrap-break-word">{showValue(metrics.totalAssets)}</p>
             </div>
             <div>
@@ -160,7 +160,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
               <dl className="mt-5 grid sm:grid-cols-3 gap-4">
                 {assetParts.map(part => (
                   <div key={part.label} className="min-w-0">
-                    <dt className="flex items-center gap-2 text-xs text-slate-200"><span className={`w-2.5 h-2.5 rounded-xs shrink-0 ${part.fill}`} />{part.label}</dt>
+                    <dt className="flex items-center gap-2 text-xs text-indigo-100"><span className={`w-2.5 h-2.5 rounded-xs shrink-0 ${part.fill}`} />{part.label}</dt>
                     <dd className="mt-1 text-lg font-semibold tabular wrap-break-word">{showValue(part.ghs)}</dd>
                   </div>
                 ))}

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { readInvokeError } from '../lib/functionError';
-import { MAX_BUTTON_LABEL, MAX_MESSAGE, MAX_RECIPIENTS, MAX_SUBJECT, renderMemberEmail, validateMemberEmail } from '../lib/memberEmail';
+import { MAX_BUTTON_LABEL, MAX_MESSAGE, MAX_RECIPIENTS, MAX_SUBJECT, SITE_URL, renderMemberEmail, validateMemberEmail } from '../lib/memberEmail';
+import logoDataUrl from '../assets/email-logo.png?inline';
 import Icon from './Icon';
 import Toast from './Toast';
 import { useToast } from './useToast';
@@ -149,8 +150,10 @@ export default function MemberEmailView({ isDarkMode }: { isDarkMode: boolean })
     message: draft.message.trim() || 'Your message appears here as you write it.',
     recipientName: previewName,
     senderName: previewSender || 'The Quadra Assets team',
-    siteUrl: window.location.origin,
-  });
+  // The preview frame is sandboxed, so it carries its own copy of the logo
+  // instead of requesting it. src/assets/email-logo.png is the same picture
+  // as public/email-logo.png, which the sent email links to.
+  }).replace(`${SITE_URL}/email-logo.png`, logoDataUrl);
 
   /** Makes the selected text bold, or turns the selected lines into a list. */
   const formatSelection = (style: 'bold' | 'list') => {
@@ -272,7 +275,7 @@ export default function MemberEmailView({ isDarkMode }: { isDarkMode: boolean })
                   {visibleMembers.map(member => (
                     <label key={member.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-raised transition-colors cursor-pointer">
                       <input type="checkbox" checked={selected.has(member.id)} onChange={() => toggleMember(member.id)} className="w-4 h-4 shrink-0 accent-indigo-600 cursor-pointer" />
-                      <span className="w-8 h-8 rounded-full bg-ring grid place-items-center text-xs font-bold text-white shrink-0 overflow-hidden" aria-hidden="true">
+                      <span className="w-8 h-8 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 grid place-items-center text-xs font-bold text-white shrink-0 overflow-hidden" aria-hidden="true">
                         {member.avatar_url ? <img src={member.avatar_url} alt="" className="w-full h-full object-cover" /> : member.avatar_initials || '?'}
                       </span>
                       <span className="min-w-0 flex-1">
