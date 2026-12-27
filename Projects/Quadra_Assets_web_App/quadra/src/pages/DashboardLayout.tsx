@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import DashboardView from '../components/DashboardView';
 import SettingsView from '../components/SettingsView';
@@ -15,6 +15,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import TwoFactorModal from '../components/TwoFactorModal';
 import NotificationBell from '../components/NotificationBell';
+import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
@@ -27,6 +28,26 @@ import { resolveNotificationDestination, type NavDestination } from '../lib/noti
 const MFA_REQUIRED_TIERS = ['Admin', 'Financial Analyst'];
 const IDLE_LIMIT_MS = 15 * 60 * 1000;
 
+const TAB_TITLES: Record<string, string> = {
+  dashboard: 'Dashboard',
+  stats: 'Stats',
+  messages: 'Messages',
+  'trans-dues': 'Dues',
+  'trans-portfolio': 'Portfolio',
+  'assets-capital': 'Capital',
+  'assets-liabilities': 'Liabilities',
+  'assets-calculator': 'Interest calculator',
+  'logs-minutes': 'Minutes',
+  'logs-records': 'Documents',
+  'logs-balance-sheet': 'Balance sheet',
+  users: 'Members',
+  'member-email': 'Email members',
+  'audit-log': 'Audit log',
+  'settings-profile': 'Profile',
+  'settings-account': 'Account',
+  'settings-notification': 'Notifications',
+};
+
 /**
  * Mirrors the gating in the render below, so a notification can't route a
  * member to a page they aren't allowed to open.
@@ -34,7 +55,7 @@ const IDLE_LIMIT_MS = 15 * 60 * 1000;
 function canAccessTab(tab: string, tier: string): boolean {
   if (tab === 'dashboard' || tab === 'trans-dues' || tab === 'trans-portfolio' || tab.startsWith('settings')) return true;
   if (tier === 'General Member') return false;
-  if (tab === 'users' || tab === 'audit-log') return tier === 'Admin';
+  if (tab === 'users' || tab === 'member-email' || tab === 'audit-log') return tier === 'Admin';
   return true;
 }
 
@@ -44,9 +65,18 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     setIsDarkModeState(value);
     setStoredTheme(value);
   };
-  // Let the browser theme scrollbars and native controls to match.
-  useEffect(() => {
-    document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
+  // Switches the page to the workspace look (see index.css) before the first
+  // paint, and hands the public page its own look back on sign-out.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.skin = 'workspace';
+    root.dataset.theme = isDarkMode ? 'dark' : 'light';
+    root.style.colorScheme = isDarkMode ? 'dark' : 'light';
+    return () => {
+      delete root.dataset.skin;
+      delete root.dataset.theme;
+      root.style.colorScheme = '';
+    };
   }, [isDarkMode]);
 
   // Subscribes this tree to exchange-rate changes: when rates arrive late
@@ -57,6 +87,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isSessionLoading, setIsSessionLoading] = useState(true);
+  const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const [openConversationUserId, setOpenConversationUserId] = useState<string | null>(null);
   const [openArchive, setOpenArchive] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
@@ -148,12 +179,16 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               permissionTier: data.permission_tier || 'General Member',
               canReactivate: data.deactivated_by === session.user.id
             });
+          } else {
+            console.error('Profile load failed:', error);
+            setProfileLoadFailed(true);
           }
         } else {
           onLogout();
         }
       } catch (err) {
         console.error('Session clearance failed:', err);
+        setProfileLoadFailed(true);
       } finally {
         setIsSessionLoading(false);
       }
@@ -304,8 +339,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   if (isSessionLoading) {
     return (
-      <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-[#030712]' : 'bg-slate-50'}`}>
-        <LoadingSpinner isDarkMode={isDarkMode} message="Securing institutional network session..." />
+      <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-page' : 'bg-slate-50'}`}>
+        <LoadingSpinner isDarkMode={isDarkMode} message="Loading your workspace..." />
       </div>
     );
   }
@@ -323,8 +358,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   if (profile?.operationalStatus === 'Under Review') {
     return (
-      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
-        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-page text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Application Under Review</h2>
           <p className="text-sm text-slate-400 mb-6">Your workspace access request is currently being reviewed by an Administrator. You will be notified once approved.</p>
           <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
@@ -338,8 +373,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // themselves can switch it back on (the database enforces this).
   if (profile?.operationalStatus === 'Deactivated') {
     return (
-      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
-        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-page text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Account Deactivated</h2>
           <p className="text-sm text-slate-400 mb-6">{profile.canReactivate ? 'Your account is currently deactivated. You can reactivate it below to regain access.' : 'Your account was deactivated by an administrator. Please contact an administrator to regain access.'}</p>
           {statusScreenError && <p className="text-xs text-rose-400 mb-4">{statusScreenError}</p>}
@@ -362,11 +397,24 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // themselves (the database refuses it), so no reactivate button here.
   if (profile?.operationalStatus === 'Suspended') {
     return (
-      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
-        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-page text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Account Suspended</h2>
           <p className="text-sm text-slate-400 mb-6">Your account has been suspended by an administrator. Please contact an administrator if you believe this is a mistake.</p>
           <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (profileLoadFailed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-page">
+        <div className="max-w-md w-full p-8 rounded-3xl border border-line bg-surface text-center">
+          <h2 className="text-xl font-bold mb-2">We couldn't load your profile</h2>
+          <p className="text-sm text-soft mb-6">Check your connection and try again.</p>
+          <button onClick={() => window.location.reload()} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer transition-colors">Try again</button>
+          <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-soft hover:text-ink cursor-pointer">Sign out</button>
         </div>
       </div>
     );
@@ -377,7 +425,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // full dashboard before the check resolves.
   if (mfaCheckStatus === 'checking') {
     return (
-      <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-[#030712]' : 'bg-slate-50'}`}>
+      <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-page' : 'bg-slate-50'}`}>
         <LoadingSpinner isDarkMode={isDarkMode} message="Verifying account security requirements..." />
       </div>
     );
@@ -391,7 +439,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // `mandatory` since this can't be dismissed.
   if (mfaCheckStatus === 'required') {
     return (
-      <div className={`min-h-screen flex flex-col items-center justify-center p-4 gap-6 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+      <div className={`min-h-screen flex flex-col items-center justify-center p-4 gap-6 ${isDarkMode ? 'bg-page text-white' : 'bg-slate-50 text-slate-900'}`}>
         <div className="text-center max-w-md">
           <h2 className="text-xl font-bold mb-2">Two-Factor Authentication Required</h2>
           <p className="text-sm text-slate-400">Your role requires two-factor authentication to be enabled before you can access the workspace.</p>
@@ -411,31 +459,35 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   }
 
   return (
-    <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-[#030712] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+    <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-page text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
       
       <div className={`fixed inset-y-0 left-0 z-50 transform lg:transform-none transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <Sidebar activeTab={activeTab} setActiveTab={handleSidebarNavigate} isDarkMode={isDarkMode} onLogout={handleSecureLogout} setMobileSidebarOpen={setIsSidebarOpen} isSidebarOpen={isSidebarOpen} permissionTier={permissionTier} />
+        <Sidebar activeTab={activeTab} setActiveTab={handleSidebarNavigate} onLogout={handleSecureLogout} setMobileSidebarOpen={setIsSidebarOpen} permissionTier={permissionTier} />
       </div>
 
       {isSidebarOpen && <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />}
 
-      <header className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md ${isDarkMode ? 'bg-[#030712]/80 border-slate-800' : 'bg-slate-50/80 border-slate-200'}`}>
+      <header className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md ${isDarkMode ? 'bg-page/80 border-slate-800' : 'bg-slate-50/80 border-slate-200'}`}>
         <div className="flex items-center gap-3 min-w-0">
           <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg border lg:hidden transition-colors shrink-0 cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
-          <div className="text-xs sm:text-sm font-semibold tracking-tight text-slate-400 truncate">
-            @{profile?.username || 'user'} / <span className={`capitalize ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{activeTab.replace('-', ' ')}</span>
-          </div>
+          <p className="font-display text-base font-bold truncate">{TAB_TITLES[activeTab] ?? 'Quadra Assets'}</p>
         </div>
         
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <NotificationBell isDarkMode={isDarkMode} onNavigate={handleNotificationNavigate} />
-          <button onClick={() => setIsDarkMode(!isDarkMode)} aria-label="Toggle theme" className={`p-2 rounded-full border transition-colors cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>{isDarkMode ? '🌙' : '☀️'}</button>
+          <button onClick={() => setIsDarkMode(!isDarkMode)} aria-label={isDarkMode ? 'Switch to light theme' : 'Switch to dark theme'} className="h-10 w-10 grid place-items-center rounded-xl text-soft hover:bg-raised hover:text-ink transition-colors cursor-pointer">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {isDarkMode
+                ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4m0-14.2l-1.4 1.4M6.3 17.7l-1.4 1.4" /></>
+                : <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />}
+            </svg>
+          </button>
           <button
             onClick={() => handleSidebarNavigate('settings-profile')}
             aria-label="Go to profile settings"
-            className="w-8 h-8 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
+            className="ml-1 w-9 h-9 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
           >
             {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <span>{profile ? profile.initials : '...'}</span>}
           </button>
@@ -461,6 +513,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         {profile?.permissionTier !== 'General Member' && (
           <>
             {activeTab === 'users' && profile?.permissionTier === 'Admin' && <UsersView isDarkMode={isDarkMode} />}
+            {activeTab === 'member-email' && profile?.permissionTier === 'Admin' && <MemberEmailView isDarkMode={isDarkMode} />}
             {activeTab === 'audit-log' && profile?.permissionTier === 'Admin' && <AuditLogView isDarkMode={isDarkMode} />}
             {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
@@ -479,12 +532,12 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       {showMessagePopup && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" onClick={() => setShowMessagePopup(false)}>
           <div
-            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-line text-ink p-8 flex flex-col items-center text-center animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => setShowMessagePopup(false)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
@@ -493,7 +546,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               <svg className="w-9 h-9 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
               </svg>
-              <span className="absolute inset-0 rounded-2xl border border-cyan-400/30 animate-ping opacity-40" />
             </div>
 
             <h2 className="text-2xl font-extrabold tracking-tight mb-2">You have new messages</h2>
@@ -506,7 +558,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             <div className="w-full flex gap-3">
               <button
                 onClick={() => setShowMessagePopup(false)}
-                className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer"
+                className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer"
               >
                 Later
               </button>

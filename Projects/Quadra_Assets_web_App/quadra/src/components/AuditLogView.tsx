@@ -30,6 +30,7 @@ const ACTION_LABELS: Record<string, string> = {
   member_status_changed: 'Status Changed',
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
+  member_email_sent: 'Members Emailed',
   account_deleted: 'Account Deleted',
   dues_rate_changed: 'Dues Amount Changed',
   dues_rate_removed: 'Dues Change Removed',
@@ -259,6 +260,14 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
     case 'document_downloaded':
       return { summary: 'Downloaded', fields: [['Category', docTypeLabel(details.doc_type)]] };
 
+    case 'member_email_sent': {
+      const recipients = Array.isArray(details.recipients) ? details.recipients.map(String) : [];
+      return {
+        summary: `Emailed ${recipients.length} member${recipients.length === 1 ? '' : 's'}`,
+        fields: [['Sent to', recipients.join(', ')], ['Message', humanizeValue(details.message)]],
+      };
+    }
+
     case 'account_deleted':
       return { summary: 'Member deleted their own account', fields: [] };
 
@@ -302,8 +311,8 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const containerBg = getContainerBg(isDarkMode);
-  const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
-  const badgeStyle = `px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap ${isDarkMode ? 'bg-[#161C2A] text-slate-300 border border-slate-800' : 'bg-slate-100 text-slate-700 border border-slate-200'}`;
+  const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors ${isDarkMode ? 'bg-raised border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
+  const badgeStyle = `px-2 py-0.5 rounded-md text-2xs font-semibold whitespace-nowrap ${isDarkMode ? 'bg-raised text-slate-300 border border-slate-800' : 'bg-slate-100 text-slate-700 border border-slate-200'}`;
 
   useEffect(() => {
     const loadAuditLog = async () => {
@@ -348,7 +357,7 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
     if (!row.details) return null;
     const { summary, fields } = describeEntry(row.action, row.details);
     return (
-      <div className={`p-3 rounded-lg text-xs space-y-2 ${isDarkMode ? 'bg-[#161C2A] text-slate-300' : 'bg-white text-slate-700 border border-slate-200'}`}>
+      <div className={`p-3 rounded-lg text-xs space-y-2 ${isDarkMode ? 'bg-raised text-slate-300' : 'bg-white text-slate-700 border border-slate-200'}`}>
         {summary && <p className={`font-semibold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>{summary}</p>}
         {fields.length > 0 && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
@@ -368,8 +377,8 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   return (
     <div className="space-y-6 text-left animate-fade-in">
       <div>
-        <h2 className={`text-xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Audit Log</h2>
-        <p className="text-xs text-slate-400 mt-0.5">A complete, read-only compliance trail of sensitive actions across the workspace.</p>
+        <h2 className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Audit log</h2>
+        <p className="text-sm text-soft mt-1">A read-only record of sensitive actions.</p>
       </div>
 
       <div className={`p-4 sm:p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
@@ -395,7 +404,7 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                     <th className="pb-3 pl-2">When</th>
                     <th className="pb-3">Actor</th>
                     <th className="pb-3">Action</th>
@@ -407,13 +416,13 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
                   {rows.map((row) => (
                     <Fragment key={row.id}>
                       <tr className="hover:bg-slate-500/5 transition-colors">
-                        <td className="py-3 pl-2 pr-3 text-[11px] text-slate-400 whitespace-nowrap">{formatWhen(row.created_at)}</td>
+                        <td className="py-3 pl-2 pr-3 text-2xs text-slate-400 whitespace-nowrap">{formatWhen(row.created_at)}</td>
                         <td className={`py-3 pr-3 text-xs font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.actor_name || 'System'}</td>
                         <td className="py-3 pr-3"><span className={badgeStyle}>{ACTION_LABELS[row.action] || humanizeKey(row.action)}</span></td>
                         <td className="py-3 pr-3 text-xs text-slate-400 max-w-xs wrap-break-word">{row.target_description || '—'}</td>
                         <td className="py-3 pr-2 text-right">
                           {row.details && (
-                            <button type="button" onClick={() => setExpandedId(expandedId === row.id ? null : row.id)} className="text-[10px] font-semibold text-indigo-400 hover:underline cursor-pointer">
+                            <button type="button" onClick={() => setExpandedId(expandedId === row.id ? null : row.id)} className="text-2xs font-semibold text-indigo-400 hover:underline cursor-pointer">
                               {expandedId === row.id ? 'Hide' : 'View'}
                             </button>
                           )}
@@ -421,7 +430,7 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
                       </tr>
                       {expandedId === row.id && row.details && (
                         <tr>
-                          <td colSpan={5} className={`px-2 pb-3 ${isDarkMode ? 'bg-[#0B0F19]' : 'bg-slate-50'}`}>{renderDetails(row)}</td>
+                          <td colSpan={5} className={`px-2 pb-3 ${isDarkMode ? 'bg-surface' : 'bg-slate-50'}`}>{renderDetails(row)}</td>
                         </tr>
                       )}
                     </Fragment>
@@ -436,13 +445,13 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
                 <div key={row.id} className={`rounded-xl border p-4 space-y-2 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className={badgeStyle}>{ACTION_LABELS[row.action] || humanizeKey(row.action)}</span>
-                    <span className="text-[10px] text-slate-500 text-right">{formatWhen(row.created_at)}</span>
+                    <span className="text-2xs text-slate-500 text-right">{formatWhen(row.created_at)}</span>
                   </div>
                   <p className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.actor_name || 'System'}</p>
                   <p className="text-xs text-slate-400 wrap-break-word">{row.target_description || '—'}</p>
                   {row.details && (
                     <>
-                      <button type="button" onClick={() => setExpandedId(expandedId === row.id ? null : row.id)} className="text-[11px] font-semibold text-indigo-400 cursor-pointer">
+                      <button type="button" onClick={() => setExpandedId(expandedId === row.id ? null : row.id)} className="text-2xs font-semibold text-indigo-400 cursor-pointer">
                         {expandedId === row.id ? 'Hide details' : 'View details'}
                       </button>
                       {expandedId === row.id && renderDetails(row)}

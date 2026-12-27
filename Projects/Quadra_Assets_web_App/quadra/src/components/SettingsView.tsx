@@ -31,7 +31,7 @@ export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, onTw
   if (isLoading) {
     return (
       <div className={`p-12 rounded-2xl border text-center ${getContainerBg(isDarkMode)}`}>
-        <LoadingSpinner isDarkMode={isDarkMode} message="Loading your personal workspace dashboard profiles..." />
+        <LoadingSpinner isDarkMode={isDarkMode} message="Loading your settings..." />
       </div>
     );
   }

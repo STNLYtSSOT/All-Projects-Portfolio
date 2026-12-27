@@ -11,10 +11,10 @@ export default function Toast({ message, isDarkMode }: ToastProps) {
         : 'bg-white/90 border-slate-200 text-emerald-600 shadow-slate-900/5'
     }`}>
       {/* Dynamic Success Checkmark Icon SVG */}
-      <svg className="w-4 h-4 shrink-0 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+      <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
       </svg>
-      <span className="text-xs font-semibold tracking-wide text-white">{message}</span>
+      <span className="text-xs font-semibold text-ink">{message}</span>
     </div>
   );
 }

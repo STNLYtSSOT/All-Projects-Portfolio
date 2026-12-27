@@ -1,1 +1,69 @@
 @import "tailwindcss";
+@import "@fontsource-variable/montserrat";
+@import "@fontsource-variable/figtree";
+
+/*
+ * Everything after sign-in (the workspace) has its own fonts, sizes and
+ * spacing, but uses Tailwind's own colours, like the public page: near-black
+ * and slate surfaces with indigo as the main accent.
+ *
+ * DashboardLayout puts data-skin="workspace" and data-theme="dark|light" on
+ * <html> while it is on screen. The names below (page, surface, raised, line,
+ * ink, soft) are the shared surfaces and text; change one here and it changes
+ * on every signed-in screen.
+ */
+@theme static {
+  --font-display: "Montserrat Variable", ui-sans-serif, system-ui, sans-serif;
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.45;
+  --animate-fade-in: none;
+
+  /* Dark. The light values are set further down. */
+  --color-page: #030712;
+  --color-surface: #0b0f19;
+  --color-raised: #161c2a;
+  --color-line: var(--color-slate-800);
+  --color-ink: #ffffff;
+  --color-soft: var(--color-slate-400);
+}
+
+/* Opacity only, and nothing kept afterwards: a transform here would trap the
+   full-screen dialogs that are opened from inside an animated view. */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@layer base {
+  [data-skin="workspace"] {
+    --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-weight-black: 800;
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.5;
+    --radius-xl: 0.625rem;
+    --radius-2xl: 0.875rem;
+    --radius-3xl: 1.25rem;
+    --animate-fade-in: fade-in 0.25s ease-out backwards;
+  }
+
+  [data-skin="workspace"][data-theme="light"] {
+    --color-page: var(--color-slate-50);
+    --color-surface: #ffffff;
+    --color-raised: var(--color-slate-100);
+    --color-line: var(--color-slate-200);
+    --color-ink: var(--color-slate-900);
+    --color-soft: var(--color-slate-500);
+  }
+
+  [data-skin="workspace"] body { background: var(--color-page); color: var(--color-ink); }
+  [data-skin="workspace"] :is(h1, h2, h3, h4, h5) { font-family: var(--font-display); }
+  [data-skin="workspace"] :is(table, .tabular) { font-variant-numeric: tabular-nums; }
+  [data-skin="workspace"] :focus-visible { outline: 2px solid var(--color-indigo-400); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-skin="workspace"] :is(*, ::before, ::after) {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
