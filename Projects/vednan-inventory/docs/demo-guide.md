@@ -58,5 +58,5 @@ Sign in as Nana Yeboah. Everyone is an administrator, so one person can show all
 ## What the demo does not do yet
 
 - Real Excel and PDF files (the demo downloads CSV).
-- Email alerts and the daily summary.
+- Email alerts and the daily summary, and the notifications on phones.
 - Data is not saved anywhere: it is sample data for review only.

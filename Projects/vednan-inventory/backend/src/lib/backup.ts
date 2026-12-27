@@ -8,7 +8,8 @@
  * Restore only goes into an empty database that has the same migrations applied
  * (a new Render database, or a new local one), so it can never mix two
  * clinics' data or overwrite live records. Sign-in sessions are not restored:
- * everyone signs in again afterwards.
+ * everyone signs in again afterwards. Neither are the phones that get notifications, or a
+ * practice copy would send them too; each phone puts itself back when the app is next opened on it.
  *
  * Files are encrypted (AES-256-GCM, with a key made from APP_KEY) because they hold
  * everything, staff PIN hashes included. Without APP_KEY a backup cannot be read.
@@ -24,7 +25,7 @@ import type { Config } from '../config.ts';
 import { schema as s, type Db } from '../db/client.ts';
 
 const FORMAT = 'vednan-backup';
-const SKIP = new Set(['sessions']);
+const SKIP = new Set(['sessions', 'push_subscriptions', 'sent_alerts']);
 const CHUNK = 500;
 
 type Row = Record<string, unknown>;

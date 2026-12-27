@@ -16,6 +16,7 @@ import { sessionCookie, sessionPlugin } from './http/session.ts';
 import { sha256 } from './lib/crypto.ts';
 import { AppError } from './lib/errors.ts';
 import { mailerFor, type Mailer } from './lib/mail.ts';
+import { pusherFor, type Push } from './lib/push.ts';
 import { auditHandlers } from './modules/audit.ts';
 import { authHandlers } from './modules/auth.ts';
 import { catalogueHandlers } from './modules/catalogue.ts';
@@ -28,8 +29,9 @@ import { insightHandlers } from './modules/insights.ts';
 import { referenceHandlers } from './modules/reference.ts';
 import { userHandlers } from './modules/users.ts';
 import { deletionHandlers } from './modules/deletions.ts';
+import { phoneAlertHandlers } from './modules/phone-alerts.ts';
 
-export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers, ...countHandlers, ...insightHandlers, ...deletionHandlers };
+export const handlers: Handlers = { ...authHandlers, ...userHandlers, ...auditHandlers, ...referenceHandlers, ...catalogueHandlers, ...purchasingHandlers, ...movementHandlers, ...paymentHandlers, ...alertHandlers, ...phoneAlertHandlers, ...countHandlers, ...insightHandlers, ...deletionHandlers };
 
 /** Loopback, private and carrier-grade ranges: where a host's own proxy connects from. */
 const PRIVATE = /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^::1$|^f[cd]/i;
@@ -49,7 +51,18 @@ function trustedProxies(count: number | false) {
  */
 const UNSTORABLE = new Set(['22003', '22007', '22008', '22021', '22P02', '22P05']);
 
-export async function buildApp(opts: { db: Db; config: Config; logger?: boolean; extraHandlers?: Handlers; mail?: Mailer }) {
+interface Options {
+  db: Db;
+  config: Config;
+  logger?: boolean;
+  extraHandlers?: Handlers;
+  mail?: Mailer;
+  push?: Push;
+  /** Called after every request that may have changed a record. */
+  onChange?: () => void;
+}
+
+export async function buildApp(opts: Options) {
   const { db, config } = opts;
   const app = Fastify({
     logger: opts.logger ?? config.env !== 'test' ? { level: config.env === 'production' ? 'info' : 'debug', redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
@@ -95,7 +108,14 @@ export async function buildApp(opts: { db: Db; config: Config; logger?: boolean;
   gzipAnswers(app);
   sessionPlugin(app, { db, config, liveSessions });
 
-  registerContract(app, { db, config, mail: opts.mail ?? mailerFor(config, (msg) => app.log.info(msg)), handlers: { ...handlers, ...opts.extraHandlers } });
+  registerContract(app, {
+    db,
+    config,
+    mail: opts.mail ?? mailerFor(config, (msg) => app.log.info(msg)),
+    push: opts.push ?? pusherFor(config, (msg) => app.log.warn(msg)),
+    handlers: { ...handlers, ...opts.extraHandlers },
+    onChange: opts.onChange,
+  });
 
   app.get('/health', async () => ({ ok: true }));
 

@@ -15,6 +15,7 @@ import { like } from '../lib/paging.ts';
 import { browsers } from '../lib/tries.ts';
 import { alertAccount } from './account-alert.ts';
 import { audit } from './audit.ts';
+import { forgetPhones } from './phone-alerts.ts';
 
 const iso = (d: Date) => d.toISOString();
 const usesPassword = (r: Role) => PASSWORD_ROLES.includes(r);
@@ -160,6 +161,7 @@ export const userHandlers: Handlers = {
       const [row] = await tx.update(s.users).set({ isActive: false, updatedAt: iso(ctx.now) }).where(and(eq(s.users.id, u.id), eq(s.users.isActive, true))).returning();
       if (!row) throw invalidState('Their access was already removed');
       await revokeUserSessions(tx, u.id, ctx.now);
+      await forgetPhones(tx, u.id);
       await audit({ ...ctx, db: tx }, 'disable', 'user', u.id, { isActive: true }, { isActive: false, reason: body.reason });
       return row;
     });
@@ -189,6 +191,7 @@ export const userHandlers: Handlers = {
       .set({ ...secret.set, ...mfa, mustChangeSecret: true, failedAttempts: 0, lockedUntil: null, updatedAt: iso(ctx.now) })
       .where(eq(s.users.id, u.id));
     await revokeUserSessions(ctx.db, u.id, ctx.now);
+    if (newPhone) await forgetPhones(ctx.db, u.id);
     await audit(ctx, 'reset_pin', 'user', u.id, null, { by: ctx.auth!.user.username, method: secret.temporaryPin ? 'pin' : 'password', ...(newPhone ? { mfaReset: true } : {}) });
     browsers.forget(u.id);
     alertAccount(ctx, { person: u, did: `gave ${u.name} (${u.username}) a new ${secret.temporaryPin ? 'PIN' : 'password'}${newPhone ? ' and lets them set up the phone codes again' : ''}` });

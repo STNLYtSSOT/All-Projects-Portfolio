@@ -42,6 +42,7 @@ authenticator app.
 | Dashboard | stock value, reorder and expiry counts, cheques pending, spend this and last month, owed to suppliers, 12 months of spend, top suppliers, recent activity. Money figures are only sent to roles allowed to see payments |
 | Reports | monthly spend, supplier summary, payment summary, stock valuation, expiry losses, movement history; on screen, or as Excel (.xlsx) and PDF downloads. Storekeepers get the three stock reports only |
 | Old register import | `npm run import:prototype` (below) |
+| Notifications | new alerts on phones and computers, also when the app is closed (below) |
 | Backups | nightly, plus `npm run backup` and `npm run restore` (below) |
 
 Receiving an invoice creates (or tops up) each batch and writes a `receive` row to the
@@ -61,6 +62,25 @@ expiry alerts to the addresses under Users & settings, if "Email low-stock alert
 is something to report. Set `RESEND_API_KEY` and `MAIL_FROM` (a sender on a domain verified with
 [Resend](https://resend.com), free for 100 emails a day). Without a key the email is written to the
 server log instead.
+
+### Notifications on phones
+
+At the foot of the bell, each person can switch on notifications for the phone or computer they
+hold. From then on it is told what is new in the bell, also when the app is closed: a product that
+runs low or out, a place to top up, a batch with 30 days left, a batch that expired. Each thing is
+told once, at any hour, about a minute after the change (dates are looked at every 10 minutes), and
+again only after it was solved and came back. No money and no names of staff are in them, because a
+locked phone shows them too.
+
+- It is Web Push: no app store, no account and no cost. The messages go through the browser's maker (Google, Apple, Mozilla or Microsoft), encrypted so that only that phone can read them.
+- Nothing to set up. The signing key is made from `APP_KEY`; if that key ever changes, each phone signs up again when the app is next opened on it.
+- An iPhone or iPad needs iOS 16.4 or newer and the app on the Home Screen, which is Apple's rule. The bell shows how.
+- They go on after signing out. They stop when switched off, when notifications are blocked in the phone's settings, when the person's access is removed, and when an administrator says their phone is lost.
+- A phone without internet gets them when it is back, up to 3 days later.
+- The test site has no timer, so it tells phones about changes to stock but not about dates.
+
+`src/lib/push.ts` sends, `src/modules/phone-alerts.ts` decides what is new and words it, and in the
+web app `src/lib/phone-alerts.ts` and `public/sw.js` do the phone's part.
 
 ### Web address renewal
 
@@ -133,7 +153,7 @@ DATABASE_URL=pglite://./.data/restore-test \
 ```
 
 Restore only loads into an empty database (a new Render database, or a local PGlite folder as
-above), so it can never overwrite live data. Practise it once a month. Use the same
+above), so it can never overwrite live data. Phones that get notifications are left out of backups, so a practice copy never sends any. Practise it once a month. Use the same
 `APP_KEY` the backup was made with, and keep a copy of that key away from the server: **without it
 a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 
@@ -152,6 +172,7 @@ a backup cannot be opened**. Older, unencrypted `.json.gz` files still restore.
 - Search engines are asked not to list the site: a `noindex` tag on every page and a header on the site and the API. `robots.txt` blocks nothing on purpose, because a search engine has to open a page to read the tag.
 - Secrets: Argon2id (19 MiB, 2 passes). Session and device cookies are random 256-bit tokens, httpOnly, SameSite=Lax, and in production Secure with the `__Host-` prefix; only their SHA-256 is stored. Authenticator secrets are encrypted with AES-256-GCM using `APP_KEY`.
 - Sessions end after the clinic's idle time (Settings, default 30 minutes) or 12 hours, on sign-out, and when the person is disabled, reset or changes their PIN or password (other sessions). The web app signs its own screen out after the same idle time, so records do not stay on an unattended computer.
+- The server only ever sends notifications to the four browser makers' own addresses, whatever address a browser hands in, so it cannot be used to reach anything inside the host's network.
 - Requests that change data must come from the web app's own address (Origin check; one without an Origin is refused), plus CORS and Helmet headers.
 - Every reply is parsed with the contract before it leaves, so a hash or secret can never be sent by mistake; the audit log drops any field that looks like a secret.
 - The audit log and stock ledger cannot be changed or deleted by the app or by ordinary database commands. Someone with the database owner's password could still switch those rules off, so keep `DATABASE_URL` private.

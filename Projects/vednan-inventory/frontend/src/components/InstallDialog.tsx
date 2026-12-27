@@ -1,10 +1,10 @@
 /** Puts the app on this phone or computer, or on an iPhone says where to tap. */
-import { Share, SquarePlus } from 'lucide-react';
+import { BellRing, Share, SquarePlus } from 'lucide-react';
 import { useInstall } from '../lib/install.ts';
 import { Modal } from './ui/form.tsx';
 import { LogoMark } from './ui/Logo.tsx';
 
-export function InstallDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function InstallDialog({ open, onClose, forAlerts }: { open: boolean; onClose: () => void; /** Opened from the bell: also say what comes after installing. */ forAlerts?: boolean }) {
   const { steps, ask } = useInstall();
   return (
     <Modal
@@ -47,6 +47,14 @@ export function InstallDialog({ open, onClose }: { open: boolean; onClose: () =>
               Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
             </span>
           </li>
+          {forAlerts && (
+            <li className="flex gap-3">
+              <BellRing className="text-muted size-5 shrink-0" strokeWidth={1.6} />
+              <span>
+                Open Vednan from its <strong>new icon</strong>, sign in, tap the bell and switch the notifications on.
+              </span>
+            </li>
+          )}
         </ol>
       )}
     </Modal>

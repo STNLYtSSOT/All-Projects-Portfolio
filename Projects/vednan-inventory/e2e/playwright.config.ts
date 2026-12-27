@@ -26,7 +26,8 @@ export default defineConfig({
     trace: 'off',
     locale: 'en-GB',
     timezoneId: 'Africa/Accra',
-    launchOptions: process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
+    // The whole browser: the smaller one Playwright takes by itself has no notifications.
+    ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : { channel: 'chromium' }),
   },
   projects: [
     { name: 'sign-in', testMatch: /sign-in\.setup\.ts/ },

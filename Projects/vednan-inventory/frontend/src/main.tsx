@@ -13,6 +13,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { isApiError } from './lib/api.ts';
 import { listenForInstall } from './lib/install.ts';
+import { listenForNotifications } from './lib/phone-alerts.ts';
 import { sessionKey } from './lib/session.tsx';
 import { router } from './router.tsx';
 
@@ -33,6 +34,7 @@ queryClient.getQueryCache().subscribe((event) => {
 });
 
 listenForInstall();
+listenForNotifications((page) => void router.navigate(page));
 
 async function boot() {
   if (import.meta.env.VITE_USE_MOCKS === 'true') {
