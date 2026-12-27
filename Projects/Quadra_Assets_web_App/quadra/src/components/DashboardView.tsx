@@ -10,6 +10,7 @@ interface DashboardViewProps {
   activeCurrency: CurrencyCode;
   setActiveCurrency: (curr: CurrencyCode) => void;
   formatGlobalValue: (ghsAmount: number) => string;
+  permissionTier: string;
   onNavigateToStats: () => void;
 }
 
@@ -24,7 +25,7 @@ const toActivityType = (entryType: string): RecentActivity['type'] =>
 const newestFirst = <T,>(rows: T[], dateOf: (row: T) => string): T[] =>
   [...rows].sort((a, b) => new Date(dateOf(b)).getTime() - new Date(dateOf(a)).getTime());
 
-export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, onNavigateToStats }: DashboardViewProps) {
+export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, permissionTier, onNavigateToStats }: DashboardViewProps) {
   const [metrics, setMetrics] = useState({ totalAssets: 0, liabilities: 0, duesCollected: 0, portfolioWorth: 0 });
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,11 +43,17 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         setLoading(true);
         setHasLoadError(false);
         // 1. Fetch data concurrently across all relevant operational tables
-        const [ledgerRes, duesRes, portfolioRes] = await Promise.all([
+        // Staff see the dues total for the whole group; a General Member
+        // sees only what they have paid themselves.
+        const seesGroupTotals = permissionTier !== 'General Member';
+        const [ledgerRes, duesRes, portfolioRes, duesTotalsRes] = await Promise.all([
           supabase.from('company_ledgers').select('*'),
           supabase.from('member_dues_ledgers').select('*'),
-          supabase.from('investment_portfolios').select('*')
+          supabase.from('investment_portfolios').select('*'),
+          seesGroupTotals ? supabase.rpc('get_dues_totals') : Promise.resolve({ data: null, error: null })
         ]);
+        const loadError = ledgerRes.error || duesRes.error || portfolioRes.error || duesTotalsRes.error;
+        if (loadError) throw loadError;
 
         const ledgers = ledgerRes.data || [];
         const dues = duesRes.data || [];
@@ -55,7 +62,10 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         // 2. Perform aggregate math using the consistent GHS base numbers
         const capitalGhs = ledgers.filter(l => l.entry_type === 'capital').reduce((sum, item) => sum + Number(item.amount_in_ghs || 0), 0);
         const liabilitiesGhs = ledgers.filter(l => l.entry_type === 'liabilities').reduce((sum, item) => sum + Number(item.amount_in_ghs || 0), 0);
-        const duesPaidGhs = dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
+        const duesTotals = Array.isArray(duesTotalsRes.data) ? duesTotalsRes.data[0] : duesTotalsRes.data;
+        const duesPaidGhs = seesGroupTotals
+          ? Number(duesTotals?.collected_ghs ?? 0)
+          : dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
         const portfolioValuationGhs = portfolios.reduce((sum, item) => sum + Number(item.current_valuation_ghs || 0), 0);
 
         setMetrics({
@@ -85,7 +95,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
     };
 
     aggregateRealtimeDatabaseMetrics();
-  }, [triggerToast]);
+  }, [triggerToast, permissionTier]);
 
   const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
   const rowText = isDarkMode ? 'text-slate-200' : 'text-slate-800';

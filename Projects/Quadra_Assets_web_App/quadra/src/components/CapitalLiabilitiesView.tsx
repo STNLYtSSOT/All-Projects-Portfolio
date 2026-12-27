@@ -9,6 +9,7 @@ interface CapitalLiabilitiesProps {
   isDarkMode: boolean;
   activeCurrency: CurrencyCode;
   setActiveCurrency: (curr: CurrencyCode) => void;
+  permissionTier: string;
 }
 
 interface LedgerItem {
@@ -22,7 +23,9 @@ interface LedgerItem {
   status: 'Completed' | 'Pending';
 }
 
-    export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency }: CapitalLiabilitiesProps) {
+    export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: CapitalLiabilitiesProps) {
+  // Only the finance team adds entries; the database enforces the same rule.
+  const canAddEntries = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
   const [ledgerEntries, setLedgerEntries] = useState<LedgerItem[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -188,12 +191,12 @@ interface LedgerItem {
         <div className="flex items-center gap-2 self-start xl:self-center">
           {/* Currency Toggle Buttons Grid Row */}
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
-          <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel Log' : '+ Add Transaction Record'}</button>
+          {canAddEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel Log' : '+ Add Transaction Record'}</button>}
         </div>
       </div>
 
       {/* Conditionally rendered Data Collection Entry Deck Panel */}
-      {showAddForm && (
+      {showAddForm && canAddEntries && (
         <form onSubmit={handleLogTransaction} className={`p-5 rounded-2xl border space-y-4 max-w-2xl ${containerBg}`}>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Institutional Ledger Logging Hub</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">

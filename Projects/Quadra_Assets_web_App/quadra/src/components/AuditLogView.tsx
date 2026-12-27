@@ -21,9 +21,13 @@ const PAGE_SIZE = 25;
 const ACTION_LABELS: Record<string, string> = {
   dues_logged: 'Dues Logged',
   dues_removed: 'Dues Removed',
+  dues_corrected: 'Dues Corrected',
   portfolio_logged: 'Portfolio Logged',
   document_uploaded: 'Document Uploaded',
+  ledger_added: 'Ledger Entry Added',
   ledger_updated: 'Ledger Updated',
+  member_role_changed: 'Role Changed',
+  member_status_changed: 'Status Changed',
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
   account_deleted: 'Account Deleted',
@@ -99,6 +103,36 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
         fields: [
           ['Amount removed', ghs(details.amount_paid_ghs)],
           ...(month ? ([['Payment month', month]] as [string, string][]) : []),
+        ],
+      };
+
+    case 'dues_corrected': {
+      const oldMonth = formatMonth(details.old_month) ?? 'Not set';
+      const newMonth = formatMonth(details.new_month) ?? 'Not set';
+      return {
+        summary: `Corrected from ${ghs(details.old_amount)} to ${ghs(details.new_amount)}`,
+        fields: [
+          ['Amount', `${ghs(details.old_amount)} → ${ghs(details.new_amount)}`],
+          ...(oldMonth !== newMonth ? ([['Payment month', `${oldMonth} → ${newMonth}`]] as [string, string][]) : []),
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'member_role_changed':
+    case 'member_status_changed':
+      return {
+        summary: `${humanizeValue(details.from)} → ${humanizeValue(details.to)}`,
+        fields: [['Previously', humanizeValue(details.from)], ['Now', humanizeValue(details.to)]],
+      };
+
+    case 'ledger_added':
+      return {
+        summary: `${humanizeKey(String(details.entry_type ?? 'ledger'))} entry, ${ghs(details.amount_in_ghs)}`,
+        fields: [
+          ['Category', humanizeValue(details.category)],
+          ['Amount', ghs(details.amount_in_ghs)],
+          ['Status', humanizeValue(details.status)],
         ],
       };
 
