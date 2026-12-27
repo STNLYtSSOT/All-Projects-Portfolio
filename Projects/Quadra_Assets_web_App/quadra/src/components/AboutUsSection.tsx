@@ -1,8 +1,25 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '../supabaseClient';
+
 interface AboutUsProps {
   isDarkMode: boolean;
 }
 
 export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
+  // Live total from the company's own records, in cedis. The database hands
+  // signed-out visitors this one number and nothing else. Until it loads, or
+  // if it can't, no figure is shown.
+  const [totalAssetsGhs, setTotalAssetsGhs] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    supabase.rpc('get_public_total_assets').then(({ data, error }) => {
+      const total = Number(data);
+      if (error) console.error('Total assets could not be loaded:', error);
+      else if (!cancelled && total > 0) setTotalAssetsGhs(total);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   const pillars = [
     { title: 'Dual-Horizon Vision', val: '01', desc: 'We uniquely combine hands-on local market intelligence in Ghana with an active, unyielding pulse on global financial shifts.' },
     { title: 'Venture Capital Velocity', val: '02', desc: 'Driving predictive interest curves and high-yield asset class generation with minimal downside risk exposure.' },
@@ -47,17 +64,12 @@ export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
               resources—and elite digital financial strategies, including global stocks and
               advanced market portfolios
             </p>
-            <div className="pt-4 flex items-center gap-6">
-              <div>
-                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>5</p>
-                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Founders</p>
+            {totalAssetsGhs !== null && (
+              <div className="pt-4">
+                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>GH₵{totalAssetsGhs.toLocaleString('en-GH')}</p>
+                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Total Assets</p>
               </div>
-              <div className={`w-px h-8 ${isDarkMode ? 'bg-slate-800' : 'bg-slate-300'}`} />
-              <div>
-                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>4</p>
-                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Investment Sectors</p>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Right Column: Interactive Philosophy Cards Stack */}
