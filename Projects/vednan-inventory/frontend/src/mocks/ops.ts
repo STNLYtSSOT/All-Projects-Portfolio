@@ -267,14 +267,14 @@ function writeLines(ctx: Ctx, invoiceId: string, register: Register, lines: Crea
   return addMoney('0', ...rows.map((r) => r.lineTotal));
 }
 
+/** The server's rule (numberTaken in purchasing.ts): unique per supplier, and among services. */
+export const numberTaken = (db: MockDb, register: Register, supplierId: string | null, invoiceNo: string, exceptId?: string) =>
+  (!!supplierId || register === 'service') &&
+  db.invoices.some((i) => i.id !== exceptId && (supplierId ? i.supplierId === supplierId : i.register === 'service') && i.invoiceNo?.toLowerCase() === invoiceNo.toLowerCase() && i.status !== 'voided');
+
 export function createInvoice(ctx: Ctx, input: Omit<CreateInvoiceParsed, 'lumpSum'> & { lumpSum?: boolean }): InvoiceRow {
   if (input.supplierId) find(ctx.db.suppliers, input.supplierId, 'Supplier');
-  if (
-    input.invoiceNo &&
-    ctx.db.invoices.some(
-      (i) => i.supplierId === (input.supplierId ?? null) && i.invoiceNo?.toLowerCase() === input.invoiceNo?.toLowerCase() && i.status !== 'voided',
-    )
-  )
+  if (input.invoiceNo && numberTaken(ctx.db, input.register, input.supplierId ?? null, input.invoiceNo))
     throw new MockApiError('CONFLICT', 409, input.register === 'service' ? 'Another entry already has that reference' : 'This supplier already has an invoice with that number', {
       invoiceNo: ['Already recorded'],
     });
@@ -400,7 +400,7 @@ export function deleteInvoice(ctx: Ctx, id: string, reason: string) {
 export function restoreInvoice(ctx: Ctx, id: string) {
   const inv = find(ctx.db.invoices, id, 'Invoice');
   if (inv.status !== 'voided') throw invalidState('This entry is not deleted');
-  if (inv.invoiceNo && ctx.db.invoices.some((i) => i.supplierId === inv.supplierId && i.invoiceNo?.toLowerCase() === inv.invoiceNo?.toLowerCase() && i.status !== 'voided'))
+  if (inv.invoiceNo && numberTaken(ctx.db, inv.register, inv.supplierId, inv.invoiceNo))
     throw new MockApiError('CONFLICT', 409, `Invoice ${inv.invoiceNo} has been entered again for this supplier, so this one cannot be restored`);
   const at = inv.voidedAt;
   const payments = ctx.db.payments.filter((p) => p.invoiceId === id && p.status === 'voided' && p.voidedAt === at);
