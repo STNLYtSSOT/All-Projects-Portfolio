@@ -147,8 +147,8 @@ interface FinancialStatementLine {
       {/* View Header Section */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className={`text-xl font-bold tracking-tight ${strongText}`}>Financial Balance Sheet Statement</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Generate, audit, and export real-time statements showing accounting equilibrium (Assets = Liabilities + Equity).</p>
+          <h2 className={`text-2xl font-bold tracking-tight ${strongText}`}>Balance sheet</h2>
+          <p className="text-sm text-soft mt-1">What the company holds, set against what it owes and its equity.</p>
         </div>
         
         <div className="flex items-center gap-3 self-start xl:self-center">
@@ -161,9 +161,9 @@ interface FinancialStatementLine {
             className="px-5 py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-semibold shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 transform active:scale-95"
           >
             {isGenerating ? (
-              <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Compiling...</>
+              <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating...</>
             ) : (
-              <><svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>Generate Statement</>
+              <><svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>Generate statement</>
             )}
           </button>
         </div>
@@ -187,7 +187,7 @@ interface FinancialStatementLine {
           {/* Core Balance Sheet Matrix Document layout container */}
           <div className={`p-6 md:p-8 rounded-3xl border space-y-8 ${containerBg}`}>
             <div className={`text-center border-b ${dividerBorder} pb-6`}>
-              <h3 className={`text-base font-bold tracking-tight ${strongText}`}>Quadra Assets Corp Statement of Financial Position</h3>
+              <h3 className={`text-base font-bold tracking-tight ${strongText}`}>Statement of financial position</h3>
               <p className="text-2xs text-slate-500 mt-1">Values computed in real-time across company asset registers.</p>
             </div>
 
@@ -252,7 +252,7 @@ interface FinancialStatementLine {
         /* Empty State */
         <div className={`p-16 text-center rounded-3xl border border-dashed ${isDarkMode ? 'border-slate-700/60' : 'border-slate-300'} ${containerBg}`}>
           <div className="w-12 h-12 rounded-2xl bg-indigo-600/10 text-indigo-400 flex items-center justify-center mx-auto mb-4"><svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg></div>
-          <h3 className={`text-sm font-bold ${strongText}`}>No Statement Compiled</h3>
+          <h3 className={`text-base font-bold ${strongText}`}>No statement yet</h3>
         </div>
       )}
     </div>

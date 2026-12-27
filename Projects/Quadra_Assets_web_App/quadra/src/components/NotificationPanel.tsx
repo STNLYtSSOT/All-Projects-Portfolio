@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Icon, { type IconName } from './Icon';
 import type { NotificationRow } from './useNotifications';
 
 interface NotificationPanelProps {
@@ -12,15 +13,15 @@ interface NotificationPanelProps {
   onClose: () => void;
 }
 
-const CATEGORY_META: Record<string, { icon: string; color: string; action: string }> = {
-  dues_logged: { icon: '💰', color: 'text-emerald-400', action: 'View dues' },
-  dues_removed: { icon: '↩️', color: 'text-amber-400', action: 'View dues' },
-  portfolio_logged: { icon: '📈', color: 'text-sky-400', action: 'View portfolio' },
-  document_uploaded: { icon: '📄', color: 'text-indigo-400', action: 'View document' },
-  document_deleted: { icon: '🗑️', color: 'text-rose-400', action: 'View archive' },
-  ledger_updated: { icon: '📊', color: 'text-purple-400', action: 'View ledger' },
-  member_removed: { icon: '🚫', color: 'text-rose-400', action: 'View members' },
-  new_message: { icon: '💬', color: 'text-cyan-400', action: 'Open conversation' },
+const CATEGORY_META: Record<string, { icon: IconName; color: string; action: string }> = {
+  dues_logged: { icon: 'card', color: 'text-emerald-400', action: 'View dues' },
+  dues_removed: { icon: 'undo', color: 'text-amber-400', action: 'View dues' },
+  portfolio_logged: { icon: 'trend', color: 'text-sky-400', action: 'View portfolio' },
+  document_uploaded: { icon: 'document', color: 'text-indigo-400', action: 'View document' },
+  document_deleted: { icon: 'trash', color: 'text-rose-400', action: 'View archive' },
+  ledger_updated: { icon: 'bars', color: 'text-sky-400', action: 'View ledger' },
+  member_removed: { icon: 'remove', color: 'text-rose-400', action: 'View members' },
+  new_message: { icon: 'message', color: 'text-cyan-400', action: 'Open conversation' },
 };
 
 function formatRelativeTime(isoDate: string, nowMs: number): string {
@@ -60,7 +61,7 @@ export default function NotificationPanel({
               Mark all read
             </button>
           )}
-          <button type="button" onClick={onClose} aria-label="Close notifications" className="text-slate-500 hover:text-slate-300 cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="Close notifications" className="text-slate-500 hover:text-ink cursor-pointer">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
@@ -74,7 +75,7 @@ export default function NotificationPanel({
         ) : (
           <div className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
             {notifications.map((n) => {
-              const meta = CATEGORY_META[n.category] || { icon: '🔔', color: 'text-slate-400', action: 'View' };
+              const meta = CATEGORY_META[n.category] || { icon: 'bell' as const, color: 'text-slate-400', action: 'View' };
               return (
                 <button
                   type="button"
@@ -82,12 +83,12 @@ export default function NotificationPanel({
                   onClick={() => handleSelect(n)}
                   className={`w-full text-left flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors ${!n.is_read ? (isDarkMode ? 'bg-indigo-500/5 hover:bg-indigo-500/10' : 'bg-indigo-50 hover:bg-indigo-100') : 'hover:bg-slate-500/5'}`}
                 >
-                  <span className={`text-base shrink-0 ${meta.color}`}>{meta.icon}</span>
+                  <span className={`w-8 h-8 rounded-xl bg-raised grid place-items-center shrink-0 ${meta.color}`}><Icon name={meta.icon} /></span>
                   <div className="min-w-0 flex-1">
                     <p className={`text-xs leading-relaxed wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'} ${!n.is_read ? 'font-semibold' : ''}`}>{n.message}</p>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="text-2xs text-slate-500">{formatRelativeTime(n.created_at, nowMs)}</span>
-                      <span className="text-2xs font-semibold text-indigo-400">{meta.action} →</span>
+                      <span className="text-2xs font-semibold text-indigo-400">{meta.action}</span>
                     </div>
                   </div>
                   {!n.is_read && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0 mt-1" />}

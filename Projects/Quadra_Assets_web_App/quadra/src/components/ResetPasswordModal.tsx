@@ -51,10 +51,10 @@ function StepIndicator({ labels, current }: { labels: string[]; current: number 
         return (
           <div key={label} className="flex items-center gap-2">
             {i > 0 && <span className={`w-5 border-t ${done || active ? 'border-emerald-500/40' : 'border-slate-700'}`} />}
-            <span className={`text-2xs font-black font-mono px-2 py-0.5 rounded-md border ${chipClass}`}>
+            <span className={`text-[10px] font-black font-mono px-2 py-0.5 rounded-md border ${chipClass}`}>
               {done ? '✓' : String(i + 1).padStart(2, '0')}
             </span>
-            <span className={`text-2xs font-semibold ${done ? 'text-slate-400' : active ? 'text-slate-300' : 'text-slate-500'}`}>{label}</span>
+            <span className={`text-[10px] font-semibold ${done ? 'text-slate-400' : active ? 'text-slate-300' : 'text-slate-500'}`}>{label}</span>
           </div>
         );
       })}
@@ -86,7 +86,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
   const selectedDevice = devices.find((d) => d.id === selectedFactorId);
 
   const inputClass =
-    'w-full px-4 py-3 pr-11 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm bg-raised border-slate-800 text-white';
+    'w-full px-4 py-3 pr-11 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm bg-[#161C2A] border-slate-800 text-white';
 
   const stepLabels = requiresVerify ? ['Verify', 'New password', 'Done'] : ['New password', 'Done'];
   const stepIndex =
@@ -233,7 +233,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
   return (
     <div className="fixed inset-0 z-60 overflow-y-auto bg-black/70 backdrop-blur-md">
       <div className="flex min-h-full items-center justify-center p-4">
-        <div data-theme="dark" className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in">
+        <div className="relative w-full max-w-md rounded-3xl shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in">
 
           {step === 'checking' && (
             <div className="py-10">
@@ -250,6 +250,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                 <svg className="w-9 h-9 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
                 </svg>
+                <span className="absolute inset-0 rounded-2xl border border-sky-400/30 animate-ping opacity-40" />
               </div>
 
               <h2 className="text-2xl font-extrabold tracking-tight mb-2">Verify it's you</h2>
@@ -262,7 +263,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
 
                 {devices.length > 1 && (
                   <div className="text-center">
-                    <p className="text-2xs text-slate-500">
+                    <p className="text-[11px] text-slate-500">
                       Verifying with{' '}
                       <span className="font-semibold text-slate-300">{selectedDevice ? displayName(selectedDevice.name) : 'your authenticator'}</span>
                     </p>
@@ -270,7 +271,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                       type="button"
                       onClick={() => setShowPicker((prev) => !prev)}
                       disabled={loading}
-                      className="mt-1 text-2xs font-semibold text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
+                      className="mt-1 text-[11px] font-semibold text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
                     >
                       {showPicker ? 'Hide devices' : 'Use a different device'}
                     </button>
@@ -285,7 +286,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                               type="button"
                               onClick={() => handlePickDevice(device.id)}
                               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs transition-colors cursor-pointer ${
-                                isSelected ? 'border-sky-500 bg-sky-500/10' : 'border-slate-800 bg-raised hover:border-slate-700'
+                                isSelected ? 'border-sky-500 bg-sky-500/10' : 'border-slate-800 bg-[#161C2A] hover:border-slate-700'
                               }`}
                             >
                               <span className="font-semibold text-slate-200 truncate">{displayName(device.name)}</span>
@@ -310,7 +311,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                   autoFocus
                   required
-                  className="w-full text-center tracking-widest text-base font-black px-4 py-3 rounded-xl border focus:outline-hidden focus:border-sky-500/80 bg-raised text-white border-slate-800"
+                  className="w-full text-center tracking-widest text-base font-black px-4 py-3 rounded-xl border focus:outline-hidden focus:border-sky-500/80 bg-[#161C2A] text-white border-slate-800"
                 />
 
                 <button
@@ -340,6 +341,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                 <svg className="w-9 h-9 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
                 </svg>
+                <span className="absolute inset-0 rounded-2xl border border-sky-400/30 animate-ping opacity-40" />
               </div>
 
               <h2 className="text-2xl font-extrabold tracking-tight mb-2">Set a new password</h2>
@@ -385,7 +387,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                           <span key={i} className={`h-1 flex-1 rounded-full transition-colors ${i < strength ? STRENGTH_BAR[strength] : 'bg-slate-800'}`} />
                         ))}
                       </div>
-                      <p className={`text-2xs font-semibold mt-1 ${STRENGTH_TEXT[strength]}`}>{STRENGTH_LABELS[strength]}</p>
+                      <p className={`text-[10px] font-semibold mt-1 ${STRENGTH_TEXT[strength]}`}>{STRENGTH_LABELS[strength]}</p>
                     </div>
                   )}
                 </div>
@@ -445,6 +447,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                 <svg className="w-9 h-9 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
+                <span className="absolute inset-0 rounded-2xl border border-emerald-400/30 animate-ping opacity-40" />
               </div>
 
               <h2 className="text-2xl font-extrabold tracking-tight mb-2">Password updated</h2>
@@ -461,7 +464,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                   { step: '03', text: 'Sign in with your new password' },
                 ].map(({ step: s, text }) => (
                   <div key={s} className="flex items-center gap-3">
-                    <span className="text-2xs font-black font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">{s}</span>
+                    <span className="text-[10px] font-black font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">{s}</span>
                     <p className="text-xs text-slate-300">{text}</p>
                   </div>
                 ))}

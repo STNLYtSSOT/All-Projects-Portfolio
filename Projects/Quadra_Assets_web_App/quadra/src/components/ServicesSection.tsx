@@ -1,48 +1,69 @@
-import { SectorScene, type Sector } from './SectorScenes';
+interface ServicesSectionProps {
+  isDarkMode: boolean;
+}
 
-const SERVICES: { sector: Sector; title: string; desc: string }[] = [
-  {
-    sector: 'agriculture',
-    title: 'Strategic agricultural investments',
-    desc: 'We direct capital into high-yield, sustainable agricultural projects. By diversifying across the agribusiness value chain, we build on the sector that drives Africa’s real economic growth.',
-  },
-  {
-    sector: 'equities',
-    title: 'Global equities and stock portfolios',
-    desc: 'We look beyond borders to build resilient wealth. Our team tracks and participates in international equity markets, allocating to strong global corporations to shield capital against inflation and local currency volatility.',
-  },
-  {
-    sector: 'minerals',
-    title: 'Mineral resource allocations',
-    desc: 'We hedge portfolios with tangible commodities. Positioned within West Africa’s prominent mining landscape, we evaluate and channel resources into certified mineral opportunities.',
-  },
-  {
-    sector: 'markets',
-    title: 'Financial market trading and management',
-    desc: 'We use macroeconomic research to deploy capital into liquid financial instruments. Our technical and fundamental approach positions assets for both short and long-term market movements.',
-  },
-];
+export default function ServicesSection({ isDarkMode }: ServicesSectionProps) {
+  const corporateServices = [
+    {
+      title: 'Strategic Agricultural Investments',
+      desc: 'We actively direct capital into high-yield, sustainable agricultural projects. By diversifying across multiple facets of the agribusiness value chain, we capitalize on the foundational sector driving Africans real economic growth.',
+      icon: '🌾',
+    },
+    {
+      title: 'Global Equities & Stock Portfolios',
+      desc: 'We look beyond borders to build resilient wealth. Our team actively tracks and participates in international equity markets, allocating assets into strong global corporations to shield your capital against inflation and local currency volatility (pp. 1-2).',
+      icon: '📈',
+    },
+    {
+      title: 'Mineral Resource Allocations',
+      desc: 'We hedge portfolios using timeless tangible commodities. Positioned safely within West Africa’s prominent mining landscape, we systematically evaluate and channel resources into secure, certified rare mineral resource value opportunities.',
+      icon: '💎',
+    },
+    {
+      title: 'Financial Market Trading & Management',
+      desc: 'We leverage rigorous macroeconomic research to deploy capital into liquid financial market instruments. Our technical and fundamental approach ensures optimized asset positioning to capture short and long-term market efficiencies (p. 1).',
+      icon: '📊',
+    },
+  ];
 
-export default function ServicesSection() {
+  const sectionBg = isDarkMode ? 'bg-transparent text-white' : 'bg-transparent text-slate-900';
+  const cardBg = isDarkMode ? 'bg-slate-950/40 border-slate-800/80 backdrop-blur-xs' : 'bg-white border-slate-200 shadow-xs';
+
   return (
-    <section id="services" className="py-16 sm:py-24">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight max-w-2xl text-balance">Four sectors, one portfolio</h2>
-        <p className="mt-4 text-base text-soft max-w-xl leading-relaxed">
-          Built for private capital that needs a stable ledger across emerging African markets and global finance.
-        </p>
+    <section id="services" className={`w-full py-24 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-200'} ${sectionBg}`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-left animate-fade-in">
+        
+        {/* Section Headline */}
+        <div className="max-w-3xl mb-16">
+          <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-cyan-400 bg-cyan-400/5 border border-cyan-500/10 px-3 py-1 rounded-full">
+            Core Competencies
+          </span>
+          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mt-4">
+              Cross-Market Portfolio Command & <span className="bg-linear-to-r from-sky-400 to-cyan-400 bg-clip-text text-transparent">Strategic Analytics Frameworks</span>
+          </h2>
+          <p className="text-sm text-slate-400 mt-3 max-w-xl leading-relaxed">
+            Engineered specifically for sovereign and private capital requiring absolute ledger stability across emerging African markets and global financial frameworks.
+          </p>
+        </div>
 
-        <div className="mt-10 sm:mt-14 grid md:grid-cols-2 gap-5">
-          {SERVICES.map(({ sector, title, desc }) => (
-            <article key={sector} className="rounded-2xl overflow-hidden bg-surface border border-line sm:flex">
-              <SectorScene sector={sector} className="w-full sm:w-2/5 aspect-4/3 sm:aspect-auto shrink-0" />
-              <div className="p-6 min-w-0">
-                <h3 className="text-lg font-bold">{title}</h3>
-                <p className="mt-2 text-sm text-soft leading-relaxed">{desc}</p>
+        {/* Dynamic Service Presentation Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {corporateServices.map((service, index) => (
+            <div key={index} className={`p-6 rounded-2xl border transition-all duration-300 hover:scale-[1.005] group ${cardBg}`}>
+              <div className="flex gap-4 items-start">
+                {/* Micro-Icon Wrapper Box with Hover Glow Effect */}
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/5 flex items-center justify-center text-lg border border-cyan-500/10 shrink-0 group-hover:border-cyan-400/40 transition-colors">
+                  {service.icon}
+                </div>
+                <div className="space-y-1">
+                  <h3 className={`text-base font-bold group-hover:text-cyan-400 transition-colors ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>{service.title}</h3>
+                  <p className="text-xs text-slate-400 leading-relaxed pt-1">{service.desc}</p>
+                </div>
               </div>
-            </article>
+            </div>
           ))}
         </div>
+
       </div>
     </section>
   );

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates, areRatesStale, RATES_ATTRIBUTION_URL } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
+import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg, getInnerBg } from '../lib/theme';
 
 export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
@@ -136,7 +137,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const largestHolding = Math.max(...holdings.map(h => h.val), 1);
 
     if (isLoading) {
-    return <div className="text-center py-12 text-xs text-slate-500">Loading your stats...</div>;
+    return <ViewSkeleton label="Loading stats" />;
   }
 
   if (hasLoadError) {
@@ -162,13 +163,13 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       {/* 1. Header Navigation Context with Currency Selectors */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className={`text-xl font-bold tracking-tight ${strongText}`}>Financial Intelligence Hub</h2>
-          <p className="text-xs text-slate-400 mt-0.5">What the company holds, what it owes, and how dues are coming in.</p>
+          <h2 className={`text-2xl font-bold tracking-tight ${strongText}`}>Company figures</h2>
+          <p className="text-sm text-soft mt-1">What the company holds, what it owes, and how dues are coming in.</p>
           {/* Rate transparency: never leave the user guessing whether
               the figures they're reading reflect live rates. */}
           {isUsingFallbackRates() ? (
             <p className="text-2xs text-amber-400 mt-1.5">
-              ⚠ Live exchange rates unavailable — showing fallback rates. Converted values may be out of date.
+              Live exchange rates unavailable — showing fallback rates. Converted values may be out of date.
             </p>
           ) : getRatesFetchedAt() && (
             <p className="text-2xs text-slate-500 mt-1.5">
@@ -216,7 +217,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       {/* 3. Operational Grid Row Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
-          <h3 className={`text-sm font-bold mb-1 ${strongText}`}>Held and owed</h3><p className="text-2xs text-slate-500 mb-4">Bars are drawn to the same scale.</p>
+          <h3 className={`text-base font-bold mb-1 ${strongText}`}>Held and owed</h3><p className="text-2xs text-slate-500 mb-4">Bars are drawn to the same scale.</p>
           <div className="space-y-4">
             {holdings.map(h => (
               <div key={h.label} className="space-y-1.5">
@@ -229,7 +230,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
 
         <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
           <div className="flex items-center justify-between mb-1">
-            <h3 className={`text-sm font-bold ${strongText}`}>Quarterly Dues Collection</h3>
+            <h3 className={`text-base font-bold ${strongText}`}>Dues collected by quarter</h3>
             {quarterlyDues.length >= 2 && (() => {
               const latest = quarterlyDues[quarterlyDues.length - 1].totalGhs;
               const prior = quarterlyDues[quarterlyDues.length - 2].totalGhs;
@@ -267,7 +268,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       
       {/* 4. Asset Concentration Risk Profile Block */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <div><h3 className={`text-sm font-bold ${strongText}`}>Asset Concentration Risk Profiles</h3><p className="text-2xs text-slate-400 mt-0.5">Monitor asset exposure balance to safeguard operational liquidity.</p></div>
+        <div><h3 className={`text-base font-bold ${strongText}`}>Where the portfolio sits</h3><p className="text-2xs text-slate-400 mt-0.5">Share of the portfolio in each asset class.</p></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mt-5">
           {assetAllocation.map((risk) => {
             const { level, statusColor } = getRiskLevel(risk.exposurePercent);

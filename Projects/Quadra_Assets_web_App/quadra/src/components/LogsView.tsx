@@ -100,12 +100,12 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
   const canManage = (item: DocumentItem) => isAdmin || (!!item.uploaded_by && item.uploaded_by === currentUserId);
 
   const headingInfo = type === 'minutes' ? {
-    title: 'Board Meeting Minutes',
-    subtitle: 'Browse official corporate assembly records, resolutions, and general secretary minutes logs.',
+    title: 'Minutes',
+    subtitle: 'Minutes and resolutions from board meetings.',
     notePlaceholder: 'e.g., 6 Directors present'
   } : {
-    title: 'Corporate Records & Document Archives',
-    subtitle: 'Access historical balance sheet statements, regulatory fillings, and audit logs.',
+    title: 'Documents',
+    subtitle: 'Past balance sheets, regulatory filings and audit records.',
     notePlaceholder: 'e.g., Audited by Deloitte'
   };
 
@@ -373,7 +373,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
           </span>
           <span className="text-2xs text-slate-500 font-medium">{item.meta_details}</span>
         </div>
-        <h3 className={`text-sm font-bold pt-1 wrap-break-word ${titleText}`}>{item.title}</h3>
+        <h3 className={`text-base font-bold pt-1 wrap-break-word ${titleText}`}>{item.title}</h3>
         <p className="text-2xs text-slate-400 wrap-break-word">{item.additional_info}</p>
         {inArchive && (
           <div className="pt-1.5 space-y-0.5">
@@ -463,8 +463,8 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">{inArchiveView ? `Archive · ${headingInfo.title}` : headingInfo.title}</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h2 className="text-2xl font-bold tracking-tight">{inArchiveView ? `Archive · ${headingInfo.title}` : headingInfo.title}</h2>
+          <p className="text-sm text-soft mt-1">
             {inArchiveView
               ? 'Deleted documents are kept here. Restore one to bring it back, exactly as it was.'
               : headingInfo.subtitle}
@@ -491,7 +491,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
 
       {!inArchiveView && showUploadForm && (
         <form onSubmit={handleDocumentUpload} className={`p-5 rounded-2xl border space-y-4 max-w-xl ${containerBg}`}>
-          <h3 className="text-xs font-semibold text-slate-400">File Integration Vault Gateway</h3>
+          <h3 className="text-base font-bold">Upload a document</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input type="text" placeholder="Document Title / Assembly Name" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} className={`px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} required />
             <input type="text" placeholder={headingInfo.notePlaceholder} value={docNote} onChange={(e) => setDocNote(e.target.value)} className={`px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} required />
@@ -535,7 +535,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
         <div className={`fixed inset-0 z-50 overflow-y-auto ${modalOverlay}`}>
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isSavingEdit && setEditingDoc(null)}>
             <form onSubmit={handleSaveEdit} className={`w-full max-w-md p-6 rounded-2xl border space-y-4 ${modalBox}`} onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-xs font-bold text-slate-400">Edit Document</h3>
+              <h3 className="text-base font-bold">Edit Document</h3>
 
               <div className="space-y-1">
                 <label className="text-2xs font-semibold text-slate-400">Title</label>
@@ -548,7 +548,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
               <div className="space-y-1">
                 <label className="text-2xs font-semibold text-slate-400">Category</label>
                 <select value={editCategory} onChange={(e) => setEditCategory(e.target.value as 'minutes' | 'records')} className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`}>
-                  <option value="minutes">Board Meeting Minutes</option>
+                  <option value="minutes">Minutes</option>
                   <option value="records">Corporate Records</option>
                 </select>
               </div>
@@ -572,7 +572,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
         <div className={`fixed inset-0 z-50 overflow-y-auto ${modalOverlay}`}>
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isArchiving && setArchivingDoc(null)}>
             <form onSubmit={handleArchive} className={`w-full max-w-md p-6 rounded-2xl border space-y-4 ${modalBox}`} onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-xs font-bold text-slate-400">Delete Document</h3>
+              <h3 className="text-base font-bold">Delete Document</h3>
               <p className={`text-sm font-bold wrap-break-word ${strongText}`}>{archivingDoc.title}</p>
               <p className="text-xs text-slate-400 leading-relaxed">
                 This moves the document to the archive. Nothing is lost: it disappears from this list, and you (or an Admin) can restore it later. Others are notified, and the Audit Log records who did it.

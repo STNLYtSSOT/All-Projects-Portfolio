@@ -205,8 +205,8 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           {/* Typography Fixed for Dark Mode */}
-          <h2 className={`text-xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>User Directories</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Manage access control levels, and approve waiting room applications.</p>
+          <h2 className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Members</h2>
+          <p className="text-sm text-soft mt-1">Approve applications and set what each member can do.</p>
         </div>
       </div>
       <div className={`inline-flex p-1 rounded-xl border ${isDarkMode ? 'bg-raised border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
@@ -231,7 +231,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
       {activeSection === 'members' && (
         <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-            <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Workspace Access Logs</h3>
+            <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>All members</h3>
             <input 
               type="text" 
               placeholder="Filter members by name..." 
@@ -256,7 +256,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                   <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">No members found.</td></tr>
                 )}
                 {isLoading && members.length === 0 && (
-                  <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">Syncing active institutional user registry...</td></tr>
+                  <tr><td colSpan={4} className="py-8 text-center text-xs text-slate-500">Loading members...</td></tr>
                 )}
                 {members.map((member) => (
                   <tr key={member.id} className="hover:bg-slate-500/5 transition-colors group">
@@ -292,7 +292,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               <p className="py-6 text-center text-xs text-slate-500">No members found.</p>
             )}
             {isLoading && members.length === 0 && (
-              <p className="py-6 text-center text-xs text-slate-500">Syncing active institutional user registry...</p>
+              <p className="py-6 text-center text-xs text-slate-500">Loading members...</p>
             )}
             {members.map((member) => (
               <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
@@ -356,7 +356,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => setEditingUser(null)}>
             <form onSubmit={handleUpdateUser} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
-              <h3 className="text-xs font-bold text-slate-400">Modify User Clearance</h3>
+              <h3 className="text-base font-bold">Manage access</h3>
               <p className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{editingUser.full_name}</p>
               
               <div className="space-y-3">
@@ -430,13 +430,13 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           onClick={() => !isRejecting && setShowRejectConfirm(false)}
         >
           <div
-            data-theme="dark" className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-line text-ink p-8 flex flex-col items-center text-center animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => setShowRejectConfirm(false)}
               disabled={isRejecting}
-              className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -453,20 +453,20 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-1">This will permanently delete the account for</p>
             <p className="text-rose-400 font-semibold text-sm mb-6 break-all">{editingUser.full_name || 'this member'}</p>
 
-            <div className="w-full border-t border-slate-800 mb-6" />
+            <div className="w-full border-t border-line mb-6" />
 
-            <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-6">
-              Their account will be deleted entirely and their email flagged so they cannot sign up again until an admin clears the flag under Users → Flagged Emails. This cannot be undone.
+            <p className="text-xs text-ink leading-relaxed text-left w-full mb-6">
+              Their account will be deleted entirely and their email flagged so they cannot sign up again until an admin clears the flag under Members, Flagged Emails. This cannot be undone.
             </p>
 
             <div className="w-full space-y-1.5 text-left mb-8">
-              <label className="text-xs font-medium text-slate-300">Reason (optional, visible only to admins)</label>
+              <label className="text-xs font-medium text-ink">Reason (optional, visible only to admins)</label>
               <textarea
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 rows={2}
                 placeholder="e.g. Suspicious email, failed verification..."
-                className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-rose-500/80 transition-colors text-sm bg-raised border-slate-800 text-white resize-none"
+                className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-rose-500/80 transition-colors text-sm bg-raised border-line text-ink resize-none"
               />
             </div>
 
@@ -474,7 +474,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               <button
                 onClick={() => setShowRejectConfirm(false)}
                 disabled={isRejecting}
-                className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+                className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -497,13 +497,13 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         <div className="fixed inset-0 z-60 overflow-y-auto bg-black/70 backdrop-blur-md">
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isClearing2fa && closeClear2faModal()}>
             <div
-              data-theme="dark" className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
+              className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-line text-ink p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 onClick={closeClear2faModal}
                 disabled={isClearing2fa}
-                className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
                 aria-label="Close"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -521,9 +521,9 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-1">This removes every authenticator from</p>
               <p className="text-amber-400 font-semibold text-sm mb-6 break-all">{editingUser.full_name || 'this member'}</p>
 
-              <div className="w-full border-t border-slate-800 mb-6" />
+              <div className="w-full border-t border-line mb-6" />
 
-              <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-5">
+              <p className="text-xs text-ink leading-relaxed text-left w-full mb-5">
                 They are emailed straight away. Until they turn 2FA on again, the account is protected by its password and email alone. Admin and Financial Analyst accounts are asked to set it up again at their next sign-in.
               </p>
 
@@ -535,11 +535,11 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                   disabled={isClearing2fa}
                   className="mt-0.5 h-4 w-4 accent-amber-500 cursor-pointer"
                 />
-                <span className="text-xs text-slate-300 leading-relaxed">I have verified this member's identity outside the app.</span>
+                <span className="text-xs text-ink leading-relaxed">I have verified this member's identity outside the app.</span>
               </label>
 
               <div className="w-full space-y-1.5 text-left mb-8">
-                <label className="text-xs font-medium text-slate-300">Reason (optional, saved in the audit log)</label>
+                <label className="text-xs font-medium text-ink">Reason (optional, saved in the audit log)</label>
                 <textarea
                   value={clear2faReason}
                   onChange={(e) => setClear2faReason(e.target.value)}
@@ -547,7 +547,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                   maxLength={500}
                   disabled={isClearing2fa}
                   placeholder="e.g. Lost phone, confirmed by video call..."
-                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-amber-500/80 transition-colors text-sm bg-raised border-slate-800 text-white resize-none"
+                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-amber-500/80 transition-colors text-sm bg-raised border-line text-ink resize-none"
                 />
               </div>
 
@@ -555,14 +555,14 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 <button
                   onClick={closeClear2faModal}
                   disabled={isClearing2fa}
-                  className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={confirmClearMember2fa}
                   disabled={isClearing2fa || !clear2faVerified}
-                  className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-amber-500/20 active:scale-95"
+                  className="flex-1 py-3 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-amber-500/20 active:scale-95"
                 >
                   {isClearing2fa ? 'Clearing...' : 'Clear 2FA'}
                 </button>

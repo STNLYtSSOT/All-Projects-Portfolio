@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
+import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface PortfolioProps {
@@ -89,27 +90,27 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const netYieldGhs = netWorthGhs - netInvestedGhs;
   //const growthPercentage = netInvestedGhs > 0 ? ((netWorthGhs - netInvestedGhs) / netInvestedGhs) * 100 : 0;
 
-  if (isLoading) return <div className="text-center py-12 text-xs text-slate-500">Recalculating live investment yields...</div>;
+  if (isLoading) return <ViewSkeleton label="Loading investments" />;
 
   return (
     <div className="space-y-6 text-left animate-fade-in">
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Investment Portfolios</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Track institutional venture allocations and manage risk pools.</p>
+          <h2 className="text-2xl font-bold tracking-tight">Investments</h2>
+          <p className="text-sm text-soft mt-1">What was invested, what it is worth now, and the gain or loss.</p>
         </div>
         <div className="flex items-center gap-2 self-start xl:self-center">
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
           
           {canAddPositions && (
-            <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer">{showAddForm ? 'Cancel Form' : '+ Add Asset Position'}</button>
+            <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer">{showAddForm ? 'Cancel' : '+ Add position'}</button>
           )}
         </div>
       </div>
 
       {showAddForm && canAddPositions && (
         <form onSubmit={handleLogAssetPosition} className={`p-5 rounded-2xl border space-y-4 max-w-3xl ${containerBg}`}>
-          <h3 className="text-xs font-semibold text-slate-400">Venture Allocations Registration</h3>
+          <h3 className="text-base font-bold">Add a position</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
             <input type="text" placeholder="Vehicle Name" value={vehicleName} onChange={(e) => setVehicleName(e.target.value)} className={inputStyle} required />
             <select value={assetClass} onChange={(e) => setAssetClass(e.target.value as 'Equities' | 'Fixed Income' | 'Real Estate' | 'Cash Reserve')} className={inputStyle}>
@@ -124,27 +125,27 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
             <option value="GHS">GHS (₵)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option>
             </select>
           </div>
-          <div className="flex justify-end pt-1"><button type="submit" disabled={isSaving} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer">{isSaving ? 'Deploying...' : 'Deploy Position Record'}</button></div>
+          <div className="flex justify-end pt-1"><button type="submit" disabled={isSaving} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer">{isSaving ? 'Saving...' : 'Save position'}</button></div>
         </form>
       )}
 
       {/* Analytics Highlights Grid Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { title: 'Portfolio Net Worth', value: formatCurrency(netWorthGhs) },
-          { title: 'Total Capital Allocated', value: formatCurrency(netInvestedGhs) },
-          { title: 'Net Unrealised Yield', value: `${netYieldGhs >= 0 ? '+' : ''}${formatCurrency(netYieldGhs)}` }
+          { title: 'Current value', value: formatCurrency(netWorthGhs) },
+          { title: 'Invested', value: formatCurrency(netInvestedGhs) },
+          { title: 'Gain or loss', value: `${netYieldGhs >= 0 ? '+' : ''}${formatCurrency(netYieldGhs)}` }
         ].map((m, idx) => (
           <div key={idx} className={`p-5 rounded-2xl border ${containerBg}`}>
             <p className="text-xs font-medium text-slate-400">{m.title}</p>
-            <p className={`text-2xl font-bold tracking-tight mt-2 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{m.value}</p>
+            <p className={`font-display text-2xl font-bold tracking-tight mt-2 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{m.value}</p>
           </div>
         ))}
       </div>
       
       {/* Table Section */}
       <div className={`p-6 rounded-2xl border overflow-x-auto ${containerBg}`}>
-        <h3 className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Asset Holdings Tracking</h3>
+        <h3 className={`text-base font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Holdings</h3>
         <div className="hidden md:block">
         <table className="w-full border-collapse text-left">
           <thead>

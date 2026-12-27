@@ -172,8 +172,8 @@ interface LedgerItem {
 
   const currentStats = getDynamicMetricSummaries();
   const pageHeaderInfo = type === 'capital' 
-    ? { title: 'Equity & Capital Investments', subtitle: 'Track your organization’s initial funding, retained earnings, and investment injections.', categoryLabel: 'e.g., Paid-in Capital, Ret Earnings, Shareholder' }
-    : { title: 'Company Liabilities & Obligations', subtitle: 'Monitor short-term accounts payable, outstanding operational notes, and long-term debt bounds.', categoryLabel: 'e.g., Bank Debt, Accounts Payable, Accrued Exp' };
+    ? { title: 'Capital', subtitle: 'Initial funding, retained earnings and shareholder injections.', categoryLabel: 'e.g., Paid-in Capital, Ret Earnings, Shareholder' }
+    : { title: 'Liabilities', subtitle: 'Bank debt, accounts payable and accrued expenses.', categoryLabel: 'e.g., Bank Debt, Accounts Payable, Accrued Exp' };
 
 
     
@@ -184,21 +184,21 @@ interface LedgerItem {
       {/* Top Header Block incorporating responsive live currency action toggles */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">{pageHeaderInfo.title}</h2>
-          <p className="text-xs text-slate-400 mt-0.5">{pageHeaderInfo.subtitle}</p>
+          <h2 className="text-2xl font-bold tracking-tight">{pageHeaderInfo.title}</h2>
+          <p className="text-sm text-soft mt-1">{pageHeaderInfo.subtitle}</p>
         </div>
         
         <div className="flex items-center gap-2 self-start xl:self-center">
           {/* Currency Toggle Buttons Grid Row */}
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
-          {canAddEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel Log' : '+ Add Transaction Record'}</button>}
+          {canAddEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel' : '+ Add entry'}</button>}
         </div>
       </div>
 
       {/* Conditionally rendered Data Collection Entry Deck Panel */}
       {showAddForm && canAddEntries && (
         <form onSubmit={handleLogTransaction} className={`p-5 rounded-2xl border space-y-4 max-w-2xl ${containerBg}`}>
-          <h3 className="text-xs font-semibold text-slate-400">Institutional Ledger Logging Hub</h3>
+          <h3 className="text-base font-bold">Add an entry</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <input type="text" placeholder="Source / Description" value={description} onChange={(e) => setDescription(e.target.value)} className={formInputStyle} required />
             <input type="text" placeholder={pageHeaderInfo.categoryLabel} value={category} onChange={(e) => setCategory(e.target.value)} className={formInputStyle} required />
@@ -212,7 +212,7 @@ interface LedgerItem {
             <select value={status} onChange={(e) => setStatus(e.target.value as 'Completed' | 'Pending')} className={formInputStyle}>
               <option value="Completed">Completed</option><option value="Pending">Pending</option>
             </select>
-            <button type="submit" disabled={isSaving} className="ml-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer">{isSaving ? 'Processing...' : 'Execute Entry Log'}</button>
+            <button type="submit" disabled={isSaving} className="ml-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer">{isSaving ? 'Processing...' : 'Save entry'}</button>
           </div>
         </form>
       )}
@@ -223,7 +223,7 @@ interface LedgerItem {
           <div key={idx} className={`p-5 rounded-2xl border ${containerBg}`}>
             <p className="text-xs font-medium text-slate-400">{stat.name}</p>
             <div className="flex items-baseline justify-between mt-2">
-              <p className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{stat.value}</p>
+              <p className={`font-display text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{stat.value}</p>
               <span className="text-2xs font-semibold text-slate-400">{stat.percentage}</span>
             </div>
             <div className={`w-full h-1.5 rounded-full mt-4 overflow-hidden ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
@@ -236,7 +236,7 @@ interface LedgerItem {
             {/* Ledger History Breakdown Table Block Container */}
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Ledger Transactions</h3>
+          <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Entries</h3>
           <button onClick={handleExportCsv} disabled={ledgerEntries.length === 0} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">Export CSV</button>
         </div>
 

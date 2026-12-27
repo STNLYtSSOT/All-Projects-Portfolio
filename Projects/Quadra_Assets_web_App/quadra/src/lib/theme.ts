@@ -45,14 +45,7 @@ export function getStoredTheme(): boolean {
   return stored === 'dark';
 }
 
-/** Switches the colour values in index.css, scrollbars and native controls. */
-export function applyTheme(isDark: boolean): void {
-  document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-}
-
 export function setStoredTheme(isDark: boolean): void {
   if (typeof window === 'undefined') return;
-  applyTheme(isDark);
   window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
 }

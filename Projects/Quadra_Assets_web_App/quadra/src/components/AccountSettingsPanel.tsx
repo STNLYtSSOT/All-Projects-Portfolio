@@ -311,7 +311,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
     iconBox: 'bg-amber-500/10 border-amber-500/20',
     iconColor: 'text-amber-400',
     ping: 'border-amber-400/30',
-    button: 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20',
+    button: 'bg-amber-700 hover:bg-amber-800 shadow-amber-500/20',
     iconPath: 'M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z',
   },
 } as const;
@@ -326,7 +326,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
       </div>
 
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className="text-xs font-semibold text-slate-400 mb-4">Update Password</h3>
+        <h3 className="text-base font-bold mb-4">Update Password</h3>
         <form className="grid grid-cols-1 md:grid-cols-2 gap-4" onSubmit={handlePasswordUpdate}>
           <div className="space-y-1.5 relative">
             <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Old Password</label>
@@ -353,7 +353,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           above for what these two actions actually do and don't do. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xs font-semibold text-slate-400">Devices You've Signed In From</h3>
+          <h3 className="text-base font-bold">Devices You've Signed In From</h3>
           <button
             type="button"
             onClick={() => setConfirmAction('signout-others')}
@@ -462,13 +462,13 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
     onClick={() => !activeConfirm.isBusy && setConfirmAction(null)}
   >
     <div
-      data-theme="dark" className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+      className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-line text-ink p-8 flex flex-col items-center text-center animate-fade-in"
       onClick={(e) => e.stopPropagation()}
     >
       <button
         onClick={() => setConfirmAction(null)}
         disabled={activeConfirm.isBusy}
-        className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+        className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -488,7 +488,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
         <button
           onClick={() => setConfirmAction(null)}
           disabled={activeConfirm.isBusy}
-          className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+          className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
         >
           Cancel
         </button>
@@ -510,13 +510,13 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           onClick={() => !isDeleting && setShowDeleteModal(false)}
         >
           <div
-            data-theme="dark" className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-line text-ink p-8 flex flex-col items-center text-center animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => setShowDeleteModal(false)}
               disabled={isDeleting}
-              className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -534,11 +534,11 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
               This is completely irreversible. Your profile, dues history, and messages will be permanently erased.
             </p>
 
-            <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-4">
+            <p className="text-xs text-ink leading-relaxed text-left w-full mb-4">
               Once deleted, there is no way to recover this account or its data. If you're unsure, consider using "Deactivate Account" instead, which can be reversed.
             </p>
             <div className="w-full text-left mb-4">
-              <label className="text-xs font-medium text-slate-300 block mb-1.5">
+              <label className="text-xs font-medium text-ink block mb-1.5">
                 Type <span className="font-bold text-rose-400">DELETE</span> to confirm
               </label>
               <input
@@ -548,7 +548,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
                 disabled={isDeleting}
                 autoComplete="off"
                 placeholder="DELETE"
-                className="w-full px-4 py-2.5 border rounded-xl text-sm bg-raised border-slate-800 text-white placeholder-slate-600 focus:outline-hidden focus:border-rose-500/80"
+                className="w-full px-4 py-2.5 border rounded-xl text-sm bg-raised border-line text-ink placeholder-slate-600 focus:outline-hidden focus:border-rose-500/80"
               />
             </div>
 
@@ -566,7 +566,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
               <button
                 onClick={() => setShowDeleteModal(false)}
                 disabled={isDeleting}
-                className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+                className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>

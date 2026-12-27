@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
+import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg } from '../lib/theme';
 import {
   PLATFORM_LAUNCH_MONTH_KEY,
@@ -442,7 +443,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   };
 
   if (isLoading && membersList.length === 0) {
-    return <div className="text-center py-12 text-xs text-slate-500">Recalculating institutional member compliance grids...</div>;
+    return <ViewSkeleton label="Loading dues" />;
   }
 
   const rateChangeIsAlreadyDue = rateFrom <= dueKey;
@@ -453,8 +454,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
     <div className="space-y-6 text-left animate-fade-in">
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Member Dues Tracking</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Reconcile subscription contributions, monitor outstanding balances, and update payment metrics.</p>
+          <h2 className="text-2xl font-bold tracking-tight">Member dues</h2>
+          <p className="text-sm text-soft mt-1">Who has paid, who still owes, and what the monthly amount is.</p>
         </div>
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
@@ -465,11 +466,11 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className={`p-4 rounded-xl border space-y-3 ${containerBg}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <span className="text-slate-400 block text-2xs font-bold">Monthly Dues Amount</span>
+              <span className="text-slate-400 block text-2xs font-bold">Monthly amount</span>
               <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>Currently: <span className="text-indigo-400 font-bold">{formatCurrencyValue(currentRateGhs)} / month</span></span>
             </div>
             {isAdmin && !isEditingRate && (
-              <button onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer self-start sm:self-center">⚙ Change Monthly Amount</button>
+              <button onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer self-start sm:self-center">Change amount</button>
             )}
           </div>
 
@@ -525,23 +526,23 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
-          <p className="text-xs font-medium text-slate-400">Total Collected</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
+          <p className="text-xs font-medium text-slate-400">Collected</p>
+          <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
           {totalCreditGhs > 0 && <p className="text-2xs text-emerald-500 mt-1">Includes {formatCurrencyValue(totalCreditGhs)} paid in advance</p>}
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
-          <p className="text-xs font-medium text-slate-400">Outstanding Balances</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
+          <p className="text-xs font-medium text-slate-400">Outstanding</p>
+          <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
-          <p className="text-xs font-medium text-slate-400">Total Expected Pool</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalExpectedPoolGhs)}</p>
+          <p className="text-xs font-medium text-slate-400">Expected so far</p>
+          <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalExpectedPoolGhs)}</p>
         </div>
       </div>
 
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-          <h3 className={`text-sm font-bold ${strongText}`}>Dues Compliance Records</h3>
+          <h3 className={`text-base font-bold ${strongText}`}>Members</h3>
           <div className="flex gap-2 w-full sm:w-auto">
             <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px', minWidth: 0 }} />
 
@@ -652,7 +653,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setViewingMember(null)}>
           <div className={`w-full max-w-md max-h-[85vh] overflow-y-auto p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
             <div>
-              <h3 className="text-xs font-bold text-slate-400">Monthly Compliance</h3>
+              <h3 className="text-base font-bold">Month by month</h3>
               <p className={`text-sm font-bold mt-1 ${strongText}`}>{viewingMember.name}</p>
               {breakdown && (
                 <p className="text-2xs text-slate-500 mt-0.5">
@@ -771,7 +772,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
           <div className="flex min-h-full items-center justify-center p-4" onClick={closePayModal}>
             <form onSubmit={handleRecordPayment} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
-              <h3 className="text-xs font-bold text-slate-400">Log Dues Contribution</h3>
+              <h3 className="text-base font-bold">Log a payment</h3>
               <div className="space-y-3">
                 <select
                   value={selectedUserId}
@@ -779,7 +780,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   className={`${inputBgStyle} w-full py-2`}
                   required
                 >
-                  <option value="">Select Target Member...</option>
+                  <option value="">Choose a member</option>
                   {membersList.map(m => <option key={m.id} value={m.id}>{m.name} (@{m.email})</option>)}
                 </select>
 
@@ -815,7 +816,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={closePayModal} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-2xs ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-                <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Confirm Transaction'}</button>
+                <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Save payment'}</button>
               </div>
             </form>
           </div>

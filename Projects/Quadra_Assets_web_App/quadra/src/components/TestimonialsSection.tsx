@@ -36,7 +36,7 @@ export default function TestimonialsSection({ isDarkMode }: TestimonialProps) {
         
         {/* Section Header */}
         <div className="max-w-3xl mb-16">
-          <span className="text-2xs sm:text-xs font-bold text-cyan-400 bg-cyan-400/5 border border-cyan-500/10 px-3 py-1 rounded-full">
+          <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-cyan-400 bg-cyan-400/5 border border-cyan-500/10 px-3 py-1 rounded-full">
             Client Success
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mt-4">
@@ -60,12 +60,12 @@ export default function TestimonialsSection({ isDarkMode }: TestimonialProps) {
 
               {/* User Bio Footer */}
               <div className="flex items-center gap-3 pt-6 mt-6 border-t border-slate-800/40">
-                <div className="w-8 h-8 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white shrink-0">
+                <div className="w-8 h-8 rounded-full bg-linear-to-tr from-sky-500 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shrink-0">
                   {item.avatar}
                 </div>
                 <div className="min-w-0">
                   <h4 className="text-xs font-bold text-slate-100 truncate">{item.author}</h4>
-                  <p className="text-2xs text-slate-500 truncate">{item.role} • <span className="text-slate-400">{item.company}</span></p>
+                  <p className="text-[10px] text-slate-500 truncate">{item.role} • <span className="text-slate-400">{item.company}</span></p>
                 </div>
               </div>
 

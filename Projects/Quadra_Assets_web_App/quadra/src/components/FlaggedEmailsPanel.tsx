@@ -148,7 +148,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
     <div className="space-y-6 text-left animate-fade-in">
       {/* Add flag */}
       <div className={`p-4 sm:p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Flag an email</h3>
+        <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Flag an email</h3>
         <p className="text-2xs text-slate-400 mt-0.5 mb-4">
           Blocks an outside email from signing up or logging in until an admin clears it. Emails that already belong to an account can't be flagged here: use Manage Access to change their access, or Reject &amp; Remove to delete the account and flag the email together.
         </p>
@@ -201,7 +201,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
       {/* List */}
       <div className={`p-4 sm:p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4">
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Flagged emails</h3>
+          <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Flagged emails</h3>
           <input
             type="text"
             placeholder="Search email or reason..."
@@ -289,13 +289,13 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
         <div className="fixed inset-0 z-60 overflow-y-auto bg-black/70 backdrop-blur-md">
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isUnflagging && closeUnflagModal()}>
             <div
-              data-theme="dark" className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
+              className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-line text-ink p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 onClick={closeUnflagModal}
                 disabled={isUnflagging}
-                className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
                 aria-label="Close"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -313,16 +313,16 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
               <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-1">This will allow the following email to sign up again</p>
               <p className="text-emerald-400 font-semibold text-sm mb-6 break-all">{unflagTarget.email}</p>
 
-              <div className="w-full border-t border-slate-800 mb-6" />
+              <div className="w-full border-t border-line mb-6" />
 
               {unflagTarget.reason && (
-                <p className="text-xs text-slate-300 leading-relaxed text-left w-full mb-5 wrap-break-word">
+                <p className="text-xs text-ink leading-relaxed text-left w-full mb-5 wrap-break-word">
                   <span className="text-slate-500">Originally flagged for: </span>{unflagTarget.reason}
                 </p>
               )}
 
               <div className="w-full space-y-1.5 text-left mb-8">
-                <label className="text-xs font-medium text-slate-300">Note (optional, saved in the audit log)</label>
+                <label className="text-xs font-medium text-ink">Note (optional, saved in the audit log)</label>
                 <textarea
                   value={unflagNote}
                   onChange={(e) => setUnflagNote(e.target.value)}
@@ -330,7 +330,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
                   maxLength={500}
                   disabled={isUnflagging}
                   placeholder="e.g. Verified by phone, flagged in error..."
-                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-emerald-500/80 transition-colors text-sm bg-raised border-slate-800 text-white resize-none"
+                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-emerald-500/80 transition-colors text-sm bg-raised border-line text-ink resize-none"
                 />
               </div>
 
@@ -338,7 +338,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
                 <button
                   onClick={closeUnflagModal}
                   disabled={isUnflagging}
-                  className="flex-1 py-3 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>

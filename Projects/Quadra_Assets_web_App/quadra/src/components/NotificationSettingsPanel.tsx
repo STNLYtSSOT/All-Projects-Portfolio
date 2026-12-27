@@ -58,12 +58,12 @@ export default function NotificationSettingsPanel({
 
   return (
     <div className="space-y-6 text-left animate-fade-in max-w-4xl">
-      {/* Email Notifications — repurposed to the two email types
+      {/* Emails — repurposed to the two email types
           Section K actually sends. Previously included "Activities
           Summary Digest", which corresponded to no real feature and
           has been removed rather than left as a decorative toggle. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className="text-xs font-semibold text-slate-400 mb-1">Email Notifications</h3>
+        <h3 className="text-base font-bold mb-1">Emails</h3>
         <p className="text-2xs text-slate-500 mb-4">Sent to your account email, independent of what's shown in-app.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className={`flex items-start gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
@@ -83,11 +83,11 @@ export default function NotificationSettingsPanel({
         </div>
       </div>
 
-      {/* In-App System Alerts — per-category mutes. Direct messages
+      {/* Alerts in the app — per-category mutes. Direct messages
           have no toggle here by design; they're always delivered. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <div className="flex items-center justify-between mb-1">
-          <h3 className="text-xs font-semibold text-slate-400">In-App System Alerts</h3>
+          <h3 className="text-base font-bold">Alerts in the app</h3>
           <div className="flex gap-3">
             <button type="button" onClick={handleUnmuteAll} className="text-2xs font-semibold text-indigo-400 hover:underline cursor-pointer">Unmute All</button>
             <button type="button" onClick={handleMuteAll} className="text-2xs font-semibold text-slate-500 hover:underline cursor-pointer">Mute All</button>
@@ -96,7 +96,7 @@ export default function NotificationSettingsPanel({
         <p className="text-2xs text-slate-500 mb-4">Muting a category means you won't receive that notification at all — it's not just hidden.</p>
         <div className="space-y-3">
           {SYSTEM_ALERT_CATEGORIES.map((cat) => (
-            <div key={cat.key} className="flex items-center justify-between border-t border-slate-800/40 pt-3 first:border-t-0 first:pt-0">
+            <div key={cat.key} className="flex items-center justify-between border-t border-line pt-3 first:border-t-0 first:pt-0">
               <div>
                 <p className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{cat.label}</p>
                 <p className="text-2xs text-slate-500 mt-0.5">{cat.description}</p>
@@ -108,7 +108,7 @@ export default function NotificationSettingsPanel({
                   checked={!notifConfig[cat.key]}
                   onChange={() => handleToggleChange(cat.key)}
                 />
-                <div className="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-slate-400 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 peer-checked:after:bg-white" />
+                <div className="w-9 h-5 bg-line rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 peer-checked:after:bg-white" />
               </label>
             </div>
           ))}
@@ -117,7 +117,7 @@ export default function NotificationSettingsPanel({
 
       <div className="flex justify-end items-center gap-3 pt-2">
         <button onClick={handleSaveNotificationPreferences} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md shadow-blue-600/10 cursor-pointer transition-colors">
-          Save Preference
+          Save preferences
         </button>
       </div>
     </div>

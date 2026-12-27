@@ -1,44 +1,97 @@
-const PILLARS = [
-  { title: 'Dual-horizon vision', desc: 'We combine hands-on local market intelligence in Ghana with a constant pulse on global financial shifts.' },
-  { title: 'Venture capital velocity', desc: 'We drive predictive interest curves and high-yield asset generation while keeping downside exposure low.' },
-  { title: 'Aggressive agility', desc: 'Being young, disciplined professionals lets us adapt quickly to changing markets, act on opportunities early and avoid the bureaucracy of legacy institutions.' },
-];
+interface AboutUsProps {
+  isDarkMode: boolean;
+}
 
-export default function AboutUsSection() {
+export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
+  const pillars = [
+    { title: 'Dual-Horizon Vision', val: '01', desc: 'We uniquely combine hands-on local market intelligence in Ghana with an active, unyielding pulse on global financial shifts.' },
+    { title: 'Venture Capital Velocity', val: '02', desc: 'Driving predictive interest curves and high-yield asset class generation with minimal downside risk exposure.' },
+    { title: 'Aggressive Agility', val: '03', desc: 'Being young, disciplined professionals gives us the edge to adapt rapidly to changing market structures, capture early-stage alpha, and avoid the rigid bureaucracy of legacy institutions.' }
+  ];
+
+  const cardBg = isDarkMode
+    ? 'bg-slate-950/40 border-slate-800/80 backdrop-blur-xs'
+    : 'bg-slate-50 border-slate-200 shadow-xs';
+
   return (
-    <section id="about" className="py-16 sm:py-24">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 grid lg:grid-cols-2 gap-12 lg:gap-20">
-        <div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-balance">Founded by five graduates with one ambition</h2>
-          <p className="mt-5 text-base text-soft leading-relaxed">
-            Quadra Assets set out to change how assets are acquired across Africa. From a vision we shared at
-            university, we combined our expertise in financial analysis, economics and resource management into a
-            structured, modern corporation designed to scale.
-          </p>
-          <p className="mt-4 text-base text-soft leading-relaxed">
-            We bridge local physical sectors, such as agriculture and West African mineral resources, with digital
-            financial strategies, including global stocks and advanced market portfolios.
-          </p>
-          <dl className="mt-10 flex flex-wrap gap-x-12 gap-y-6">
-            <div className="flex flex-col-reverse">
-              <dt className="text-sm text-soft">Assets controlled</dt>
-              <dd className="font-display text-4xl font-extrabold tracking-tight">$2.1M+</dd>
+    <section
+      id="about"
+      className={`w-full py-28 border-t relative overflow-hidden ${isDarkMode ? 'border-slate-900 text-white' : 'border-slate-100 text-slate-900'}`}
+    >
+      {/* Background Micro Decorative Glow */}
+      <div className="absolute right-0 bottom-0 w-80 h-80 bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.06)_0%,transparent_70%)] pointer-events-none" />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 animate-fade-in text-left">
+        {/* Split Grid Layout: Core Description vs Pillar List */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+
+          {/* Left Column: Visual Brand Statement */}
+          <div className="lg:col-span-5 space-y-6">
+            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-cyan-400 bg-cyan-400/5 border border-cyan-500/10 px-3 py-1 rounded-full">
+              Our Blueprint
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight pt-2">
+              The Architecture Behind{' '}
+              <span className="bg-linear-to-r from-sky-400 to-cyan-400 bg-clip-text text-transparent">
+                Institutional Wealth
+              </span>
+            </h2>
+            <p className={`text-xs sm:text-sm leading-relaxed ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Quadra Assets is a forward-thinking organizational body founded by five dynamic
+              university graduates united by a singular, ambitious mission: to revolutionize
+              asset acquisition across Africa. Born from a shared vision during our academic
+              years, we combined our collective expertise in financial analysis, economics,
+              and resource management to form a structured, modern corporation designed to
+              scale. We refuse to stay safe in traditional silos. Instead, we bridge the gap
+              between local physical sectors—like agriculture and West African mineral
+              resources—and elite digital financial strategies, including global stocks and
+              advanced market portfolios
+            </p>
+            <div className="pt-4 flex items-center gap-6">
+              <div>
+                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>$2.1M+</p>
+                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Assets Controlled</p>
+              </div>
+              <div className={`w-px h-8 ${isDarkMode ? 'bg-slate-800' : 'bg-slate-300'}`} />
+              <div>
+                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>95%+</p>
+                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Compliance Assurance</p>
+              </div>
             </div>
-            <div className="flex flex-col-reverse">
-              <dt className="text-sm text-soft">Compliance assurance</dt>
-              <dd className="font-display text-4xl font-extrabold tracking-tight">95%+</dd>
-            </div>
-          </dl>
+          </div>
+
+          {/* Right Column: Interactive Philosophy Cards Stack */}
+          <div className="lg:col-span-7 space-y-4">
+            {pillars.map((item, idx) => (
+              <div
+                key={idx}
+                className={`p-5 rounded-2xl border flex gap-5 items-start transition-all duration-300 hover:translate-x-1 group ${cardBg}`}
+              >
+                {/* Index Pin */}
+                <div className="text-xs font-black font-mono px-2.5 py-1 rounded-lg bg-cyan-500/5 text-cyan-400 border border-cyan-500/10 group-hover:border-cyan-400/40 transition-colors">
+                  {item.val}
+                </div>
+
+                {/* Card Content */}
+                <div className="space-y-1">
+                  <h3 className={`text-sm font-bold group-hover:text-cyan-400 transition-colors ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+                    {item.title}
+                  </h3>
+                  <p className={`text-[11px] sm:text-xs leading-relaxed pt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
         </div>
 
-        <div className="divide-y divide-line border-y border-line self-start">
-          {PILLARS.map(({ title, desc }) => (
-            <div key={title} className="py-7">
-              <h3 className="text-xl font-bold">{title}</h3>
-              <p className="mt-2 text-base text-soft leading-relaxed">{desc}</p>
-            </div>
-          ))}
+        {/* Footer Trademark */}
+        <div className={`mt-24 pt-8 border-t text-center text-[11px] font-medium ${isDarkMode ? 'border-slate-800/40 text-slate-600' : 'border-slate-200 text-slate-400'}`}>
+          &copy; {new Date().getFullYear()} Quadra Assets. All operational matrices cryptographically sealed.
         </div>
+
       </div>
     </section>
   );

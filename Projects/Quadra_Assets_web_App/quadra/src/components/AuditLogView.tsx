@@ -368,8 +368,8 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   return (
     <div className="space-y-6 text-left animate-fade-in">
       <div>
-        <h2 className={`text-xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Audit Log</h2>
-        <p className="text-xs text-slate-400 mt-0.5">A complete, read-only compliance trail of sensitive actions across the workspace.</p>
+        <h2 className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Audit log</h2>
+        <p className="text-sm text-soft mt-1">A read-only record of sensitive actions.</p>
       </div>
 
       <div className={`p-4 sm:p-6 rounded-2xl border overflow-hidden ${containerBg}`}>

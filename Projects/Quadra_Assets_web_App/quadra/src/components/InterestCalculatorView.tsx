@@ -77,7 +77,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
       {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className={`text-xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Investment Calculator</h2>
+          <h2 className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Interest calculator</h2>
           <p className="text-2xs text-slate-400 mt-0.5">Forecast portfolio growth, compound yields, and project future asset valuations.</p>
         </div>
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
@@ -88,7 +88,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
 
         {/* LEFT: Input Controls */}
         <div className={`xl:col-span-4 p-6 rounded-3xl border space-y-5 ${containerBg}`}>
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Forecast Parameters</h3>
+          <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Your numbers</h3>
 
           <div className="space-y-1.5">
             <label className="text-2xs font-semibold text-slate-400">Initial Principal Amount</label>
@@ -163,7 +163,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
 
           {/* Growth Schedule Table */}
           <div className={`p-6 rounded-3xl border overflow-x-auto ${containerBg}`}>
-            <h3 className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Yearly Growth Schedule</h3>
+            <h3 className={`text-base font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Year by year</h3>
             <div className="hidden md:block">
               <table className="w-full border-collapse text-left">
                 <thead>
