@@ -68,20 +68,19 @@ export default function Sidebar({ activeTab, setActiveTab, onLogout, setMobileSi
   };
 
   return (
-    // Navy in both themes, like the top of the public page.
-    <aside data-theme="dark" className="w-64 h-dvh flex flex-col bg-navy text-white">
-      <div className="h-16 flex items-center gap-2.5 px-5 shrink-0">
+    <aside className="w-64 h-dvh flex flex-col border-r border-line bg-surface text-ink">
+      <div className="h-16 flex items-center gap-2.5 px-5 border-b border-line shrink-0">
         <BrandMark className="h-8 w-8 shrink-0" />
         <span className="font-display font-extrabold text-base tracking-tight">Quadra Assets</span>
       </div>
 
-      <nav aria-label="Main" className="flex-1 px-3 pt-2 pb-4 overflow-y-auto">
+      <nav aria-label="Main" className="flex-1 px-3 pt-4 pb-4 overflow-y-auto">
         {NAV_GROUPS.map(({ title, items }) => {
           const visible = items.filter(item => canSee(item.access));
           if (visible.length === 0) return null;
           return (
             <div key={title ?? 'overview'} className="mb-4">
-              {title && <p className="px-3 mb-1 text-2xs font-medium text-slate-400">{title}</p>}
+              {title && <p className="px-3 mb-1 text-2xs font-medium text-slate-500">{title}</p>}
               {visible.map(({ tab, label, icon }) => {
                 const isActive = activeTab === tab;
                 return (
@@ -91,7 +90,7 @@ export default function Sidebar({ activeTab, setActiveTab, onLogout, setMobileSi
                     onClick={() => handleTabClick(tab)}
                     aria-current={isActive ? 'page' : undefined}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-xl text-sm font-medium text-left transition-colors cursor-pointer ${
-                      isActive ? 'bg-white text-navy' : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                      isActive ? 'bg-indigo-600 text-white' : 'text-soft hover:bg-raised hover:text-ink'
                     }`}
                   >
                     <svg className="w-4.5 h-4.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
@@ -104,8 +103,8 @@ export default function Sidebar({ activeTab, setActiveTab, onLogout, setMobileSi
         })}
       </nav>
 
-      <div className="p-3 border-t border-white/15 shrink-0">
-        <button type="button" onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer">
+      <div className="p-3 border-t border-line shrink-0">
+        <button type="button" onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer">
           <svg className="w-4.5 h-4.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></svg>
           Sign out
         </button>

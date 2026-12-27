@@ -467,7 +467,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
       {isSidebarOpen && <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />}
 
-      <header className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md ${isDarkMode ? 'bg-page/90 border-slate-800' : 'bg-white/90 border-slate-200'}`}>
+      <header className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md ${isDarkMode ? 'bg-page/80 border-slate-800' : 'bg-slate-50/80 border-slate-200'}`}>
         <div className="flex items-center gap-3 min-w-0">
           <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg border lg:hidden transition-colors shrink-0 cursor-pointer ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -487,7 +487,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           <button
             onClick={() => handleSidebarNavigate('settings-profile')}
             aria-label="Go to profile settings"
-            className="ml-1 w-9 h-9 rounded-full overflow-hidden bg-ring flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
+            className="ml-1 w-9 h-9 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
           >
             {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <span>{profile ? profile.initials : '...'}</span>}
           </button>

@@ -147,7 +147,7 @@ export default function ProfileSettingsPanel({
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <h3 className="text-base font-bold mb-4">Photo</h3>
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-ring flex items-center justify-center text-lg font-bold text-white overflow-hidden shrink-0">
+          <div className="w-14 h-14 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-lg font-bold text-white overflow-hidden shrink-0">
             {avatarUrl ? (
               <img src={avatarUrl} alt="Avatar Preview" className="w-full h-full object-cover" />
             ) : (
