@@ -590,7 +590,7 @@ function EditorForm({ article, editorKey, onReload }) {
             <span className={labelClass}>Cover image</span>
             {form.coverUrl ? (
               <div className="relative">
-                <img src={form.coverUrl} alt="Cover" className="w-full aspect-video object-cover rounded-md border-2 border-black" />
+                <img src={form.coverUrl} alt="Cover" className="w-full max-w-md aspect-video object-cover rounded-md border-2 border-black" />
                 <div className="flex gap-4 mt-2 text-xs font-bold">
                   <button type="button" className="underline" onClick={() => coverInput.current?.click()}>Replace</button>
                   <button type="button" className="flex items-center gap-1 text-red-700 underline" onClick={() => setField('coverUrl', '')}><Trash2 size={12} /> Remove</button>
@@ -602,7 +602,7 @@ function EditorForm({ article, editorKey, onReload }) {
                 onClick={() => coverInput.current?.click()}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => { e.preventDefault(); changeCover(e.dataTransfer.files[0]); }}
-                className="w-full aspect-video flex flex-col items-center justify-center gap-2 text-sm font-bold text-slate-500 border-2 border-dashed border-black/40 rounded-md hover:border-black hover:text-black transition-colors"
+                className="w-full aspect-video max-h-48 flex flex-col items-center justify-center gap-2 text-sm font-bold text-slate-500 border-2 border-dashed border-black/40 rounded-md hover:border-black hover:text-black transition-colors"
               >
                 <ImagePlus size={22} /> Choose or drop an image
               </button>
