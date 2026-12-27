@@ -27,7 +27,7 @@ interface MessagesViewProps {
 export default function MessagesView({ isDarkMode, initialUserId = null }: MessagesViewProps) {
   const containerBg = getContainerBg(isDarkMode);
   const inputTone = isDarkMode
-    ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500'
+    ? 'bg-raised border-slate-800 text-white placeholder-slate-500'
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   const [users, setUsers] = useState<ProfileRecord[]>([]);
@@ -140,8 +140,8 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
   return (
     <div className="space-y-6 text-left animate-fade-in">
       <div>
-        <h2 className="text-xl font-bold tracking-tight">Workspace Messages</h2>
-        <p className="text-xs text-slate-400 mt-0.5">Communicate securely with your corporate financial team members.</p>
+        <h2 className="text-2xl font-bold tracking-tight">Messages</h2>
+        <p className="text-sm text-soft mt-1">Private messages between staff.</p>
       </div>
 
       {/* Phones show the contact list OR the open conversation (with a back
@@ -149,7 +149,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
       <div className={`grid grid-cols-1 lg:grid-cols-12 rounded-2xl border overflow-hidden h-[calc(100dvh-15rem)] min-h-112 lg:h-137.5 ${containerBg}`}>
 
         {/* LEFT PANE: contact list */}
-        <div className={`lg:col-span-4 border-r border-inherit flex-col min-h-0 ${selectedUserId ? 'hidden lg:flex' : 'flex'}`}>
+        <div className={`lg:col-span-4 border-r border-line flex-col min-h-0 ${selectedUserId ? 'hidden lg:flex' : 'flex'}`}>
           <div className="p-2 shrink-0">
             <input
               type="text"
@@ -172,7 +172,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                 onClick={() => setSelectedUserId(member.id)}
                 className={`p-3 rounded-xl flex gap-3 items-center cursor-pointer transition-colors ${selectedUserId === member.id ? (isDarkMode ? 'bg-slate-900' : 'bg-slate-100') : 'hover:bg-slate-500/5'}`}
               >
-                <div className="w-8 h-8 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0">
+                <div className="w-8 h-8 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0">
                   {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -187,12 +187,12 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
         <div className={`lg:col-span-8 flex-col min-h-0 h-full ${isDarkMode ? 'bg-slate-950/20' : 'bg-slate-100/60'} ${selectedUserId ? 'flex' : 'hidden lg:flex'}`}>
           {selectedUserId ? (
             <>
-              <div className="p-4 border-b border-inherit flex items-center gap-3 shrink-0">
+              <div className="p-4 border-b border-line flex items-center gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setSelectedUserId(null)}
                   aria-label="Back to conversations"
-                  className="lg:hidden p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-slate-200 cursor-pointer"
+                  className="lg:hidden p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-ink cursor-pointer"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                 </button>
@@ -210,9 +210,9 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                   return (
                     <div key={msg.id} className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${isOutgoing ? 'ml-auto justify-end' : ''}`}>
                       <div className={`flex-1 px-4 py-2.5 rounded-xl text-xs border focus:outline-hidden ${
-                        isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+                        isOutgoing ? 'bg-ring border-transparent text-white' : 'bg-surface border-line text-ink'}`}>
                         <p className="leading-relaxed whitespace-pre-wrap wrap-break-word">{msg.content}</p>
-                        <span className={`text-[9px] font-medium mt-1 block ${isOutgoing ? (isDarkMode ? 'text-indigo-200 text-right' : 'text-indigo-500 text-right') : 'text-slate-500 text-left'}`}>
+                        <span className={`text-2xs font-medium mt-1 block ${isOutgoing ? 'text-white/85 text-right' : 'text-slate-500 text-left'}`}>
                           {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
@@ -222,7 +222,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                 <div ref={messageEndRef} />
               </div>
 
-              <form onSubmit={dispatchMessage} className="p-4 border-t border-inherit flex gap-2 items-center shrink-0">
+              <form onSubmit={dispatchMessage} className="p-4 border-t border-line flex gap-2 items-center shrink-0">
                 <input
                   type="text"
                   value={textReply}
@@ -235,7 +235,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-slate-500 text-xs px-6 text-center">
-              <span>👤 Select a workspace team member from the list to start messaging securely.</span>
+              <p>Choose someone from the list to start a conversation.</p>
             </div>
           )}
         </div>

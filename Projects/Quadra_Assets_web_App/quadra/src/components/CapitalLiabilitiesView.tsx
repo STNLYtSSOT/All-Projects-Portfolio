@@ -40,7 +40,7 @@ interface LedgerItem {
   const [status, setStatus] = useState<'Completed' | 'Pending'>('Completed');
 
   const containerBg = getContainerBg(isDarkMode);
-  const cardBg = isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-50 border-slate-100';
+  const cardBg = isDarkMode ? 'bg-raised border-slate-800' : 'bg-slate-50 border-slate-100';
   
   const formInputStyle = getCompactInputStyle(isDarkMode);
 
@@ -172,8 +172,8 @@ interface LedgerItem {
 
   const currentStats = getDynamicMetricSummaries();
   const pageHeaderInfo = type === 'capital' 
-    ? { title: 'Equity & Capital Investments', subtitle: 'Track your organization’s initial funding, retained earnings, and investment injections.', categoryLabel: 'e.g., Paid-in Capital, Ret Earnings, Shareholder' }
-    : { title: 'Company Liabilities & Obligations', subtitle: 'Monitor short-term accounts payable, outstanding operational notes, and long-term debt bounds.', categoryLabel: 'e.g., Bank Debt, Accounts Payable, Accrued Exp' };
+    ? { title: 'Capital', subtitle: 'Initial funding, retained earnings and shareholder injections.', categoryLabel: 'e.g., Paid-in Capital, Ret Earnings, Shareholder' }
+    : { title: 'Liabilities', subtitle: 'Bank debt, accounts payable and accrued expenses.', categoryLabel: 'e.g., Bank Debt, Accounts Payable, Accrued Exp' };
 
 
     
@@ -184,21 +184,21 @@ interface LedgerItem {
       {/* Top Header Block incorporating responsive live currency action toggles */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">{pageHeaderInfo.title}</h2>
-          <p className="text-xs text-slate-400 mt-0.5">{pageHeaderInfo.subtitle}</p>
+          <h2 className="text-2xl font-bold tracking-tight">{pageHeaderInfo.title}</h2>
+          <p className="text-sm text-soft mt-1">{pageHeaderInfo.subtitle}</p>
         </div>
         
         <div className="flex items-center gap-2 self-start xl:self-center">
           {/* Currency Toggle Buttons Grid Row */}
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
-          {canAddEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel Log' : '+ Add Transaction Record'}</button>}
+          {canAddEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel' : '+ Add entry'}</button>}
         </div>
       </div>
 
       {/* Conditionally rendered Data Collection Entry Deck Panel */}
       {showAddForm && canAddEntries && (
         <form onSubmit={handleLogTransaction} className={`p-5 rounded-2xl border space-y-4 max-w-2xl ${containerBg}`}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Institutional Ledger Logging Hub</h3>
+          <h3 className="text-base font-bold">Add an entry</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <input type="text" placeholder="Source / Description" value={description} onChange={(e) => setDescription(e.target.value)} className={formInputStyle} required />
             <input type="text" placeholder={pageHeaderInfo.categoryLabel} value={category} onChange={(e) => setCategory(e.target.value)} className={formInputStyle} required />
@@ -212,7 +212,7 @@ interface LedgerItem {
             <select value={status} onChange={(e) => setStatus(e.target.value as 'Completed' | 'Pending')} className={formInputStyle}>
               <option value="Completed">Completed</option><option value="Pending">Pending</option>
             </select>
-            <button type="submit" disabled={isSaving} className="ml-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer">{isSaving ? 'Processing...' : 'Execute Entry Log'}</button>
+            <button type="submit" disabled={isSaving} className="ml-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer">{isSaving ? 'Processing...' : 'Save entry'}</button>
           </div>
         </form>
       )}
@@ -223,8 +223,8 @@ interface LedgerItem {
           <div key={idx} className={`p-5 rounded-2xl border ${containerBg}`}>
             <p className="text-xs font-medium text-slate-400">{stat.name}</p>
             <div className="flex items-baseline justify-between mt-2">
-              <p className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{stat.value}</p>
-              <span className="text-[10px] font-semibold text-slate-400">{stat.percentage}</span>
+              <p className={`font-display text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{stat.value}</p>
+              <span className="text-2xs font-semibold text-slate-400">{stat.percentage}</span>
             </div>
             <div className={`w-full h-1.5 rounded-full mt-4 overflow-hidden ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div style={{ width: `${isNaN(stat.progress) ? 0 : stat.progress}%` }} className={`h-full ${stat.color} rounded-full`} />
@@ -236,7 +236,7 @@ interface LedgerItem {
             {/* Ledger History Breakdown Table Block Container */}
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Ledger Transactions</h3>
+          <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Entries</h3>
           <button onClick={handleExportCsv} disabled={ledgerEntries.length === 0} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">Export CSV</button>
         </div>
 
@@ -244,7 +244,7 @@ interface LedgerItem {
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                 <th className="pb-3 pl-2">Date</th>
                 <th className="pb-3">Source / Description</th>
                 <th className="pb-3">Category</th>
@@ -258,13 +258,13 @@ interface LedgerItem {
                   <td className="py-3.5 pl-2 text-slate-400 text-xs">{new Date(row.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}</td>
                   <td className={`py-3.5 font-medium text-xs ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.description}</td>
                   <td className="py-3.5">
-                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cardBg}`}>{row.category}</span>
+                    <span className={`px-2 py-0.5 rounded-md text-2xs font-medium ${cardBg}`}>{row.category}</span>
                   </td>
                   <td className={`py-3.5 font-bold text-xs ${type === 'capital' ? 'text-emerald-500' : 'text-rose-500'}`}>
                     {type === 'capital' ? '+' : '-'}{formatValue(row.amount_in_ghs)}
                   </td>
                   <td className="py-3.5 pr-2 text-right">
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${row.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold ${row.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
                       <span className={`w-1 h-1 rounded-full ${row.status === 'Completed' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
                       {row.status}
                     </span>
@@ -279,14 +279,14 @@ interface LedgerItem {
         <div className="block md:hidden space-y-3">
           {ledgerEntries.map((row) => (
             <div key={row.id} className={`p-4 rounded-xl border flex flex-col gap-2 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-2xs">
                 <span className="text-slate-400 font-medium">{new Date(row.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}</span>
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold ${row.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>{row.status}</span>
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold ${row.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>{row.status}</span>
               </div>
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h4 className={`text-xs font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{row.description}</h4>
-                  <span className={`inline-block px-1.5 py-0.5 rounded-md text-[9px] font-medium mt-1 border ${cardBg}`}>{row.category}</span>
+                  <span className={`inline-block px-1.5 py-0.5 rounded-md text-2xs font-medium mt-1 border ${cardBg}`}>{row.category}</span>
                 </div>
                 <span className={`text-xs font-black tracking-tight shrink-0 ${type === 'capital' ? 'text-emerald-500' : 'text-rose-500'}`}>
                   {type === 'capital' ? '+' : '-'}{formatValue(row.amount_in_ghs)}

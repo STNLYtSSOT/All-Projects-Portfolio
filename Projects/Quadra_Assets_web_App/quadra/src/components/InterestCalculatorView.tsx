@@ -77,8 +77,8 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
       {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className={`text-xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Investment Calculator</h2>
-          <p className="text-[11px] text-slate-400 mt-0.5">Forecast portfolio growth, compound yields, and project future asset valuations.</p>
+          <h2 className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Interest calculator</h2>
+          <p className="text-2xs text-slate-400 mt-0.5">Forecast portfolio growth, compound yields, and project future asset valuations.</p>
         </div>
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
@@ -88,30 +88,30 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
 
         {/* LEFT: Input Controls */}
         <div className={`xl:col-span-4 p-6 rounded-3xl border space-y-5 ${containerBg}`}>
-          <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Forecast Parameters</h3>
+          <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Your numbers</h3>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-slate-400">Initial Principal Amount</label>
+            <label className="text-2xs font-semibold text-slate-400">Initial Principal Amount</label>
             <input type="number" min="0" value={principal} onChange={(e) => setPrincipal(e.target.value)} className={inputStyle} placeholder="10000" />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-slate-400">Monthly Contribution</label>
+            <label className="text-2xs font-semibold text-slate-400">Monthly Contribution</label>
             <input type="number" min="0" value={monthlyContribution} onChange={(e) => setMonthlyContribution(e.target.value)} className={inputStyle} placeholder="500" />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-slate-400">Investment Horizon (Years)</label>
+            <label className="text-2xs font-semibold text-slate-400">Investment Horizon (Years)</label>
             <input type="number" min="0" max="100" value={years} onChange={(e) => setYears(e.target.value)} className={inputStyle} placeholder="5" />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-slate-400">Estimated Annual Interest Rate (%)</label>
+            <label className="text-2xs font-semibold text-slate-400">Estimated Annual Interest Rate (%)</label>
             <input type="number" min="0" step="0.1" value={interestRate} onChange={(e) => setInterestRate(e.target.value)} className={inputStyle} placeholder="8.5" />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-slate-400">Compound Frequency</label>
+            <label className="text-2xs font-semibold text-slate-400">Compound Frequency</label>
             <select value={compoundFreq} onChange={(e) => setCompoundFreq(Number(e.target.value))} className={inputStyle}>
               <option value={365}>Daily</option>
               <option value={12}>Monthly</option>
@@ -127,23 +127,23 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
           {/* Hero Metrics Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
             <div className={`min-w-0 p-6 rounded-3xl border ${containerBg}`}>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Future Value</p>
+              <p className="text-2xs font-semibold text-slate-400">Future Value</p>
               <p className="text-2xl lg:text-[1.65rem] font-black mt-2 text-indigo-500 wrap-break-word leading-tight">
                 {formatCurrencyDisplay(metrics.totalValue)}
               </p>
-              <p className="text-[10px] text-slate-500 mt-2">Total projected balance</p>
+              <p className="text-2xs text-slate-500 mt-2">Total projected balance</p>
             </div>
 
             <div className={`min-w-0 p-6 rounded-3xl border ${containerBg}`}>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total Interest</p>
+              <p className="text-2xs font-semibold text-slate-400">Total Interest</p>
               <p className="text-2xl lg:text-[1.65rem] font-black mt-2 text-emerald-500 wrap-break-word leading-tight">
                 +{formatCurrencyDisplay(metrics.totalInterest)}
               </p>
-              <p className="text-[10px] text-slate-500 mt-2">Pure yield generated</p>
+              <p className="text-2xs text-slate-500 mt-2">Pure yield generated</p>
             </div>
 
             <div className={`min-w-0 p-6 rounded-3xl border sm:col-span-2 2xl:col-span-1 ${containerBg}`}>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Metrics</p>
+              <p className="text-2xs font-semibold text-slate-400">Metrics</p>
               <div className="mt-2 space-y-1.5">
                 <div className="flex justify-between gap-3 text-sm">
                   <span className="text-slate-400 shrink-0">Total Invested:</span>
@@ -163,11 +163,11 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
 
           {/* Growth Schedule Table */}
           <div className={`p-6 rounded-3xl border overflow-x-auto ${containerBg}`}>
-            <h3 className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Yearly Growth Schedule</h3>
+            <h3 className={`text-base font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Year by year</h3>
             <div className="hidden md:block">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                     <th className="pb-3 pl-2">Year</th>
                     <th className="pb-3">Start Balance</th>
                     <th className="pb-3">Contributions</th>
@@ -177,7 +177,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
                 </thead>
                 <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
                   {metrics.yearlyData.map((row) => (
-                    <tr key={row.year} className="hover:bg-slate-500/5 text-[11px] transition-colors">
+                    <tr key={row.year} className="hover:bg-slate-500/5 text-2xs transition-colors">
                       <td className={`py-3.5 pl-2 font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Year {row.year}</td>
                       <td className="py-3.5 text-slate-400">{formatCurrencyDisplay(row.startBalance)}</td>
                       <td className="py-3.5 text-slate-400">{formatCurrencyDisplay(row.contributions)}</td>
@@ -197,7 +197,7 @@ export default function InterestCalculatorView({ isDarkMode, activeCurrency, set
                     <span className={`text-xs font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Year {row.year}</span>
                     <span className={`text-sm font-black text-right wrap-break-word min-w-0 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrencyDisplay(row.endBalance)}</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[10px]">
+                  <div className="grid grid-cols-3 gap-2 text-2xs">
                     <div className="min-w-0">
                       <p className="text-slate-500">Start</p>
                       <p className="text-slate-400 wrap-break-word">{formatCurrencyDisplay(row.startBalance)}</p>
