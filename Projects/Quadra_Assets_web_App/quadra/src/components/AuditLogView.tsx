@@ -1,5 +1,6 @@
 import { useState, useEffect, Fragment } from 'react';
 import { supabase } from '../supabaseClient';
+import { formatDateKey } from '../lib/dues';
 import { formatCurrency } from '../lib/currency';
 import { getContainerBg } from '../lib/theme';
 
@@ -35,6 +36,7 @@ const ACTION_LABELS: Record<string, string> = {
   dues_rate_changed: 'Dues Amount Changed',
   dues_rate_removed: 'Dues Change Removed',
   dues_start_changed: 'Dues Start Changed',
+  dues_months_adjusted: 'Dues Months Adjusted',
   document_updated: 'Document Edited',
   document_file_replaced: 'File Replaced',
   document_archived: 'Document Archived',
@@ -166,6 +168,23 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
           ? (from ? `Dues start moved from ${from} to ${to}` : `Dues start set to ${to}`)
           : 'Dues start cleared (nothing owed until a new start month is set)',
         fields: [['Previously', from ?? 'Not set'], ['Now', to ?? 'Not set']],
+      };
+    }
+
+    case 'dues_months_adjusted': {
+      const from = formatMonth(details.from);
+      const to = formatMonth(details.to);
+      const range = from === to ? `${from}` : `${from} to ${to}`;
+      const members = (Array.isArray(details.members) ? details.members : []) as { name: string; owed_before: number; owed_after: number }[];
+      const payBy = typeof details.pay_by === 'string' ? formatDateKey(details.pay_by) : null;
+      return {
+        summary: details.action === 'clear' ? `Cleared unpaid dues, ${range}`
+          : details.action === 'top_up' ? `Unpaid dues, ${range}, turned into a top-up${payBy ? ` to pay by ${payBy}` : ''}`
+          : `Earlier change undone, ${range}`,
+        fields: [
+          ...members.map((m): [string, string] => [m.name, `Owed ${ghs(m.owed_before)} → ${ghs(m.owed_after)}`]),
+          ['Reason', humanizeValue(details.reason)],
+        ],
       };
     }
 
