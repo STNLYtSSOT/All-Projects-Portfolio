@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { readInvokeError } from '../lib/functionError';
 import LoadingSpinner from './LoadingSpinner';
 import Toast from './Toast';
 import { useToast } from './useToast';
@@ -32,21 +33,6 @@ interface DocumentItem {
 
 const DOCUMENT_COLUMNS =
   'id, title, meta_details, additional_info, file_extension, file_name, storage_path, doc_type, uploaded_by, replaced_files, created_at, deleted_at, deleted_by_name, delete_reason';
-
-// functions.invoke() hides the response body of non-2xx replies behind a
-// generic message; the Edge Function puts the real reason in { error }.
-const readInvokeError = async (error: unknown): Promise<string> => {
-  const response = (error as { context?: Response }).context;
-  if (response && typeof response.json === 'function') {
-    try {
-      const body = await response.json();
-      if (body?.error) return String(body.error);
-    } catch {
-      // fall through to the generic message
-    }
-  }
-  return error instanceof Error ? error.message : 'Unknown error';
-};
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' });
