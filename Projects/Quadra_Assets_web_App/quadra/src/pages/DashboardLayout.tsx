@@ -64,7 +64,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   const [profile, setProfile] = useState<{ 
     name: string; initials: string; avatarUrl: string | null; username?: string; 
-    operationalStatus?: string; permissionTier?: string 
+    operationalStatus?: string; permissionTier?: string; canReactivate?: boolean
   } | null>(null);
 
   // Mandatory 2FA enforcement for Admin/Financial Analyst tiers. Note
@@ -145,7 +145,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               avatarUrl: data.avatar_url,
               username: data.username,
               operationalStatus: data.operational_status || 'Pending',
-              permissionTier: data.permission_tier || 'General Member'
+              permissionTier: data.permission_tier || 'General Member',
+              canReactivate: data.deactivated_by === session.user.id
             });
           }
         } else {
@@ -332,22 +333,25 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     );
   }
 
-  // 'Deactivated' = the member switched their own account off in
-  // Settings -> Account. They can switch it back on themselves.
+  // 'Deactivated' = the account was switched off, by the member in
+  // Settings -> Account or by an Admin. Only a member who did it
+  // themselves can switch it back on (the database enforces this).
   if (profile?.operationalStatus === 'Deactivated') {
     return (
       <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
         <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Account Deactivated</h2>
-          <p className="text-sm text-slate-400 mb-6">Your account is currently deactivated. You can reactivate it below to regain access.</p>
+          <p className="text-sm text-slate-400 mb-6">{profile.canReactivate ? 'Your account is currently deactivated. You can reactivate it below to regain access.' : 'Your account was deactivated by an administrator. Please contact an administrator to regain access.'}</p>
           {statusScreenError && <p className="text-xs text-rose-400 mb-4">{statusScreenError}</p>}
-          <button
-            onClick={handleReactivate}
-            disabled={isReactivating}
-            className="w-full py-3 bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer transition-colors"
-          >
-            {isReactivating ? 'Reactivating...' : 'Reactivate My Account'}
-          </button>
+          {profile.canReactivate && (
+            <button
+              onClick={handleReactivate}
+              disabled={isReactivating}
+              className="w-full py-3 bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer transition-colors"
+            >
+              {isReactivating ? 'Reactivating...' : 'Reactivate My Account'}
+            </button>
+          )}
           <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
         </div>
       </div>
@@ -439,7 +443,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
+        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} permissionTier={permissionTier} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         
@@ -458,8 +462,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           <>
             {activeTab === 'users' && profile?.permissionTier === 'Admin' && <UsersView isDarkMode={isDarkMode} />}
             {activeTab === 'audit-log' && profile?.permissionTier === 'Admin' && <AuditLogView isDarkMode={isDarkMode} />}
-            {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
-            {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
+            {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
+            {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-calculator' && <InterestCalculatorView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'stats' && <StatsView isDarkMode={isDarkMode} />}
             {activeTab === 'logs-minutes' && <LogsView key={`minutes-${openArchive}`} type="minutes" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
