@@ -22,6 +22,8 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [pendingMfaFactorId, setPendingMfaFactorId] = useState<string | null>(null);
+  // Set when the two-factor check itself could not be completed.
+  const [mfaCheckFailed, setMfaCheckFailed] = useState(false);
   const [isRecovering, setIsRecoveringState] = useState(STARTED_AS_RECOVERY);
   const isRecoveringRef = useRef(STARTED_AS_RECOVERY);
   const setIsRecovering = (value: boolean) => {
@@ -39,6 +41,7 @@ export default function App() {
   // closes that hole.
   const resolveAuthState = async (session: Session | null, isFreshSignIn: boolean) => {
     if (isRecoveringRef.current) return;
+    setMfaCheckFailed(false);
     if (!session?.user) {
       setIsAuthenticated(false);
       setPendingMfaFactorId(null);
@@ -46,7 +49,15 @@ export default function App() {
     }
 
     const { data: aal, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (!aalError && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+    if (aalError) {
+      // Never let someone in because the check failed.
+      console.error('Two-factor check failed:', aalError);
+      setPendingMfaFactorId(null);
+      setIsAuthenticated(false);
+      setMfaCheckFailed(true);
+      return;
+    }
+    if (aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
       const { data: factorsData } = await supabase.auth.mfa.listFactors();
       const verifiedFactor = factorsData?.totp?.find(f => f.status === 'verified');
       if (verifiedFactor) {
@@ -55,6 +66,11 @@ export default function App() {
         return;
       }
 
+      // A code is required but the authenticator could not be loaded.
+      setPendingMfaFactorId(null);
+      setIsAuthenticated(false);
+      setMfaCheckFailed(true);
+      return;
     }
 
     setPendingMfaFactorId(null);
@@ -87,6 +103,7 @@ export default function App() {
     // signOut() call in DashboardLayout).
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
+        setMfaCheckFailed(false);
         setIsAuthenticated(false);
         setPendingMfaFactorId(null);
         return;
@@ -128,6 +145,26 @@ export default function App() {
 
   if (isRecovering) {
   return <Home isRecovering onRecoveryDone={() => setIsRecovering(false)} />;
+  }
+
+  if (mfaCheckFailed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-[#030712] text-white">
+        <div className="max-w-md w-full p-8 rounded-3xl border border-slate-800 bg-[#0B0F19] text-center">
+          <h2 className="text-xl font-bold mb-2">We couldn't check your two-factor sign-in</h2>
+          <p className="text-sm text-slate-400 mb-6">Check your connection and try again.</p>
+          <button
+            onClick={() => {
+              supabase.auth.getSession().then(({ data: { session } }) => resolveAuthState(session, true));
+            }}
+            className="w-full py-3 bg-sky-500 hover:bg-sky-600 rounded-xl font-bold cursor-pointer transition-colors"
+          >
+            Try again
+          </button>
+          <button onClick={() => { void supabase.auth.signOut(); }} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign out</button>
+        </div>
+      </div>
+    );
   }
 
   // A verified 2FA factor exists but this session hasn't completed the

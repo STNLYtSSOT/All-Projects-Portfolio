@@ -363,7 +363,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 <label className="block text-xs font-semibold text-slate-400">Account Status</label>
                 <select value={editStatus} onChange={e => { setEditStatus(e.target.value); if (e.target.value === 'Active' && !editDuesStart) setEditDuesStart(currentMonthKey()); }} className={`${inputBgStyle} w-full py-2`} required>
                   <option value="Pending">Pending (Awaiting Profile Setup)</option>
-                  <option value="Under Review">Under Review (Waiting Room)</option><option value="Active">Active (Approved)</option><option value="Deactivated">Deactivated (member can reactivate)</option><option value="Suspended">Suspended (admin only)</option>
+                  <option value="Under Review">Under Review (Waiting Room)</option><option value="Active">Active (Approved)</option><option value="Deactivated">Deactivated (admin must reactivate)</option><option value="Suspended">Suspended (admin only)</option>
                 </select>
 
                 <label className="block text-xs font-semibold text-slate-400 pt-2">Permission Tier</label>

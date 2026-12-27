@@ -53,8 +53,8 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         const appliedDuesGhs = Number(duesTotals?.applied_ghs ?? 0);
         setDuesCompliance(expectedDuesGhs > 0 ? Math.min(100, Math.round((appliedDuesGhs / expectedDuesGhs) * 100)) : 100);
 
-        // Raw ledger rows are still read for the quarterly collection chart below.
-        const { data: duesPaid } = await supabase.from('member_dues_ledgers').select('amount_paid_ghs, due_month');
+        // Monthly totals (no names) for the quarterly collection chart below.
+        const { data: duesPaid } = await supabase.rpc('get_dues_collected_by_month');
 
         // C. Extract investments values
         const { data: portfolio } = await supabase.from('investment_portfolios').select('asset_class, current_valuation_ghs');
@@ -96,12 +96,10 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         // current snapshot valuation, not a valuation history — that
         // would need a separate time-series table to be added later.
         const quarterTotals: Record<string, number> = {};
-        (duesPaid || []).forEach((d: { amount_paid_ghs: number; due_month: string | null }) => {
-          if (!d.due_month) return;
-          const date = new Date(d.due_month);
-          const quarter = Math.floor(date.getMonth() / 3) + 1;
-          const key = `Q${quarter} ${date.getFullYear()}`;
-          quarterTotals[key] = (quarterTotals[key] || 0) + Number(d.amount_paid_ghs || 0);
+        (duesPaid || []).forEach((d: { month: string; total_ghs: number }) => {
+          const [year, month] = d.month.split('-').map(Number);
+          const key = `Q${Math.floor((month - 1) / 3) + 1} ${year}`;
+          quarterTotals[key] = (quarterTotals[key] || 0) + Number(d.total_ghs || 0);
         });
         const sortedQuarterKeys = Object.keys(quarterTotals).sort((a, b) => {
           const [qa, ya] = a.split(' '); const [qb, yb] = b.split(' ');

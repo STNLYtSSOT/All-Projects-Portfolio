@@ -36,6 +36,9 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const [investedAmount, setInvestedAmount] = useState('');
   const [currentValuation, setCurrentValuation] = useState('');
 
+  // Only the finance team adds positions; the database enforces the same rule.
+  const canAddPositions = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
+
   // Strict Light/Dark Mode Fixes
   const containerBg = getContainerBg(isDarkMode);
   const itemBg = isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-50 border-slate-200';
@@ -98,14 +101,13 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
         <div className="flex items-center gap-2 self-start xl:self-center">
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
           
-          {/* RBAC: Only Admin/Finance Officer can add positions */}
-          {permissionTier !== 'General Member' && (
+          {canAddPositions && (
             <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer">{showAddForm ? 'Cancel Form' : '+ Add Asset Position'}</button>
           )}
         </div>
       </div>
 
-      {showAddForm && permissionTier !== 'General Member' && (
+      {showAddForm && canAddPositions && (
         <form onSubmit={handleLogAssetPosition} className={`p-5 rounded-2xl border space-y-4 max-w-3xl ${containerBg}`}>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Venture Allocations Registration</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
