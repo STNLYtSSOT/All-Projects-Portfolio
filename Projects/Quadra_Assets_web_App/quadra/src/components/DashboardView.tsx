@@ -116,9 +116,9 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   const showValue = (ghs: number) => (hasLoadError ? '—' : formatGlobalValue(ghs));
 
   const assetParts = [
-    { label: 'Capital', ghs: metrics.capital, fill: 'bg-white' },
-    { label: 'Portfolio', ghs: metrics.portfolioWorth, fill: 'bg-cyan-400' },
-    { label: isStaff ? 'Member dues' : 'Dues you have paid', ghs: metrics.duesCollected, fill: 'bg-amber-300' },
+    { label: 'Capital', ghs: metrics.capital, fill: 'bg-indigo-500' },
+    { label: 'Portfolio', ghs: metrics.portfolioWorth, fill: 'bg-cyan-500' },
+    { label: isStaff ? 'Member dues' : 'Dues you have paid', ghs: metrics.duesCollected, fill: 'bg-slate-400' },
   ];
 
   return (
@@ -144,23 +144,23 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
       ) : (
         <div className="grid lg:grid-cols-3 gap-5">
           {/* Total assets, and what they are made of */}
-          <section className="lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-linear-to-br from-indigo-600 to-purple-800 text-white flex flex-col justify-between gap-8">
+          <section className="lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-surface border border-line flex flex-col justify-between gap-8">
             <div>
-              <h3 className="text-sm font-medium font-sans text-indigo-100">Total assets</h3>
+              <h3 className="text-sm font-medium font-sans text-soft">Total assets</h3>
               <p className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight mt-2 wrap-break-word">{showValue(metrics.totalAssets)}</p>
             </div>
             <div>
-              <div className="flex gap-1 h-4" aria-hidden="true">
+              <div className="flex gap-1 h-2" aria-hidden="true">
                 {metrics.totalAssets > 0
                   ? assetParts.filter(part => part.ghs > 0).map(part => (
-                      <div key={part.label} style={{ width: `${shareOf(part.ghs, metrics.totalAssets)}%` }} className={`rounded-sm ${part.fill}`} />
+                      <div key={part.label} style={{ width: `${shareOf(part.ghs, metrics.totalAssets)}%` }} className={`rounded-full ${part.fill}`} />
                     ))
-                  : <div className="w-full rounded-sm bg-white/15" />}
+                  : <div className="w-full rounded-full bg-raised" />}
               </div>
               <dl className="mt-5 grid sm:grid-cols-3 gap-4">
                 {assetParts.map(part => (
                   <div key={part.label} className="min-w-0">
-                    <dt className="flex items-center gap-2 text-xs text-indigo-100"><span className={`w-2.5 h-2.5 rounded-xs shrink-0 ${part.fill}`} />{part.label}</dt>
+                    <dt className="flex items-center gap-2 text-xs text-soft"><span className={`w-2.5 h-2.5 rounded-xs shrink-0 ${part.fill}`} />{part.label}</dt>
                     <dd className="mt-1 text-lg font-semibold tabular wrap-break-word">{showValue(part.ghs)}</dd>
                   </div>
                 ))}
