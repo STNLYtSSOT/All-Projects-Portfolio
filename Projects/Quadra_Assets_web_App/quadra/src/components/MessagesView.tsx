@@ -172,7 +172,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                 onClick={() => setSelectedUserId(member.id)}
                 className={`p-3 rounded-xl flex gap-3 items-center cursor-pointer transition-colors ${selectedUserId === member.id ? (isDarkMode ? 'bg-slate-900' : 'bg-slate-100') : 'hover:bg-slate-500/5'}`}
               >
-                <div className="w-8 h-8 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0">
+                <div className="w-8 h-8 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0">
                   {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -210,7 +210,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                   return (
                     <div key={msg.id} className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${isOutgoing ? 'ml-auto justify-end' : ''}`}>
                       <div className={`flex-1 px-4 py-2.5 rounded-xl text-xs border focus:outline-hidden ${
-                        isOutgoing ? 'bg-ring border-transparent text-white' : 'bg-surface border-line text-ink'}`}>
+                        isOutgoing ? 'bg-indigo-600 border-transparent text-white' : 'bg-surface border-line text-ink'}`}>
                         <p className="leading-relaxed whitespace-pre-wrap wrap-break-word">{msg.content}</p>
                         <span className={`text-2xs font-medium mt-1 block ${isOutgoing ? 'text-white/85 text-right' : 'text-slate-500 text-left'}`}>
                           {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

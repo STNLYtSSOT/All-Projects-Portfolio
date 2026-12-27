@@ -246,7 +246,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 {members.map((member) => (
                   <tr key={member.id} className="hover:bg-slate-500/5 transition-colors group">
                     <td className="py-3.5 pl-2"><div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                      <div className="w-8 h-8 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
                         {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                       </div>
                       <div>
@@ -282,7 +282,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             {members.map((member) => (
               <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                  <div className="w-10 h-10 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
                     {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                   </div>
                   <div className="min-w-0">

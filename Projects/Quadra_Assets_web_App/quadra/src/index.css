@@ -3,15 +3,14 @@
 @import "@fontsource-variable/figtree";
 
 /*
- * Two looks share this app. The public page and the sign-in dialogs keep
- * Tailwind's own colours and fonts. Everything after sign-in (the workspace)
- * uses Quadra's: deep navy, the blue of the logo's ring and the cyan of its
- * highlight.
+ * Everything after sign-in (the workspace) has its own fonts, sizes and
+ * spacing, but uses Tailwind's own colours, like the public page: near-black
+ * and slate surfaces with indigo as the main accent.
  *
  * DashboardLayout puts data-skin="workspace" and data-theme="dark|light" on
- * <html> while it is on screen. The workspace keeps using Tailwind's slate /
- * sky / indigo names; under that skin they are mapped to the brand below, so
- * a value changed here changes on every signed-in screen.
+ * <html> while it is on screen. The names below (page, surface, raised, line,
+ * ink, soft) are the shared surfaces and text; change one here and it changes
+ * on every signed-in screen.
  */
 @theme static {
   --font-display: "Montserrat Variable", ui-sans-serif, system-ui, sans-serif;
@@ -19,17 +18,13 @@
   --text-2xs--line-height: 1.45;
   --animate-fade-in: none;
 
-  --color-navy: #0a1f5c;
-  --color-ring: #0b62d6;
-  --color-glow: #22d3ff;
-
-  /* Set for each theme below */
-  --color-page: #081229;
-  --color-surface: #0e1b3a;
-  --color-raised: #16264c;
-  --color-line: #24375f;
+  /* Dark. The light values are set further down. */
+  --color-page: #030712;
+  --color-surface: #0b0f19;
+  --color-raised: #161c2a;
+  --color-line: var(--color-slate-800);
   --color-ink: #ffffff;
-  --color-soft: #a9b8d8;
+  --color-soft: var(--color-slate-400);
 }
 
 /* Opacity only, and nothing kept afterwards: a transform here would trap the
@@ -48,81 +43,15 @@
     --radius-2xl: 0.875rem;
     --radius-3xl: 1.25rem;
     --animate-fade-in: fade-in 0.25s ease-out backwards;
-
-    /* One primary blue, whichever name a screen uses for it */
-    --color-indigo-600: #0b62d6;
-    --color-indigo-700: #084eae;
-    --color-sky-500: #0b62d6;
-    --color-sky-600: #084eae;
-    --color-blue-600: #0b62d6;
-    --color-blue-700: #084eae;
-    --color-emerald-600: #0a7a52;
-    --color-emerald-700: #086343;
-  }
-
-  /* Dark, and any element that stays dark while the page is light */
-  [data-skin="workspace"],
-  [data-skin="workspace"] [data-theme="dark"] {
-    --color-page: #081229;
-    --color-surface: #0e1b3a;
-    --color-raised: #16264c;
-    --color-line: #24375f;
-    --color-ink: #ffffff;
-    --color-soft: #a9b8d8;
-
-    --color-slate-200: #dce4f5;
-    --color-slate-300: #c5d0e8;
-    --color-slate-400: #a9b8d8;
-    --color-slate-500: #8b9cc2;
-    --color-slate-600: #6377a3;
-    --color-slate-700: #35497a;
-    --color-slate-800: #24375f;
-    --color-slate-900: #12224a;
-    --color-slate-950: #0b1733;
-
-    --color-sky-400: #63b5ff;
-    --color-indigo-400: #63b5ff;
-    --color-indigo-500: #4b9bff;
-    --color-cyan-400: #22d3ff;
-    --color-cyan-500: #22d3ff;
-    --color-emerald-400: #45dca0;
-    --color-emerald-500: #30cb8c;
-    --color-rose-400: #ff8a9d;
-    --color-rose-500: #ff6f86;
-    --color-amber-400: #ffc65c;
-    --color-amber-500: #ffb938;
   }
 
   [data-skin="workspace"][data-theme="light"] {
-    --color-page: #f5f6f8;
+    --color-page: var(--color-slate-50);
     --color-surface: #ffffff;
-    --color-raised: #f0f2f6;
-    --color-line: #dce1ea;
-    --color-ink: #0b1a3f;
-    --color-soft: #55617c;
-
-    --color-slate-50: #f5f6f8;
-    --color-slate-100: #ebeef3;
-    --color-slate-200: #dce1ea;
-    --color-slate-300: #c3cbd9;
-    --color-slate-400: #5b6782;
-    --color-slate-500: #55617c;
-    --color-slate-600: #45516b;
-    --color-slate-700: #333e57;
-    --color-slate-800: #1f2a44;
-    --color-slate-900: #0b1a3f;
-
-    --color-sky-400: #0b5cc7;
-    --color-indigo-400: #0b5cc7;
-    --color-indigo-500: #0b5cc7;
-    --color-cyan-400: #00719c;
-    --color-cyan-500: #00719c;
-    --color-emerald-400: #0a7550;
-    --color-emerald-500: #0a7550;
-    --color-rose-400: #c22541;
-    --color-rose-500: #c22541;
-    --color-amber-400: #8f5500;
-    --color-amber-500: #8f5500;
+    --color-raised: var(--color-slate-100);
+    --color-line: var(--color-slate-200);
+    --color-ink: var(--color-slate-900);
+    --color-soft: var(--color-slate-500);
   }
 
   [data-skin="workspace"] body { background: var(--color-page); color: var(--color-ink); }
