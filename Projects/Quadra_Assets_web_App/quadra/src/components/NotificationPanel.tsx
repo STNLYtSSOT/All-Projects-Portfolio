@@ -50,13 +50,13 @@ export default function NotificationPanel({
     // not positioned there, so "top-full" and left/right insets resolve
     // against the header). From sm up: a dropdown anchored to the bell.
     <div
-      className={`absolute left-3 right-3 top-full mt-2 sm:left-auto sm:right-0 sm:w-96 max-h-[75vh] overflow-hidden rounded-2xl border shadow-2xl z-50 flex flex-col ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}
+      className={`absolute left-3 right-3 top-full mt-2 sm:left-auto sm:right-0 sm:w-96 max-h-[75vh] overflow-hidden rounded-2xl border shadow-2xl z-50 flex flex-col ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-inherit shrink-0">
         <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Notifications</h3>
         <div className="flex items-center gap-3">
           {notifications.some(n => !n.is_read) && (
-            <button type="button" onClick={onMarkAllAsRead} className="text-[10px] font-semibold text-indigo-400 hover:underline cursor-pointer">
+            <button type="button" onClick={onMarkAllAsRead} className="text-2xs font-semibold text-indigo-400 hover:underline cursor-pointer">
               Mark all read
             </button>
           )}
@@ -86,8 +86,8 @@ export default function NotificationPanel({
                   <div className="min-w-0 flex-1">
                     <p className={`text-xs leading-relaxed wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'} ${!n.is_read ? 'font-semibold' : ''}`}>{n.message}</p>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className="text-[10px] text-slate-500">{formatRelativeTime(n.created_at, nowMs)}</span>
-                      <span className="text-[10px] font-semibold text-indigo-400">{meta.action} →</span>
+                      <span className="text-2xs text-slate-500">{formatRelativeTime(n.created_at, nowMs)}</span>
+                      <span className="text-2xs font-semibold text-indigo-400">{meta.action} →</span>
                     </div>
                   </div>
                   {!n.is_read && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0 mt-1" />}

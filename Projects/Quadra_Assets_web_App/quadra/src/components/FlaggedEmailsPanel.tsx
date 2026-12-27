@@ -141,7 +141,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
   };
 
   const containerBg = getContainerBg(isDarkMode);
-  const inputBgStyle = `px-3 py-2 rounded-lg text-xs border focus:outline-hidden transition-colors w-full ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500 focus:border-sky-500/60' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-sky-500'}`;
+  const inputBgStyle = `px-3 py-2 rounded-lg text-xs border focus:outline-hidden transition-colors w-full ${isDarkMode ? 'bg-raised border-slate-800 text-white placeholder-slate-500 focus:border-sky-500/60' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-sky-500'}`;
   const pagerBtn = `px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`;
 
   return (
@@ -149,7 +149,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
       {/* Add flag */}
       <div className={`p-4 sm:p-6 rounded-2xl border ${containerBg}`}>
         <h3 className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Flag an email</h3>
-        <p className="text-[11px] text-slate-400 mt-0.5 mb-4">
+        <p className="text-2xs text-slate-400 mt-0.5 mb-4">
           Blocks an outside email from signing up or logging in until an admin clears it. Emails that already belong to an account can't be flagged here: use Manage Access to change their access, or Reject &amp; Remove to delete the account and flag the email together.
         </p>
 
@@ -161,7 +161,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-slate-400">Email address</label>
+              <label className="text-2xs font-semibold text-slate-400">Email address</label>
               <input
                 type="email"
                 value={newEmail}
@@ -173,7 +173,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-slate-400">Reason (saved in the audit log)</label>
+              <label className="text-2xs font-semibold text-slate-400">Reason (saved in the audit log)</label>
               <input
                 type="text"
                 value={newReason}
@@ -190,7 +190,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
             <button
               type="submit"
               disabled={isAdding}
-              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[11px] font-bold rounded-xl cursor-pointer transition-colors"
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-2xs font-bold rounded-xl cursor-pointer transition-colors"
             >
               {isAdding ? 'Flagging...' : 'Flag email'}
             </button>
@@ -225,7 +225,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                     <th className="pb-3 pl-2">Email</th>
                     <th className="pb-3">Reason</th>
                     <th className="pb-3">Flagged</th>
@@ -237,12 +237,12 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
                     <tr key={row.id} className="hover:bg-slate-500/5 transition-colors">
                       <td className={`py-3.5 pl-2 pr-3 text-xs font-semibold break-all ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.email}</td>
                       <td className="py-3.5 pr-3 text-xs text-slate-400 max-w-xs wrap-break-word">{row.reason || '—'}</td>
-                      <td className="py-3.5 pr-3 text-[11px] text-slate-400 whitespace-nowrap">{formatWhen(row.flagged_at)}</td>
+                      <td className="py-3.5 pr-3 text-2xs text-slate-400 whitespace-nowrap">{formatWhen(row.flagged_at)}</td>
                       <td className="py-3.5 pr-2 text-right">
                         <button
                           type="button"
                           onClick={() => setUnflagTarget(row)}
-                          className="px-3 py-1.5 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer"
+                          className="px-3 py-1.5 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer"
                         >
                           Unflag
                         </button>
@@ -259,11 +259,11 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
                 <div key={row.id} className={`rounded-xl border p-4 space-y-2 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                   <p className={`text-sm font-semibold break-all ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.email}</p>
                   <p className="text-xs text-slate-400 wrap-break-word">{row.reason || '—'}</p>
-                  <p className="text-[10px] text-slate-500">{formatWhen(row.flagged_at)}</p>
+                  <p className="text-2xs text-slate-500">{formatWhen(row.flagged_at)}</p>
                   <button
                     type="button"
                     onClick={() => setUnflagTarget(row)}
-                    className="w-full px-3 py-2 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                    className="w-full px-3 py-2 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer"
                   >
                     Unflag
                   </button>
@@ -289,7 +289,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
         <div className="fixed inset-0 z-60 overflow-y-auto bg-black/70 backdrop-blur-md">
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isUnflagging && closeUnflagModal()}>
             <div
-              className="relative w-full max-w-md rounded-3xl shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
+              data-theme="dark" className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -307,7 +307,6 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
                 <svg className="w-9 h-9 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 119 0v3.75M3.75 21.75h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H3.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
                 </svg>
-                <span className="absolute inset-0 rounded-2xl border border-emerald-400/30 animate-ping opacity-40" />
               </div>
 
               <h2 className="text-2xl font-extrabold tracking-tight mb-2">Clear Flag</h2>
@@ -331,7 +330,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
                   maxLength={500}
                   disabled={isUnflagging}
                   placeholder="e.g. Verified by phone, flagged in error..."
-                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-emerald-500/80 transition-colors text-sm bg-[#161C2A] border-slate-800 text-white resize-none"
+                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-emerald-500/80 transition-colors text-sm bg-raised border-slate-800 text-white resize-none"
                 />
               </div>
 

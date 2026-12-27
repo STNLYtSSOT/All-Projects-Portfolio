@@ -1,1 +1,166 @@
 @import "tailwindcss";
+@import "@fontsource-variable/montserrat";
+@import "@fontsource-variable/figtree";
+
+/*
+ * Quadra's look lives here. The colours come from the logo: deep navy, the
+ * blue of the ring and the cyan of its highlight. The screens keep using
+ * Tailwind's slate / sky / indigo names; those names are mapped to the brand
+ * below, so changing a value here changes it everywhere.
+ *
+ * `data-theme` is set on <html> by lib/theme.ts. It can also be set on a
+ * single element that must stay dark in both themes (the sidebar, some
+ * dialogs).
+ */
+@theme static {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Montserrat Variable", "Figtree Variable", ui-sans-serif, sans-serif;
+  --font-weight-black: 800;
+
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.25rem;
+
+  --animate-fade-in: fade-in 0.25s ease-out backwards;
+
+  /* Fixed brand colours, the same in both themes */
+  --color-navy: #0a1f5c;
+  --color-navy-deep: #07163f;
+  --color-ring: #0b62d6;
+  --color-glow: #22d3ff;
+
+  /* One primary blue, whichever name a screen uses for it */
+  --color-indigo-600: #0b62d6;
+  --color-indigo-700: #084eae;
+  --color-sky-500: #0b62d6;
+  --color-sky-600: #084eae;
+  --color-blue-600: #0b62d6;
+  --color-blue-700: #084eae;
+  --color-emerald-600: #0a7a52;
+  --color-emerald-700: #086343;
+
+  /* Themed: dark values here, light values below */
+  --color-page: #081229;
+  --color-surface: #0e1b3a;
+  --color-raised: #16264c;
+  --color-line: #24375f;
+  --color-ink: #ffffff;
+  --color-soft: #a9b8d8;
+
+  --color-slate-200: #dce4f5;
+  --color-slate-300: #c5d0e8;
+  --color-slate-400: #a9b8d8;
+  --color-slate-500: #8b9cc2;
+  --color-slate-600: #6377a3;
+  --color-slate-700: #35497a;
+  --color-slate-800: #24375f;
+  --color-slate-900: #12224a;
+  --color-slate-950: #0b1733;
+
+  --color-sky-400: #63b5ff;
+  --color-indigo-400: #63b5ff;
+  --color-indigo-500: #4b9bff;
+  --color-cyan-400: #22d3ff;
+  --color-cyan-500: #22d3ff;
+  --color-emerald-400: #45dca0;
+  --color-emerald-500: #30cb8c;
+  --color-rose-400: #ff8a9d;
+  --color-rose-500: #ff6f86;
+  --color-amber-400: #ffc65c;
+  --color-amber-500: #ffb938;
+}
+
+/* Opacity only, and nothing kept afterwards: a transform here would trap the
+   full-screen dialogs that are opened from inside an animated view. */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@layer base {
+  [data-theme="light"] {
+    --color-page: #f5f6f8;
+    --color-surface: #ffffff;
+    --color-raised: #f0f2f6;
+    --color-line: #dce1ea;
+    --color-ink: #0b1a3f;
+    --color-soft: #55617c;
+
+    --color-slate-50: #f5f6f8;
+    --color-slate-100: #ebeef3;
+    --color-slate-200: #dce1ea;
+    --color-slate-300: #c3cbd9;
+    --color-slate-400: #5b6782;
+    --color-slate-500: #55617c;
+    --color-slate-600: #45516b;
+    --color-slate-700: #333e57;
+    --color-slate-800: #1f2a44;
+    --color-slate-900: #0b1a3f;
+
+    --color-sky-400: #0b5cc7;
+    --color-indigo-400: #0b5cc7;
+    --color-indigo-500: #0b5cc7;
+    --color-cyan-400: #00719c;
+    --color-cyan-500: #00719c;
+    --color-emerald-400: #0a7550;
+    --color-emerald-500: #0a7550;
+    --color-rose-400: #c22541;
+    --color-rose-500: #c22541;
+    --color-amber-400: #8f5500;
+    --color-amber-500: #8f5500;
+  }
+
+  /* An element that stays dark while the page is light */
+  [data-theme="light"] [data-theme="dark"] {
+    --color-page: #081229;
+    --color-surface: #0e1b3a;
+    --color-raised: #16264c;
+    --color-line: #24375f;
+    --color-ink: #ffffff;
+    --color-soft: #a9b8d8;
+
+    --color-slate-200: #dce4f5;
+    --color-slate-300: #c5d0e8;
+    --color-slate-400: #a9b8d8;
+    --color-slate-500: #8b9cc2;
+    --color-slate-600: #6377a3;
+    --color-slate-700: #35497a;
+    --color-slate-800: #24375f;
+    --color-slate-900: #12224a;
+
+    --color-sky-400: #63b5ff;
+    --color-indigo-400: #63b5ff;
+    --color-indigo-500: #4b9bff;
+    --color-cyan-400: #22d3ff;
+    --color-cyan-500: #22d3ff;
+    --color-emerald-400: #45dca0;
+    --color-emerald-500: #30cb8c;
+    --color-rose-400: #ff8a9d;
+    --color-rose-500: #ff6f86;
+    --color-amber-400: #ffc65c;
+    --color-amber-500: #ffb938;
+  }
+
+  html { scroll-behavior: smooth; scroll-padding-top: 1rem; }
+  body { background: var(--color-page); color: var(--color-ink); }
+
+  h1, h2, h3, h4 { font-family: var(--font-display); }
+
+  /* Money lines up in columns */
+  table, .tabular { font-variant-numeric: tabular-nums; }
+
+  :focus-visible { outline: 2px solid var(--color-indigo-400); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

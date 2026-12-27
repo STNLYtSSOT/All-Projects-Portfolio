@@ -45,7 +45,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
 
   const containerBg = getContainerBg(isDarkMode);
   const inputClass = `w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
-    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+    isDarkMode ? 'bg-raised border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
   }`;
 
   useEffect(() => {
@@ -326,7 +326,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
       </div>
 
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Update Password</h3>
+        <h3 className="text-xs font-semibold text-slate-400 mb-4">Update Password</h3>
         <form className="grid grid-cols-1 md:grid-cols-2 gap-4" onSubmit={handlePasswordUpdate}>
           <div className="space-y-1.5 relative">
             <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Old Password</label>
@@ -353,7 +353,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           above for what these two actions actually do and don't do. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Devices You've Signed In From</h3>
+          <h3 className="text-xs font-semibold text-slate-400">Devices You've Signed In From</h3>
           <button
             type="button"
             onClick={() => setConfirmAction('signout-others')}
@@ -373,13 +373,13 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
             {knownDevices.map((device) => {
               const isThisDevice = device.fingerprint === currentFingerprint;
               return (
-                <div key={device.id} className={`flex items-center justify-between p-3 rounded-xl ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
+                <div key={device.id} className={`flex items-center justify-between p-3 rounded-xl ${isDarkMode ? 'bg-raised' : 'bg-slate-50'}`}>
                   <div>
                     <div className="flex items-center gap-2">
                       <span className={`text-xs font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{device.browser_label || 'Unknown Device'}</span>
-                      {isThisDevice && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400">This device</span>}
+                      {isThisDevice && <span className="text-2xs font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400">This device</span>}
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
+                    <p className="text-2xs text-slate-500 mt-0.5">
                       {device.last_ip_address || 'Unknown IP'} · Last active {formatRelativeTime(device.last_seen)}
                     </p>
                   </div>
@@ -388,7 +388,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
                       type="button"
                       onClick={() => handleForgetDevice(device.id)}
                       disabled={forgettingId === device.id}
-                      className="text-[10px] font-bold text-slate-400 hover:text-rose-400 cursor-pointer disabled:opacity-50 transition-colors"
+                      className="text-2xs font-bold text-slate-400 hover:text-rose-400 cursor-pointer disabled:opacity-50 transition-colors"
                     >
                       {forgettingId === device.id ? 'Forgetting...' : 'Forget'}
                     </button>
@@ -406,15 +406,15 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
         <div className="flex items-center gap-3">
           <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
           <div>
-            <h5 className="text-xs font-bold text-slate-200">Download My Data</h5>
-            <p className="text-[10px] text-slate-400 mt-0.5">Export your profile, dues history, messages, and other records as a JSON file.</p>
+            <h5 className="text-sm font-bold text-ink">Download My Data</h5>
+            <p className="text-2xs text-slate-400 mt-0.5">Export your profile, dues history, messages, and other records as a JSON file.</p>
           </div>
         </div>
         <button
           type="button"
           onClick={handleExportData}
           disabled={isExporting}
-          className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+          className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0"
         >
           {isExporting ? 'Exporting...' : 'Export'}
         </button>
@@ -433,8 +433,8 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           <div className="flex items-center gap-3">
             <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             <div>
-              <h5 className="text-xs font-bold text-slate-200">{isDeactivating ? 'Deactivating...' : 'Deactivate Account'}</h5>
-              <p className="text-[10px] text-slate-400 mt-0.5">Temporarily disable your account and restore it anytime.</p>
+              <h5 className="text-sm font-bold text-ink">{isDeactivating ? 'Deactivating...' : 'Deactivate Account'}</h5>
+              <p className="text-2xs text-slate-400 mt-0.5">Temporarily disable your account and restore it anytime.</p>
             </div>
           </div>
           <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -444,8 +444,8 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           <div className="flex items-center gap-3">
             <svg className="w-5 h-5 text-[#E11D48]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
             <div>
-              <h5 className="text-xs font-bold text-slate-200">Permanently Delete Account</h5>
-              <p className="text-[10px] text-slate-400 mt-0.5">This action is irreversible. All your data will be lost.</p>
+              <h5 className="text-sm font-bold text-ink">Permanently Delete Account</h5>
+              <p className="text-2xs text-slate-400 mt-0.5">This action is irreversible. All your data will be lost.</p>
             </div>
           </div>
           <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -462,7 +462,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
     onClick={() => !activeConfirm.isBusy && setConfirmAction(null)}
   >
     <div
-      className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+      data-theme="dark" className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
       onClick={(e) => e.stopPropagation()}
     >
       <button
@@ -479,7 +479,6 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
         <svg className={`w-9 h-9 ${activeConfirm.iconColor}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d={activeConfirm.iconPath} />
         </svg>
-        <span className={`absolute inset-0 rounded-2xl border animate-ping opacity-40 ${activeConfirm.ping}`} />
       </div>
 
       <h2 className="text-2xl font-extrabold tracking-tight mb-2">{activeConfirm.title}</h2>
@@ -511,7 +510,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           onClick={() => !isDeleting && setShowDeleteModal(false)}
         >
           <div
-            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+            data-theme="dark" className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -528,7 +527,6 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
               <svg className="w-9 h-9 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
-              <span className="absolute inset-0 rounded-2xl border border-rose-400/30 animate-ping opacity-40" />
             </div>
 
             <h2 className="text-2xl font-extrabold tracking-tight mb-2">Permanently Delete Account</h2>
@@ -550,7 +548,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
                 disabled={isDeleting}
                 autoComplete="off"
                 placeholder="DELETE"
-                className="w-full px-4 py-2.5 border rounded-xl text-sm bg-[#161C2A] border-slate-800 text-white placeholder-slate-600 focus:outline-hidden focus:border-rose-500/80"
+                className="w-full px-4 py-2.5 border rounded-xl text-sm bg-raised border-slate-800 text-white placeholder-slate-600 focus:outline-hidden focus:border-rose-500/80"
               />
             </div>
 

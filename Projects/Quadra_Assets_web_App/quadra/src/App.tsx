@@ -5,6 +5,7 @@ import LoadingSpinner from './components/LoadingSpinner';
 import MfaChallengeModal from './components/MfaChallengeModal';
 import { supabase } from './supabaseClient';
 import { checkAndRecordDevice } from './lib/deviceFingerprint';
+import { getStoredTheme } from './lib/theme';
 import { refreshRates, startRateRefresh } from './lib/currency';
 import type { Session } from '@supabase/supabase-js';
 
@@ -137,8 +138,8 @@ export default function App() {
   // perspective even for the split second before this fix.
   if (isCheckingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#030712]">
-        <LoadingSpinner isDarkMode={true} message="Restoring your session..." />
+      <div className="min-h-screen flex items-center justify-center bg-page">
+        <LoadingSpinner isDarkMode={getStoredTheme()} message="Restoring your session..." />
       </div>
     );
   }
@@ -149,15 +150,15 @@ export default function App() {
 
   if (mfaCheckFailed) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-[#030712] text-white">
-        <div className="max-w-md w-full p-8 rounded-3xl border border-slate-800 bg-[#0B0F19] text-center">
+      <div className="min-h-screen flex items-center justify-center p-4 bg-page">
+        <div className="max-w-md w-full p-8 rounded-3xl border border-line bg-surface text-center">
           <h2 className="text-xl font-bold mb-2">We couldn't check your two-factor sign-in</h2>
           <p className="text-sm text-slate-400 mb-6">Check your connection and try again.</p>
           <button
             onClick={() => {
               supabase.auth.getSession().then(({ data: { session } }) => resolveAuthState(session, true));
             }}
-            className="w-full py-3 bg-sky-500 hover:bg-sky-600 rounded-xl font-bold cursor-pointer transition-colors"
+            className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold cursor-pointer transition-colors"
           >
             Try again
           </button>
@@ -174,7 +175,7 @@ export default function App() {
       <>
         <Home />
         <MfaChallengeModal
-          isDarkMode={true}
+          isDarkMode={getStoredTheme()}
           factorId={pendingMfaFactorId}
           onVerified={() => {
             supabase.auth.getSession().then(({ data: { session } }) => resolveAuthState(session, true));

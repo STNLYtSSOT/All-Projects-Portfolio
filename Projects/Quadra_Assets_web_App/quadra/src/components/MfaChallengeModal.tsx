@@ -38,7 +38,7 @@ export default function MfaChallengeModal({ isDarkMode, factorId, onVerified, on
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const modalBoxBg = isDarkMode ? 'bg-[#0B0F19] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900';
+  const modalBoxBg = isDarkMode ? 'bg-surface border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900';
   const selectedDevice = devices.find((d) => d.id === selectedFactorId);
 
   useEffect(() => {
@@ -99,12 +99,12 @@ export default function MfaChallengeModal({ isDarkMode, factorId, onVerified, on
         <div className={`w-full max-w-sm p-6 rounded-2xl border shadow-xl animate-fade-in ${modalBoxBg}`}>
           <div className="text-center space-y-2 mb-5">
             <h3 className="text-sm font-bold tracking-tight">Two-Factor Verification</h3>
-            <p className="text-[11px] text-slate-400">Enter the 6-digit code from your authenticator app to finish signing in.</p>
+            <p className="text-2xs text-slate-400">Enter the 6-digit code from your authenticator app to finish signing in.</p>
           </div>
 
           {devices.length > 1 && (
             <div className="mb-4 text-center">
-              <p className="text-[10px] text-slate-500">
+              <p className="text-2xs text-slate-500">
                 Verifying with{' '}
                 <span className={`font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                   {selectedDevice ? displayName(selectedDevice.name) : 'your authenticator'}
@@ -114,7 +114,7 @@ export default function MfaChallengeModal({ isDarkMode, factorId, onVerified, on
                 type="button"
                 onClick={() => setShowPicker((prev) => !prev)}
                 disabled={isVerifying}
-                className="mt-1 text-[10px] font-semibold text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
+                className="mt-1 text-2xs font-semibold text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
               >
                 {showPicker ? 'Hide devices' : 'Use a different device'}
               </button>
@@ -132,7 +132,7 @@ export default function MfaChallengeModal({ isDarkMode, factorId, onVerified, on
                           isSelected
                             ? 'border-indigo-500 bg-indigo-500/10'
                             : isDarkMode
-                              ? 'border-slate-800 bg-[#161C2A] hover:border-slate-700'
+                              ? 'border-slate-800 bg-raised hover:border-slate-700'
                               : 'border-slate-200 bg-slate-50 hover:border-slate-300'
                         }`}
                       >
@@ -162,7 +162,7 @@ export default function MfaChallengeModal({ isDarkMode, factorId, onVerified, on
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               autoFocus
-              className={`w-full text-center tracking-widest text-base font-black px-4 py-2 rounded-xl border focus:outline-hidden focus:border-indigo-500 bg-[#161C2A] text-white border-slate-800 ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
+              className={`w-full text-center tracking-widest text-base font-black px-4 py-2 rounded-xl border focus:outline-hidden focus:border-indigo-500 bg-raised text-white border-slate-800 ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
               required
             />
 

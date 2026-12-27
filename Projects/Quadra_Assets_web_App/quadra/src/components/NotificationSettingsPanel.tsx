@@ -63,21 +63,21 @@ export default function NotificationSettingsPanel({
           Summary Digest", which corresponded to no real feature and
           has been removed rather than left as a decorative toggle. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Email Notifications</h3>
-        <p className="text-[10px] text-slate-500 mb-4">Sent to your account email, independent of what's shown in-app.</p>
+        <h3 className="text-xs font-semibold text-slate-400 mb-1">Email Notifications</h3>
+        <p className="text-2xs text-slate-500 mb-4">Sent to your account email, independent of what's shown in-app.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className={`flex items-start gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.security_alerts} onChange={() => handleToggleChange('security_alerts')} className="w-4 h-4 mt-0.5 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>
               <span className="block">Security Alerts</span>
-              <span className="block text-[10px] text-slate-500 font-normal mt-0.5">Password changes and sign-ins from a new device.</span>
+              <span className="block text-2xs text-slate-500 font-normal mt-0.5">Password changes and sign-ins from a new device.</span>
             </span>
           </label>
           <label className={`flex items-start gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.dues_reminders} onChange={() => handleToggleChange('dues_reminders')} className="w-4 h-4 mt-0.5 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
             <span>
               <span className="block">Dues Payment Reminders</span>
-              <span className="block text-[10px] text-slate-500 font-normal mt-0.5">Sent automatically on the 5th if you have an outstanding balance.</span>
+              <span className="block text-2xs text-slate-500 font-normal mt-0.5">Sent automatically on the 5th if you have an outstanding balance.</span>
             </span>
           </label>
         </div>
@@ -87,19 +87,19 @@ export default function NotificationSettingsPanel({
           have no toggle here by design; they're always delivered. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <div className="flex items-center justify-between mb-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">In-App System Alerts</h3>
+          <h3 className="text-xs font-semibold text-slate-400">In-App System Alerts</h3>
           <div className="flex gap-3">
-            <button type="button" onClick={handleUnmuteAll} className="text-[10px] font-semibold text-indigo-400 hover:underline cursor-pointer">Unmute All</button>
-            <button type="button" onClick={handleMuteAll} className="text-[10px] font-semibold text-slate-500 hover:underline cursor-pointer">Mute All</button>
+            <button type="button" onClick={handleUnmuteAll} className="text-2xs font-semibold text-indigo-400 hover:underline cursor-pointer">Unmute All</button>
+            <button type="button" onClick={handleMuteAll} className="text-2xs font-semibold text-slate-500 hover:underline cursor-pointer">Mute All</button>
           </div>
         </div>
-        <p className="text-[10px] text-slate-500 mb-4">Muting a category means you won't receive that notification at all — it's not just hidden.</p>
+        <p className="text-2xs text-slate-500 mb-4">Muting a category means you won't receive that notification at all — it's not just hidden.</p>
         <div className="space-y-3">
           {SYSTEM_ALERT_CATEGORIES.map((cat) => (
             <div key={cat.key} className="flex items-center justify-between border-t border-slate-800/40 pt-3 first:border-t-0 first:pt-0">
               <div>
                 <p className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{cat.label}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">{cat.description}</p>
+                <p className="text-2xs text-slate-500 mt-0.5">{cat.description}</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
                 <input

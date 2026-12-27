@@ -193,8 +193,8 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   };
 
   const containerBg = getContainerBg(isDarkMode);
-  const itemBg = isDarkMode ? 'bg-[#161C2A] text-slate-300 border-slate-800' : 'bg-slate-50 text-slate-700 border-slate-200';
-  const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors w-full sm:w-64 ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
+  const itemBg = isDarkMode ? 'bg-raised text-slate-300 border-slate-800' : 'bg-slate-50 text-slate-700 border-slate-200';
+  const inputBgStyle = `px-3 py-1.5 rounded-lg text-xs border focus:outline-hidden transition-colors w-full sm:w-64 ${isDarkMode ? 'bg-raised border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`;
   const duesStartOptions = (() => {
     const keys = monthKeysBetween(PLATFORM_LAUNCH_MONTH_KEY, addMonthsToKey(currentMonthKey(), 12));
     return editDuesStart && !keys.includes(editDuesStart) ? [...keys, editDuesStart].sort() : keys;
@@ -209,7 +209,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           <p className="text-xs text-slate-400 mt-0.5">Manage access control levels, and approve waiting room applications.</p>
         </div>
       </div>
-      <div className={`inline-flex p-1 rounded-xl border ${isDarkMode ? 'bg-[#161C2A] border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
+      <div className={`inline-flex p-1 rounded-xl border ${isDarkMode ? 'bg-raised border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
         {([['members', 'Members'], ['flagged', 'Flagged Emails']] as const).map(([key, label]) => (
           <button
             key={key}
@@ -247,7 +247,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                   <th className="pb-3 pl-2">Member Profile</th><th className="pb-3">Permission Tier</th><th className="pb-3">Operational Status</th><th className="pb-3 pr-2 text-right">Actions</th>
                 </tr>
               </thead>
@@ -261,25 +261,25 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 {members.map((member) => (
                   <tr key={member.id} className="hover:bg-slate-500/5 transition-colors group">
                     <td className="py-3.5 pl-2"><div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                      <div className="w-8 h-8 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
                         {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                       </div>
                       <div>
                         <div className={`font-semibold transition-colors ${isDarkMode ? 'text-slate-200 group-hover:text-white' : 'text-slate-800 group-hover:text-slate-900'}`}>{member.full_name || 'Pending Application'}</div>
-                        <div className="text-[10px] text-slate-500 font-medium">@{member.username || 'no_handle'}</div>
+                        <div className="text-2xs text-slate-500 font-medium">@{member.username || 'no_handle'}</div>
                       </div></div>
                     </td>
-                    <td className="py-3.5"><span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span></td>
+                    <td className="py-3.5"><span className={`px-2.5 py-0.5 rounded-md text-2xs font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span></td>
                     <td className="py-3.5">
-                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
+                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
                         {member.operational_status || 'Pending'}
                       </span>
                       {member.operational_status === 'Active' && !member.dues_start_month && (
-                        <div className="mt-1 text-[10px] font-medium text-amber-500">Dues start not set</div>
+                        <div className="mt-1 text-2xs font-medium text-amber-500">Dues start not set</div>
                       )}
                     </td>
                     <td className="py-3.5 pr-2 text-right">
-                      <button onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer">Manage Access</button>
+                      <button onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer">Manage Access</button>
                     </td>
                   </tr>
                 ))}
@@ -297,27 +297,27 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             {members.map((member) => (
               <div key={member.id} className={`rounded-xl border p-4 space-y-3 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-linear-to-tr from-indigo-500 to-sky-400 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
+                  <div className="w-10 h-10 rounded-full bg-ring flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden shadow-xs">
                     {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                   </div>
                   <div className="min-w-0">
                     <div className={`font-semibold text-sm wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Pending Application'}</div>
-                    <div className="text-[11px] text-slate-500 font-medium break-all">@{member.username || 'no_handle'}</div>
+                    <div className="text-2xs text-slate-500 font-medium break-all">@{member.username || 'no_handle'}</div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
+                  <span className={`px-2.5 py-0.5 rounded-md text-2xs font-semibold border ${itemBg}`}>{member.permission_tier || 'General Member'}</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-semibold ${member.operational_status === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : member.operational_status === 'Under Review' ? 'bg-amber-500/10 text-amber-500' : (member.operational_status === 'Pending' || member.operational_status === 'Deactivated') ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>
                     {member.operational_status || 'Pending'}
                   </span>
                   {member.operational_status === 'Active' && !member.dues_start_month && (
-                    <span className="text-[10px] font-medium text-amber-500">Dues start not set</span>
+                    <span className="text-2xs font-medium text-amber-500">Dues start not set</span>
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }}
-                  className="w-full px-3 py-2 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer"
                 >
                   Manage Access
                 </button>
@@ -356,7 +356,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => setEditingUser(null)}>
             <form onSubmit={handleUpdateUser} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
-              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Modify User Clearance</h3>
+              <h3 className="text-xs font-bold text-slate-400">Modify User Clearance</h3>
               <p className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{editingUser.full_name}</p>
               
               <div className="space-y-3">
@@ -381,9 +381,9 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                     <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>
                   ))}
                 </select>
-                <p className="text-[10px] text-slate-500">The first month this member owes dues. Earlier months are never counted against them.</p>
+                <p className="text-2xs text-slate-500">The first month this member owes dues. Earlier months are never counted against them.</p>
                 {editingUser.dues_start_month && editDuesStart !== editingUser.dues_start_month && (
-                  <p className="text-[10px] text-amber-500">Changing this recalculates what this member owes.</p>
+                  <p className="text-2xs text-amber-500">Changing this recalculates what this member owes.</p>
                 )}
               </div>
 
@@ -391,15 +391,15 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               <div className={`pt-3 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                 <label className="block text-xs font-semibold text-slate-400">Two-Factor Authentication</label>
                 {editingUser.id === currentUserId ? (
-                  <p className="text-[10px] text-slate-500 mt-1">Manage your own authenticators under Settings → Account.</p>
+                  <p className="text-2xs text-slate-500 mt-1">Manage your own authenticators under Settings → Account.</p>
                 ) : (
                   <>
-                    <p className="text-[10px] text-slate-500 mt-1">Removes every authenticator from this account. Use only after you have verified the member's identity.</p>
+                    <p className="text-2xs text-slate-500 mt-1">Removes every authenticator from this account. Use only after you have verified the member's identity.</p>
                     <button
                       type="button"
                       onClick={() => setShowClear2faConfirm(true)}
                       disabled={isUpdating || isRejecting}
-                      className="mt-2 px-3 py-1.5 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white font-bold rounded-xl cursor-pointer text-[10px] disabled:opacity-50 transition-colors"
+                      className="mt-2 px-3 py-1.5 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white font-bold rounded-xl cursor-pointer text-2xs disabled:opacity-50 transition-colors"
                     >
                       Clear 2FA…
                     </button>
@@ -408,12 +408,12 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               </div>
               
               <div className="flex justify-between items-center gap-2 pt-4">
-                <button type="button" onClick={() => setShowRejectConfirm(true)} disabled={isRejecting} className="px-3 py-1.5 bg-rose-600/10 text-rose-500 hover:bg-rose-600 hover:text-white font-bold rounded-xl cursor-pointer text-[10px] disabled:opacity-50 transition-colors">
+                <button type="button" onClick={() => setShowRejectConfirm(true)} disabled={isRejecting} className="px-3 py-1.5 bg-rose-600/10 text-rose-500 hover:bg-rose-600 hover:text-white font-bold rounded-xl cursor-pointer text-2xs disabled:opacity-50 transition-colors">
                   {isRejecting ? 'Removing...' : 'Reject & Remove'}
                 </button>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setEditingUser(null)} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-                  <button type="submit" disabled={isUpdating} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isUpdating ? 'Saving...' : 'Save Permissions'}</button>
+                  <button type="button" onClick={() => setEditingUser(null)} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-2xs ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                  <button type="submit" disabled={isUpdating} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isUpdating ? 'Saving...' : 'Save Permissions'}</button>
                 </div>
               </div>
             </form>
@@ -430,7 +430,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           onClick={() => !isRejecting && setShowRejectConfirm(false)}
         >
           <div
-            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
+            data-theme="dark" className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-slate-800 text-white p-8 flex flex-col items-center text-center animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -447,7 +447,6 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               <svg className="w-9 h-9 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
               </svg>
-              <span className="absolute inset-0 rounded-2xl border border-rose-400/30 animate-ping opacity-40" />
             </div>
 
             <h2 className="text-2xl font-extrabold tracking-tight mb-2">Reject & Remove Member</h2>
@@ -467,7 +466,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 onChange={(e) => setRejectReason(e.target.value)}
                 rows={2}
                 placeholder="e.g. Suspicious email, failed verification..."
-                className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-rose-500/80 transition-colors text-sm bg-[#161C2A] border-slate-800 text-white resize-none"
+                className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-rose-500/80 transition-colors text-sm bg-raised border-slate-800 text-white resize-none"
               />
             </div>
 
@@ -498,7 +497,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         <div className="fixed inset-0 z-60 overflow-y-auto bg-black/70 backdrop-blur-md">
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isClearing2fa && closeClear2faModal()}>
             <div
-              className="relative w-full max-w-md rounded-3xl shadow-2xl bg-[#0B0F19] border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
+              data-theme="dark" className="relative w-full max-w-md rounded-3xl shadow-2xl bg-surface border border-slate-800 text-white p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -516,7 +515,6 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 <svg className="w-9 h-9 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 119 0v3.75M3.75 21.75h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H3.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
                 </svg>
-                <span className="absolute inset-0 rounded-2xl border border-amber-400/30 animate-ping opacity-40" />
               </div>
 
               <h2 className="text-2xl font-extrabold tracking-tight mb-2">Clear Two-Factor Authentication</h2>
@@ -549,7 +547,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                   maxLength={500}
                   disabled={isClearing2fa}
                   placeholder="e.g. Lost phone, confirmed by video call..."
-                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-amber-500/80 transition-colors text-sm bg-[#161C2A] border-slate-800 text-white resize-none"
+                  className="w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-amber-500/80 transition-colors text-sm bg-raised border-slate-800 text-white resize-none"
                 />
               </div>
 

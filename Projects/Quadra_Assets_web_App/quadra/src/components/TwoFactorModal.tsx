@@ -211,11 +211,11 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
             <div className="flex items-center gap-3">
               <svg className="w-5 h-5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={SHIELD_PATH} /></svg>
               <div>
-                <h4 className="text-xs font-bold text-slate-200 flex items-center gap-2">
+                <h4 className="text-sm font-bold text-ink flex items-center gap-2">
                   2FA Authentication
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold">Enabled</span>
+                  <span className="text-2xs px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold">Enabled</span>
                 </h4>
-                <p className="text-[10px] text-slate-400 mt-0.5">
+                <p className="text-2xs text-slate-400 mt-0.5">
                   {devices.length === 1
                     ? 'Add a second device so a lost phone cannot lock you out.'
                     : `${devices.length} authenticator devices registered.`}
@@ -225,10 +225,10 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
 
             <div className="space-y-2">
               {devices.map((device) => (
-                <div key={device.id} className={`flex items-center justify-between p-3 rounded-xl ${isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50'}`}>
+                <div key={device.id} className={`flex items-center justify-between p-3 rounded-xl ${isDarkMode ? 'bg-raised' : 'bg-slate-50'}`}>
                   <div className="min-w-0">
                     <p className={`text-xs font-bold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{displayName(device.name)}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
+                    <p className="text-2xs text-slate-500 mt-0.5">
                       Added {new Date(device.createdAt).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}
                     </p>
                   </div>
@@ -236,7 +236,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                     type="button"
                     onClick={() => setDeviceToRemove(device)}
                     disabled={isMfaProcessing}
-                    className="text-[10px] font-bold text-rose-500 hover:text-rose-400 cursor-pointer transition-colors disabled:opacity-50 shrink-0 ml-3"
+                    className="text-2xs font-bold text-rose-500 hover:text-rose-400 cursor-pointer transition-colors disabled:opacity-50 shrink-0 ml-3"
                   >
                     Remove
                   </button>
@@ -248,7 +248,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
               type="button"
               onClick={openNameModal}
               disabled={isMfaProcessing}
-              className="w-full py-2 rounded-xl text-[11px] font-bold border border-dashed border-indigo-500/40 text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full py-2 rounded-xl text-2xs font-bold border border-dashed border-indigo-500/40 text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer disabled:opacity-50"
             >
               + Add another device
             </button>
@@ -261,8 +261,8 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
             <div className="flex items-center gap-3">
               <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={SHIELD_PATH} /></svg>
               <div>
-                <h4 className="text-xs font-bold text-slate-200">Enable 2FA Authentication</h4>
-                <p className="text-[10px] text-slate-400 mt-0.5">{isMfaProcessing ? 'Configuring secure vault factors...' : 'Add an extra layer of security to your account.'}</p>
+                <h4 className="text-sm font-bold text-ink">Enable 2FA Authentication</h4>
+                <p className="text-2xs text-slate-400 mt-0.5">{isMfaProcessing ? 'Configuring secure vault factors...' : 'Add an extra layer of security to your account.'}</p>
               </div>
             </div>
             <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -290,7 +290,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
             <div className={`w-full max-w-sm p-6 rounded-3xl border shadow-xl animate-fade-in ${modalBoxBg}`}>
               <div className="text-center space-y-2">
                 <h3 className="text-sm font-bold tracking-tight">Name This Device</h3>
-                <p className="text-[11px] text-slate-400">Use a name you will recognise later, like "Backup phone".</p>
+                <p className="text-2xs text-slate-400">Use a name you will recognise later, like "Backup phone".</p>
               </div>
 
               <form onSubmit={handleConfirmName} className="space-y-4 mt-5">
@@ -306,7 +306,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                   onChange={(e) => { setNewDeviceName(e.target.value); setNameError(null); }}
                   placeholder="e.g., Backup phone"
                   autoFocus
-                  className={`w-full px-4 py-2 text-sm rounded-xl border focus:outline-hidden focus:border-indigo-500 ${isDarkMode ? 'bg-[#161C2A] text-white border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                  className={`w-full px-4 py-2 text-sm rounded-xl border focus:outline-hidden focus:border-indigo-500 ${isDarkMode ? 'bg-raised text-white border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                 />
                 <div className="flex gap-2 pt-1">
                   <button type="button" onClick={() => setShowNameModal(false)} className={cancelBtnClass}>Cancel</button>
@@ -324,9 +324,9 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
             <div className={`w-full max-w-sm p-6 rounded-2xl border shadow-xl animate-fade-in ${modalBoxBg}`}>
               <div className="text-center space-y-2">
                 <h3 className="text-sm font-bold tracking-tight">Configure Authenticator App</h3>
-                <p className="text-[11px] text-slate-400">Scan this code using an app like Google Authenticator or 1Password.</p>
+                <p className="text-2xs text-slate-400">Scan this code using an app like Google Authenticator or 1Password.</p>
                 {mandatory && (
-                  <p className="text-[10px] text-amber-400 font-medium pt-1">Two-factor authentication is required for your account tier before you can continue.</p>
+                  <p className="text-2xs text-amber-400 font-medium pt-1">Two-factor authentication is required for your account tier before you can continue.</p>
                 )}
               </div>
 
@@ -340,24 +340,24 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                 </div>
               ) : (
                 <div className="my-5 p-3 bg-white rounded-xl flex items-center justify-center w-48 h-48 mx-auto text-center">
-                  <p className="text-[10px] text-slate-500">QR code unavailable. Use the manual key below instead.</p>
+                  <p className="text-2xs text-slate-500">QR code unavailable. Use the manual key below instead.</p>
                 </div>
               )}
 
               {mfaSecret && (
                 <div className="mb-5 -mt-1 text-center">
-                  <p className="text-[9px] uppercase tracking-wider text-slate-500 mb-1">Or enter this key manually</p>
-                  <p className={`text-[11px] font-mono tracking-wider break-all px-3 py-2 rounded-lg ${isDarkMode ? 'bg-[#161C2A] text-slate-300' : 'bg-slate-100 text-slate-700'}`}>{mfaSecret}</p>
+                  <p className="text-2xs text-slate-500 mb-1">Or enter this key manually</p>
+                  <p className={`text-2xs font-mono tracking-wider break-all px-3 py-2 rounded-lg ${isDarkMode ? 'bg-raised text-slate-300' : 'bg-slate-100 text-slate-700'}`}>{mfaSecret}</p>
                 </div>
               )}
 
               <form onSubmit={handleConfirm2FAVerification} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block text-center">Enter 6-Digit Code</label>
+                  <label className="text-2xs font-bold text-slate-400 block text-center">Enter 6-Digit Code</label>
                   <input
                     type="text" placeholder="000000" maxLength={6} value={mfaTokenCode}
                     onChange={(e) => setMfaTokenCode(e.target.value.replace(/\D/g, ''))}
-                    className={`w-full text-center tracking-widest text-base font-black px-4 py-2 rounded-xl border focus:outline-hidden focus:border-indigo-500 bg-[#161C2A] text-white border-slate-800 ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                    className={`w-full text-center tracking-widest text-base font-black px-4 py-2 rounded-xl border focus:outline-hidden focus:border-indigo-500 bg-raised text-white border-slate-800 ${!isDarkMode && 'bg-slate-50 border-slate-200 text-slate-900'}`}
                     required
                   />
                 </div>
@@ -382,7 +382,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
             <div className={`w-full max-w-sm p-6 rounded-3xl border shadow-xl animate-fade-in ${modalBoxBg}`}>
               <div className="text-center space-y-2">
                 <h3 className="text-sm font-bold tracking-tight">Remove "{displayName(deviceToRemove.name)}"?</h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-2xs text-slate-400">
                   {isRemovingLast
                     ? "This is your only authenticator. Your account will be less secure, and if your role requires 2FA you'll be asked to set it up again on your next visit."
                     : "That device will stop working for sign-in and password resets. You can still use your other authenticator."}

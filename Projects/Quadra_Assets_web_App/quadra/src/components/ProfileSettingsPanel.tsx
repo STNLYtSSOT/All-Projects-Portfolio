@@ -17,7 +17,7 @@ export default function ProfileSettingsPanel({
 }: ProfileSettingsPanelProps) {
   const containerBg = getContainerBg(isDarkMode);
   const iconInputClass = `w-full pl-11 pr-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
-    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+    isDarkMode ? 'bg-raised border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
   }`;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -144,9 +144,9 @@ export default function ProfileSettingsPanel({
     <div className="space-y-6 text-left animate-fade-in max-w-4xl">
       {/* 1. Public Avatar Block */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Public Avatar</h3>
+        <h3 className="text-xs font-semibold text-slate-400 mb-4">Public Avatar</h3>
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-lg font-bold text-white overflow-hidden border border-slate-800 shrink-0">
+          <div className="w-14 h-14 rounded-full bg-ring flex items-center justify-center text-lg font-bold text-white overflow-hidden border border-slate-800 shrink-0">
             {avatarUrl ? (
               <img src={avatarUrl} alt="Avatar Preview" className="w-full h-full object-cover" />
             ) : (
@@ -167,7 +167,7 @@ export default function ProfileSettingsPanel({
       <form onSubmit={saveProfileChanges} className="space-y-6">
         {/* 2. Personal Information */}
         <div className={`p-6 rounded-2xl border ${containerBg}`}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Personal Information</h3>
+          <h3 className="text-xs font-semibold text-slate-400 mb-4">Personal Information</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Full Name</label>
@@ -213,7 +213,7 @@ export default function ProfileSettingsPanel({
 
         {/* 3. Address */}
         <div className={`p-6 rounded-2xl border ${containerBg}`}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Address</h3>
+          <h3 className="text-xs font-semibold text-slate-400 mb-4">Address</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>State</label>
