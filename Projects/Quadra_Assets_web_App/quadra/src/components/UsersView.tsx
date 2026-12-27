@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { readInvokeError } from '../lib/functionError';
 import { getContainerBg } from '../lib/theme';
 import { PLATFORM_LAUNCH_MONTH_KEY, addMonthsToKey, currentMonthKey, formatMonthKey, monthKeysBetween } from '../lib/dues';
 import Toast from './Toast';
@@ -10,22 +11,6 @@ interface UsersViewProps { isDarkMode: boolean; }
 interface DBProfileMember { id: string; full_name: string | null; username: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; dues_start_month: string | null; }
 
 const PAGE_SIZE = 20;
-
-// functions.invoke() hides the response body of non-2xx replies behind a
-// generic message. The Edge Function puts the real reason in { error },
-// so pull it back out of the response when it is there.
-const readInvokeError = async (error: unknown): Promise<string> => {
-  const response = (error as { context?: Response }).context;
-  if (response && typeof response.json === 'function') {
-    try {
-      const body = await response.json();
-      if (body?.error) return String(body.error);
-    } catch {
-      // fall through to the generic message
-    }
-  }
-  return error instanceof Error ? error.message : 'Unknown error';
-};
 
 export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [members, setMembers] = useState<DBProfileMember[]>([]);

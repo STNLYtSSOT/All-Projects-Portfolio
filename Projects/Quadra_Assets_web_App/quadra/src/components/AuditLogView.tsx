@@ -30,6 +30,7 @@ const ACTION_LABELS: Record<string, string> = {
   member_status_changed: 'Status Changed',
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
+  member_email_sent: 'Members Emailed',
   account_deleted: 'Account Deleted',
   dues_rate_changed: 'Dues Amount Changed',
   dues_rate_removed: 'Dues Change Removed',
@@ -258,6 +259,14 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
 
     case 'document_downloaded':
       return { summary: 'Downloaded', fields: [['Category', docTypeLabel(details.doc_type)]] };
+
+    case 'member_email_sent': {
+      const recipients = Array.isArray(details.recipients) ? details.recipients.map(String) : [];
+      return {
+        summary: `Emailed ${recipients.length} member${recipients.length === 1 ? '' : 's'}`,
+        fields: [['Sent to', recipients.join(', ')], ['Message', humanizeValue(details.message)]],
+      };
+    }
 
     case 'account_deleted':
       return { summary: 'Member deleted their own account', fields: [] };

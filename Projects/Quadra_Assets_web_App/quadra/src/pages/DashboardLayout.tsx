@@ -15,6 +15,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import TwoFactorModal from '../components/TwoFactorModal';
 import NotificationBell from '../components/NotificationBell';
+import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
@@ -40,6 +41,7 @@ const TAB_TITLES: Record<string, string> = {
   'logs-records': 'Documents',
   'logs-balance-sheet': 'Balance sheet',
   users: 'Members',
+  'member-email': 'Email members',
   'audit-log': 'Audit log',
   'settings-profile': 'Profile',
   'settings-account': 'Account',
@@ -53,7 +55,7 @@ const TAB_TITLES: Record<string, string> = {
 function canAccessTab(tab: string, tier: string): boolean {
   if (tab === 'dashboard' || tab === 'trans-dues' || tab === 'trans-portfolio' || tab.startsWith('settings')) return true;
   if (tier === 'General Member') return false;
-  if (tab === 'users' || tab === 'audit-log') return tier === 'Admin';
+  if (tab === 'users' || tab === 'member-email' || tab === 'audit-log') return tier === 'Admin';
   return true;
 }
 
@@ -511,6 +513,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         {profile?.permissionTier !== 'General Member' && (
           <>
             {activeTab === 'users' && profile?.permissionTier === 'Admin' && <UsersView isDarkMode={isDarkMode} />}
+            {activeTab === 'member-email' && profile?.permissionTier === 'Admin' && <MemberEmailView isDarkMode={isDarkMode} />}
             {activeTab === 'audit-log' && profile?.permissionTier === 'Admin' && <AuditLogView isDarkMode={isDarkMode} />}
             {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
