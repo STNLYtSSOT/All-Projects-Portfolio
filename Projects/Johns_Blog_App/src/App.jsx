@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter, RouterProvider, Routes, Route, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import ScrollToTop from './components/ScrollToTop';
 import Home from './pages/Home';
@@ -8,18 +9,18 @@ import ArticleModal from './pages/ArticleModal';
 import About from './pages/About';
 import Unsubscribe from './pages/Unsubscribe';
 
-// Admin
-import AdminLayout from './admin/AdminLayout';
-import AdminLogin from './admin/AdminLogin';
-import ResetPassword from './pages/ResetPassword';
-import Dashboard from './admin/Dashboard';
-import ArticleEditor from './admin/ArticleEditor';
-import ArticlesManager from './admin/ArticlesManager';
-import SubscribersManager from './admin/SubscribersManager';
-import HomepageManager from './admin/HomepageManager';
-import AboutPageManager from './admin/AboutPageManager';
-import CategoriesManager from './admin/CategoriesManager';
-import SiteSettingsManager from './admin/SiteSettingsManager';
+// Admin: downloaded only when someone opens /admin, so readers don't wait for the editor
+const AdminLayout = lazy(() => import('./admin/AdminLayout'));
+const AdminLogin = lazy(() => import('./admin/AdminLogin'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const Dashboard = lazy(() => import('./admin/Dashboard'));
+const ArticleEditor = lazy(() => import('./admin/ArticleEditor'));
+const ArticlesManager = lazy(() => import('./admin/ArticlesManager'));
+const SubscribersManager = lazy(() => import('./admin/SubscribersManager'));
+const HomepageManager = lazy(() => import('./admin/HomepageManager'));
+const AboutPageManager = lazy(() => import('./admin/AboutPageManager'));
+const CategoriesManager = lazy(() => import('./admin/CategoriesManager'));
+const SiteSettingsManager = lazy(() => import('./admin/SiteSettingsManager'));
 
 
 function AppRoutes() {
@@ -27,7 +28,7 @@ function AppRoutes() {
   const backgroundLocation = location.state?.backgroundLocation;
 
   return (
-    <>
+    <Suspense fallback={<div className="min-h-screen pt-32 px-8 text-center font-bold text-slate-900">Loading…</div>}>
       <ScrollToTop pathname={(backgroundLocation || location).pathname} />
 
       <Routes location={backgroundLocation || location}>
@@ -64,14 +65,14 @@ function AppRoutes() {
           <Route path="/articles/:slug" element={<ArticleModal />} />
         </Routes>
       )}
-    </>
+    </Suspense>
   );
 }
 
+// A router object (rather than <BrowserRouter>) is what lets the editor catch
+// someone leaving with unsaved work.
+const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
+
 export default function App() {
-  return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }

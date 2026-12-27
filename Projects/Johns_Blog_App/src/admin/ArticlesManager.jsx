@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import ReorderList from './ReorderList';
 import ConfirmDialog from './ConfirmDialog';
+import { missingForPublish } from './editor/articleDraft';
+import { clearOtherSpotlights } from './editor/saveArticle';
 
 const MODES = [
   { key: 'manage', label: 'Manage' },
@@ -42,45 +44,46 @@ export default function ArticlesManager() {
     return () => clearTimeout(timer);
   }, [mode]);
 
+  // A refused update comes back as "0 rows" rather than an error, so the row is
+  // read back. updated_at tells an open editor that the article has changed.
+  async function updateArticle(article, changes) {
+    const { data, error } = await supabase
+      .from('articles')
+      .update({ ...changes, updated_at: new Date().toISOString() })
+      .eq('id', article.id)
+      .select('*, categories(name)');
+    if (error || !data?.length) return null;
+
+    const [saved] = data;
+    const takesSpotlight = saved.status === 'published' && saved.featured;
+    if (takesSpotlight) await clearOtherSpotlights(supabase, saved.id);
+    setArticles(prev => prev.map(a => {
+      if (a.id === saved.id) return saved;
+      return takesSpotlight ? { ...a, featured: false } : a;
+    }));
+    return saved;
+  }
+
   async function toggleStatus(article) {
-    setBusyId(article.id);
-    const nextStatus = article.status === 'published' ? 'draft' : 'published';
-    const payload = {
-      status: nextStatus,
-      published_at: nextStatus === 'published'
-        ? (article.published_at || new Date().toISOString())
-        : article.published_at,
-    };
-    const { error } = await supabase.from('articles').update(payload).eq('id', article.id);
-    if (error) {
-      alert('Could not update status. Please try again.');
-    } else {
-      setArticles(prev => prev.map(a => a.id === article.id ? { ...a, ...payload } : a));
+    const publishing = article.status !== 'published';
+    const missing = publishing ? missingForPublish(article) : [];
+    if (missing.length) {
+      alert(`Before publishing "${article.title}", open it and add ${new Intl.ListFormat('en').format(missing)}.`);
+      return;
     }
+    setBusyId(article.id);
+    const saved = await updateArticle(article, {
+      status: publishing ? 'published' : 'draft',
+      published_at: article.published_at || (publishing ? new Date().toISOString() : null),
+    });
+    if (!saved) alert('Could not update status. Please try again, or sign in again.');
     setBusyId(null);
   }
 
   async function toggleFeatured(article) {
     setBusyId(article.id);
-    const makingFeatured = !article.featured;
-
-    if (makingFeatured) {
-      await supabase.from('articles').update({ featured: false }).eq('featured', true);
-    }
-
-    const { error } = await supabase
-      .from('articles')
-      .update({ featured: makingFeatured })
-      .eq('id', article.id);
-
-    if (error) {
-      alert('Could not update the spotlight article. Please try again.');
-    } else {
-      setArticles(prev => prev.map(a => ({
-        ...a,
-        featured: a.id === article.id ? makingFeatured : (makingFeatured ? false : a.featured),
-      })));
-    }
+    const saved = await updateArticle(article, { featured: !article.featured });
+    if (!saved) alert('Could not update the spotlight article. Please try again, or sign in again.');
     setBusyId(null);
   }
 
