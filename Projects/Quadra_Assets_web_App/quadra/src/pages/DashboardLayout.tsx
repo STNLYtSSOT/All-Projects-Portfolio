@@ -57,6 +57,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isSessionLoading, setIsSessionLoading] = useState(true);
+  const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const [openConversationUserId, setOpenConversationUserId] = useState<string | null>(null);
   const [openArchive, setOpenArchive] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
@@ -148,12 +149,16 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               permissionTier: data.permission_tier || 'General Member',
               canReactivate: data.deactivated_by === session.user.id
             });
+          } else {
+            console.error('Profile load failed:', error);
+            setProfileLoadFailed(true);
           }
         } else {
           onLogout();
         }
       } catch (err) {
         console.error('Session clearance failed:', err);
+        setProfileLoadFailed(true);
       } finally {
         setIsSessionLoading(false);
       }
@@ -367,6 +372,19 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           <h2 className="text-2xl font-bold mb-2">Account Suspended</h2>
           <p className="text-sm text-slate-400 mb-6">Your account has been suspended by an administrator. Please contact an administrator if you believe this is a mistake.</p>
           <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (profileLoadFailed) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+          <h2 className="text-xl font-bold mb-2">We couldn't load your profile</h2>
+          <p className="text-sm text-slate-500 mb-6">Check your connection and try again.</p>
+          <button onClick={() => window.location.reload()} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer transition-colors">Try again</button>
+          <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
         </div>
       </div>
     );

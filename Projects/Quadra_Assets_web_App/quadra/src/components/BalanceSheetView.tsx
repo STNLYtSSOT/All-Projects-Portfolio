@@ -16,6 +16,7 @@ interface FinancialStatementLine {
   export default function BalanceSheetView({ isDarkMode }: BalanceSheetViewProps) {
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [generationDate, setGenerationDate] = useState<string | null>(null);
   const [statementReference, setStatementReference] = useState<string | null>(null);
 
@@ -31,12 +32,14 @@ interface FinancialStatementLine {
   const bodyText = isDarkMode ? 'text-slate-300' : 'text-slate-700';
   const dividerBorder = isDarkMode ? 'border-slate-800' : 'border-slate-200';
 
-  const compileInstitutionalFinancialLedgers = async () => {
+  /** Returns false when any figure could not be loaded. */
+  const compileInstitutionalFinancialLedgers = async (): Promise<boolean> => {
     try {
       // 1. Dues figures come from the database (the same calculation the Dues
       // page uses): cash collected, what members still owe from their own start
       // month, and any payments received in advance.
-      const { data: duesTotalsData } = await supabase.rpc('get_dues_totals');
+      const { data: duesTotalsData, error: duesError } = await supabase.rpc('get_dues_totals');
+      if (duesError) throw duesError;
       const duesTotals = Array.isArray(duesTotalsData) ? duesTotalsData[0] : duesTotalsData;
       const totalCollectedDuesGhs = Number(duesTotals?.collected_ghs ?? 0);
       const duesOutstandingGhs = Number(duesTotals?.outstanding_ghs ?? 0);
@@ -48,7 +51,8 @@ interface FinancialStatementLine {
       ]);
 
       // 2. Fetch live investments positions allocations
-      const { data: portfolio } = await supabase.from('investment_portfolios').select('asset_class, invested_amount_ghs, current_valuation_ghs');
+      const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('asset_class, invested_amount_ghs, current_valuation_ghs');
+      if (portfolioError) throw portfolioError;
       const activePortfolio = portfolio || [];
       
       const equitiesWorthGhs = activePortfolio.filter(p => p.asset_class === 'Equities').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
@@ -56,53 +60,75 @@ interface FinancialStatementLine {
       const propertyWorthGhs = activePortfolio.filter(p => p.asset_class === 'Real Estate').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const netPortfolioInvestedGhs = activePortfolio.reduce((s, p) => s + Number(p.invested_amount_ghs), 0);
       const netPortfolioValuationGhs = activePortfolio.reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
-      const portfolioYieldSurplusGhs = Math.max(0, netPortfolioValuationGhs - netPortfolioInvestedGhs);
+      const cashReserveGhs = activePortfolio.filter(p => p.asset_class === 'Cash Reserve').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
+      // Anything in a class not listed here still belongs in the total.
+      const otherInvestmentsGhs = netPortfolioValuationGhs - equitiesWorthGhs - treasuriesWorthGhs - propertyWorthGhs - cashReserveGhs;
+      const portfolioYieldSurplusGhs = netPortfolioValuationGhs - netPortfolioInvestedGhs;
 
       setNonCurrentAssets([
         { name: 'Venture & Growth Equities', amount: equitiesWorthGhs },
         { name: 'Government Treasuries / Bonds', amount: treasuriesWorthGhs },
-        { name: 'Commodities & Real Estate', amount: propertyWorthGhs }
+        { name: 'Commodities & Real Estate', amount: propertyWorthGhs },
+        { name: 'Cash Reserve', amount: cashReserveGhs },
+        ...(Math.abs(otherInvestmentsGhs) >= 0.01 ? [{ name: 'Other Investments', amount: otherInvestmentsGhs }] : [])
       ]);
 
             // 3. Fetch live records entries from company corporate ledgers
-      const { data: corporateLedgers } = await supabase.from('company_ledgers').select('entry_type, category, amount_in_ghs');
+      const { data: corporateLedgers, error: ledgerError } = await supabase.from('company_ledgers').select('entry_type, category, amount_in_ghs');
+      if (ledgerError) throw ledgerError;
       const activeLedgers = corporateLedgers || [];
 
-      const bankLoansGhs = activeLedgers.filter(l => l.entry_type === 'liabilities' && l.category.toLowerCase().includes('debt')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);
-      const accountsPayableGhs = activeLedgers.filter(l => l.entry_type === 'liabilities' && l.category.toLowerCase().includes('payable')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);
-      const accruedExpensesGhs = activeLedgers.filter(l => l.entry_type === 'liabilities' && l.category.toLowerCase().includes('accrued')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);
+      // Categories are typed by hand. Each entry goes to the first line whose
+      // keyword it contains, and to "Other" when none match, so every entry is
+      // counted exactly once.
+      const sumByKeyword = (entryType: string, keywords: string[]) => {
+        const totals = [...keywords.map(() => 0), 0];
+        activeLedgers.filter(l => l.entry_type === entryType).forEach(l => {
+          const category = (l.category || '').toLowerCase();
+          const match = keywords.findIndex(k => category.includes(k));
+          totals[match === -1 ? keywords.length : match] += Number(l.amount_in_ghs);
+        });
+        return totals;
+      };
+      const [bankLoansGhs, accountsPayableGhs, accruedExpensesGhs, otherLiabilitiesGhs] = sumByKeyword('liabilities', ['debt', 'payable', 'accrued']);
 
       setLiabilities([
         { name: 'Long-term Bank Loans / Notes', amount: bankLoansGhs },
         { name: 'Accounts Payable (AWS, Leases)', amount: accountsPayableGhs },
         { name: 'Accrued Operational Expenses', amount: accruedExpensesGhs },
+        ...(otherLiabilitiesGhs !== 0 ? [{ name: 'Other Liabilities', amount: otherLiabilitiesGhs }] : []),
         { name: 'Member Dues Received in Advance', amount: duesAdvanceGhs }
       ]);
 
-      const paidInCapitalGhs = activeLedgers.filter(l => l.entry_type === 'capital' && l.category.toLowerCase().includes('capital')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);
-      const retainedEarningsGhs = activeLedgers.filter(l => l.entry_type === 'capital' && l.category.toLowerCase().includes('earnings')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);
-      const injectionsGhs = activeLedgers.filter(l => l.entry_type === 'capital' && l.category.toLowerCase().includes('shareholder')).reduce((s, l) => s + Number(l.amount_in_ghs), 0);
+      const [injectionsGhs, retainedEarningsGhs, paidInCapitalGhs, otherCapitalGhs] = sumByKeyword('capital', ['shareholder', 'earnings', 'capital']);
 
       setEquity([
         { name: 'Total Paid-in Capital Shares', amount: paidInCapitalGhs },
         { name: 'Retained Earnings Pool Allocation', amount: retainedEarningsGhs },
         { name: 'Shareholder Funding Injections', amount: injectionsGhs },
-        { name: 'Unrealised Portfolio Yield Surplus', amount: portfolioYieldSurplusGhs }
+        ...(otherCapitalGhs !== 0 ? [{ name: 'Other Capital', amount: otherCapitalGhs }] : []),
+        { name: 'Unrealised Portfolio Gain or Loss', amount: portfolioYieldSurplusGhs }
       ]);
-
+      return true;
     } catch (err) {
       console.error('Statement synthesis extraction aborted:', err);
+      return false;
     }
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     setIsGenerating(true);
-    compileInstitutionalFinancialLedgers();
-    setTimeout(() => {
-      setIsGenerating(false);
-      setGenerationDate(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
-      setStatementReference(`BS-${Math.floor(100000 + Math.random() * 900000)}`);
-    }, 1200);
+    setLoadFailed(false);
+    const loaded = await compileInstitutionalFinancialLedgers();
+    setIsGenerating(false);
+    if (!loaded) {
+      // Never show a statement built from missing figures.
+      setLoadFailed(true);
+      setGenerationDate(null);
+      return;
+    }
+    setGenerationDate(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    setStatementReference(`BS-${Math.floor(100000 + Math.random() * 900000)}`);
   };
 
   // Convert and format value arrays dynamically on change
@@ -112,6 +138,7 @@ interface FinancialStatementLine {
   const totalLiabilitiesGhs = liabilities.reduce((sum, item) => sum + item.amount, 0);
   const totalEquityGhs = equity.reduce((sum, item) => sum + item.amount, 0);
   const totalLiabilitiesAndEquityGhs = totalLiabilitiesGhs + totalEquityGhs;
+  const differenceGhs = totalAssetsGhs - totalLiabilitiesAndEquityGhs;
 
 
     return (
@@ -141,6 +168,12 @@ interface FinancialStatementLine {
           </button>
         </div>
       </div>
+
+      {loadFailed && (
+        <p role="alert" className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-medium text-rose-500">
+          Some figures could not be loaded, so no statement was produced. Check your connection and try again.
+        </p>
+      )}
 
       {generationDate ? (
         <div className="space-y-6 animate-fade-in">
@@ -203,10 +236,14 @@ interface FinancialStatementLine {
             </div>
 
             {/* Equilibrium Verification Tag Alert */}
-            {Math.abs(totalAssetsGhs - totalLiabilitiesAndEquityGhs) < 1 && (
+            {Math.abs(differenceGhs) < 1 ? (
               <div className={`pt-6 border-t ${dividerBorder} text-center text-xs text-emerald-400 font-semibold flex items-center justify-center gap-1.5 bg-emerald-500/5 p-3 rounded-xl`}>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                Ledger Equilibrium Balanced Perfectly ( {formatCurrency(totalAssetsGhs)} )
+                Balanced at {formatCurrency(totalAssetsGhs)}
+              </div>
+            ) : (
+              <div role="status" className="text-center text-xs text-amber-500 font-semibold bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
+                This statement does not balance. Assets are {formatCurrency(Math.abs(differenceGhs))} {differenceGhs > 0 ? 'more' : 'less'} than liabilities and equity.
               </div>
             )}
           </div>

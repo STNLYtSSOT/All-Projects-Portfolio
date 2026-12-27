@@ -4,6 +4,7 @@ import { type CurrencyCode } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import Toast from './Toast';
 import { useToast } from './useToast';
+import { getContainerBg } from '../lib/theme';
 
 interface DashboardViewProps {
   isDarkMode: boolean;
@@ -100,76 +101,117 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
   const rowText = isDarkMode ? 'text-slate-200' : 'text-slate-800';
 
+  const panel = `rounded-2xl border ${getContainerBg(isDarkMode)}`;
+  const skeleton = `animate-pulse rounded-lg ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`;
+  // After a failed load the figures are unknown, not zero.
+  const showValue = (ghs: number) => (hasLoadError ? '—' : formatGlobalValue(ghs));
+
+  const isGeneralMember = permissionTier === 'General Member';
+  const capitalGhs = metrics.totalAssets - metrics.duesCollected - metrics.portfolioWorth;
+
   const dashboardCards = [
-    { label: 'Total Aggregated Assets', val: metrics.totalAssets, text: 'Venture, Capital & Dues pool' },
-    { label: 'Total Liabilities', val: metrics.liabilities, text: 'Outstanding obligations' },
-    { label: 'Total Member Dues', val: metrics.duesCollected, text: 'Platform sub inflows' },
-    { label: 'Portfolio Worth', val: metrics.portfolioWorth, text: 'Live equity holdings valuation' }
+    { label: 'Total assets', val: metrics.totalAssets, text: 'Capital, dues and portfolio', tone: 'text-indigo-500 bg-indigo-500/10', icon: 'M3 21h18M5 21V10m4 11V10m6 11V10m4 11V10M12 3l9 5H3l9-5z' },
+    { label: 'Total liabilities', val: metrics.liabilities, text: 'What the company owes', tone: 'text-rose-500 bg-rose-500/10', icon: 'M13 17h8m0 0v-8m0 8l-8-8-4 4-6-6' },
+    { label: isGeneralMember ? 'Dues you have paid' : 'Member dues collected', val: metrics.duesCollected, text: isGeneralMember ? 'Your own payments' : 'Paid in by all members', tone: 'text-sky-500 bg-sky-500/10', icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z' },
+    { label: 'Portfolio value', val: metrics.portfolioWorth, text: 'Investments at current value', tone: 'text-emerald-500 bg-emerald-500/10', icon: 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6' }
   ];
 
+  const composition = [
+    { label: 'Capital', val: capitalGhs, color: 'bg-indigo-500' },
+    { label: 'Portfolio', val: metrics.portfolioWorth, color: 'bg-emerald-500' },
+    { label: 'Dues', val: metrics.duesCollected, color: 'bg-sky-500' }
+  ];
+  const share = (val: number) => (metrics.totalAssets > 0 ? (Math.max(0, val) / metrics.totalAssets) * 100 : 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       {/* Header + currency switcher (stays visible while the data loads) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left">
         <div>
-          <h2 className={`text-xl font-bold tracking-tight ${strongText}`}>Workspace Overview</h2>
-          <p className="text-[11px] text-slate-400 mt-0.5">A live summary of assets, liabilities, dues and portfolio value.</p>
+          <h2 className={`text-2xl font-bold tracking-tight ${strongText}`}>Workspace Overview</h2>
+          <p className="text-xs text-slate-500 mt-1">A live summary of assets, liabilities, dues and portfolio value.</p>
         </div>
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start sm:self-center" />
       </div>
 
-      {loading ? (
-        <div className="text-center p-12 text-slate-400 text-xs tracking-wide">Recalculating real-time workspace metrics...</div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {dashboardCards.map((card, i) => (
-              <div key={i} className={`min-w-0 p-5 rounded-2xl border text-left ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-                <p className="text-xs text-slate-400 font-semibold">{card.label}</p>
-                <h3 className={`text-2xl font-black mt-2 tracking-tight wrap-break-word ${strongText}`}>{formatGlobalValue(card.val)}</h3>
-                <p className="text-[10px] text-slate-500 mt-1">{card.text}</p>
-              </div>
-            ))}
-          </div>
+      {hasLoadError && !loading && (
+        <p role="alert" className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-medium text-amber-500 text-left">
+          Your figures could not be loaded, so they are not shown. Check your connection and refresh the page.
+        </p>
+      )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-left">
-            <div className={`lg:col-span-7 min-w-0 p-6 rounded-2xl border ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-              <h4 className={`text-sm font-bold mb-4 ${strongText}`}>Workspace Recent Activity Logs</h4>
-              <div className="space-y-3">
-                {activities.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    {hasLoadError ? 'Could not load recent activity — please try refreshing.' : 'No recent ledger rows detected across your organization.'}
-                  </p>
-                ) : activities.map((act) => (
-                  <div key={act.id} className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border ${isDarkMode ? 'bg-[#121824] border-slate-800/60' : 'bg-slate-50 border-slate-200'}`}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-busy={loading}>
+        {dashboardCards.map((card) => (
+          <div key={card.label} className={`min-w-0 p-5 text-left ${panel}`}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-500 font-semibold">{card.label}</p>
+              <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${card.tone}`}>
+                <svg aria-hidden="true" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={card.icon} /></svg>
+              </span>
+            </div>
+            {loading
+              ? <div className={`h-8 w-32 mt-2 ${skeleton}`} />
+              : <h3 className={`text-2xl font-bold mt-2 tracking-tight wrap-break-word ${strongText}`}>{showValue(card.val)}</h3>}
+            <p className="text-[11px] text-slate-500 mt-1">{card.text}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-left">
+        <div className={`lg:col-span-7 min-w-0 p-6 ${panel}`}>
+          <h4 className={`text-sm font-bold mb-2 ${strongText}`}>Recent activity</h4>
+          {loading ? (
+            <div className="space-y-3 pt-2">{[0, 1, 2, 3].map(i => <div key={i} className={`h-11 ${skeleton}`} />)}</div>
+          ) : activities.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6">
+              {hasLoadError ? 'Recent activity could not be loaded.' : 'Nothing recorded yet. New ledger entries and dues payments will appear here.'}
+            </p>
+          ) : (
+            <ul className={`divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
+              {activities.map((act) => (
+                <li key={act.id} className="flex items-center justify-between gap-3 py-3.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${act.type === 'liability' ? 'bg-rose-500' : act.type === 'due' ? 'bg-sky-500' : 'bg-indigo-500'}`} />
                     <div className="min-w-0">
-                      <p className={`text-xs font-bold wrap-break-word ${rowText}`}>{act.desc}</p>
-                      <p className="text-[9px] text-slate-500 capitalize">{act.type} • {new Date(act.date).toLocaleDateString()}</p>
-                    </div>
-                    <div className={`text-xs font-black shrink-0 ${act.type === 'liability' ? 'text-rose-500' : 'text-emerald-500'}`}>
-                      {act.type === 'liability' ? '-' : '+'}{formatGlobalValue(act.ghs)}
+                      <p className={`text-sm font-semibold wrap-break-word ${rowText}`}>{act.desc}</p>
+                      <p className="text-[11px] text-slate-500 capitalize">{act.type === 'due' ? 'Dues' : act.type} · {new Date(act.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <span className={`text-sm font-bold shrink-0 ${act.type === 'liability' ? 'text-rose-500' : 'text-emerald-500'}`}>
+                    {act.type === 'liability' ? '−' : '+'}{formatGlobalValue(act.ghs)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-            <div
-              onClick={onNavigateToStats}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onNavigateToStats(); }}
-              className="lg:col-span-5 min-w-0 p-6 rounded-2xl bg-linear-to-br from-indigo-600 to-purple-800 text-white flex flex-col justify-between cursor-pointer hover:brightness-110 transition-all"
-            >
-              <div>
-                <p className="text-xs opacity-75 uppercase tracking-wider font-bold text-indigo-200">Net Portfolio Allocation</p>
-                <h2 className="text-3xl font-black mt-3 tracking-tight wrap-break-word">{formatGlobalValue(metrics.portfolioWorth)}</h2>
+        <div className={`lg:col-span-5 min-w-0 p-6 flex flex-col ${panel}`}>
+          <h4 className={`text-sm font-bold ${strongText}`}>What the assets are made of</h4>
+          {loading ? (
+            <div className={`h-3 mt-6 ${skeleton}`} />
+          ) : (
+            <>
+              <div aria-hidden="true" className={`flex gap-0.5 h-3 mt-6 rounded-full overflow-hidden ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                {!hasLoadError && composition.filter(c => share(c.val) > 0).map(c => <div key={c.label} className={c.color} style={{ width: `${share(c.val)}%` }} />)}
               </div>
-              <p className="text-xs opacity-80 mt-12 font-medium hover:translate-x-1 transition-transform cursor-pointer">View full performance dashboards →</p>
-            </div>
-          </div>
-        </>
-      )}
+              <dl className="mt-5 space-y-3">
+                {composition.map(c => (
+                  <div key={c.label} className="flex items-center justify-between gap-3 text-sm">
+                    <dt className="flex items-center gap-2 text-slate-500"><span className={`w-2.5 h-2.5 rounded-sm ${c.color}`} />{c.label}</dt>
+                    <dd className={`font-semibold ${strongText}`}>{showValue(c.val)}{!hasLoadError && <span className="ml-2 text-xs font-medium text-slate-500">{Math.round(share(c.val))}%</span>}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+          {!isGeneralMember && (
+            <button type="button" onClick={onNavigateToStats} className="mt-6 lg:mt-auto w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer">
+              View full statistics
+            </button>
+          )}
+        </div>
+      </div>
 
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
