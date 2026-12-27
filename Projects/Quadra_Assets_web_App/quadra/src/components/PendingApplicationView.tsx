@@ -49,7 +49,7 @@ export default function PendingApplicationView({ isDarkMode, onProfileUpdate, on
   };
 
   return (
-    <div className={`min-h-screen p-4 sm:p-8 ${isDarkMode ? 'bg-[#030712] text-white' : 'bg-slate-50 text-slate-900'}`}>
+    <div className={`min-h-screen p-4 sm:p-8 ${isDarkMode ? 'bg-page text-white' : 'bg-slate-50 text-slate-900'}`}>
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="text-center pt-8 pb-2">
           <h1 className="text-2xl font-bold mb-2">Complete Your Application</h1>
@@ -59,7 +59,7 @@ export default function PendingApplicationView({ isDarkMode, onProfileUpdate, on
         </div>
 
         {isLoading ? (
-          <div className={`p-12 rounded-2xl border text-center ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
+          <div className={`p-12 rounded-2xl border text-center ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}>
             <LoadingSpinner isDarkMode={isDarkMode} message="Loading your application form..." />
           </div>
         ) : (

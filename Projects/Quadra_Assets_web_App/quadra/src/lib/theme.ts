@@ -6,29 +6,29 @@
  */
 
 export const getContainerBg = (isDarkMode: boolean) =>
-  isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200 shadow-xs';
+  isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200';
 
 export const getInnerBg = (isDarkMode: boolean) =>
-  isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
+  isDarkMode ? 'bg-raised' : 'bg-slate-50';
 
 export const getBadgeBg = (isDarkMode: boolean) =>
-  isDarkMode ? 'bg-[#161C2A] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200';
+  isDarkMode ? 'bg-raised text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200';
 
 export const getInputStyle = (isDarkMode: boolean) =>
   `w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-hidden focus:border-indigo-500 transition-colors ${
-    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+    isDarkMode ? 'bg-raised border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
   }`;
 
 export const getCompactInputStyle = (isDarkMode: boolean) =>
   `px-3 py-2 text-xs rounded-xl border focus:outline-hidden ${
-    isDarkMode ? 'bg-[#161C2A] text-white border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-300'
+    isDarkMode ? 'bg-raised text-white border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-300'
   }`;
 
 export const getModalOverlayBg = (isDarkMode: boolean) =>
   isDarkMode ? 'bg-black/60 backdrop-blur-xs' : 'bg-slate-900/40 backdrop-blur-xs';
 
 export const getModalBoxBg = (isDarkMode: boolean) =>
-  isDarkMode ? 'bg-[#0B0F19] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900';
+  isDarkMode ? 'bg-surface border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900';
 
 // ---------------------------------------------------------------------
 // Theme persistence. Previously DashboardLayout.tsx and Home.tsx each

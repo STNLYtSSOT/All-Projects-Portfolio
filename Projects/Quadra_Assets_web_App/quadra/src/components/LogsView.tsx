@@ -100,12 +100,12 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
   const canManage = (item: DocumentItem) => isAdmin || (!!item.uploaded_by && item.uploaded_by === currentUserId);
 
   const headingInfo = type === 'minutes' ? {
-    title: 'Board Meeting Minutes',
-    subtitle: 'Browse official corporate assembly records, resolutions, and general secretary minutes logs.',
+    title: 'Minutes',
+    subtitle: 'Minutes and resolutions from board meetings.',
     notePlaceholder: 'e.g., 6 Directors present'
   } : {
-    title: 'Corporate Records & Document Archives',
-    subtitle: 'Access historical balance sheet statements, regulatory fillings, and audit logs.',
+    title: 'Documents',
+    subtitle: 'Past balance sheets, regulatory filings and audit records.',
     notePlaceholder: 'e.g., Audited by Deloitte'
   };
 
@@ -368,19 +368,19 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
     <div key={item.id} className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-all ${containerBg}`}>
       <div className="space-y-1 min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border ${badgeBg}`}>
+          <span className={`text-2xs font-black px-1.5 py-0.5 rounded border ${badgeBg}`}>
             {item.file_extension}
           </span>
-          <span className="text-[10px] text-slate-500 font-medium">{item.meta_details}</span>
+          <span className="text-2xs text-slate-500 font-medium">{item.meta_details}</span>
         </div>
-        <h3 className={`text-sm font-bold pt-1 wrap-break-word ${titleText}`}>{item.title}</h3>
-        <p className="text-[11px] text-slate-400 wrap-break-word">{item.additional_info}</p>
+        <h3 className={`text-base font-bold pt-1 wrap-break-word ${titleText}`}>{item.title}</h3>
+        <p className="text-2xs text-slate-400 wrap-break-word">{item.additional_info}</p>
         {inArchive && (
           <div className="pt-1.5 space-y-0.5">
-            <p className="text-[10px] text-amber-500 font-semibold">
+            <p className="text-2xs text-amber-500 font-semibold">
               Archived {item.deleted_at ? formatDate(item.deleted_at) : ''}{item.deleted_by_name ? ` by ${item.deleted_by_name}` : ''}
             </p>
-            {item.delete_reason && <p className="text-[10px] text-slate-500 wrap-break-word">Reason: {item.delete_reason}</p>}
+            {item.delete_reason && <p className="text-2xs text-slate-500 wrap-break-word">Reason: {item.delete_reason}</p>}
           </div>
         )}
       </div>
@@ -463,8 +463,8 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">{inArchiveView ? `Archive · ${headingInfo.title}` : headingInfo.title}</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h2 className="text-2xl font-bold tracking-tight">{inArchiveView ? `Archive · ${headingInfo.title}` : headingInfo.title}</h2>
+          <p className="text-sm text-soft mt-1">
             {inArchiveView
               ? 'Deleted documents are kept here. Restore one to bring it back, exactly as it was.'
               : headingInfo.subtitle}
@@ -491,7 +491,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
 
       {!inArchiveView && showUploadForm && (
         <form onSubmit={handleDocumentUpload} className={`p-5 rounded-2xl border space-y-4 max-w-xl ${containerBg}`}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">File Integration Vault Gateway</h3>
+          <h3 className="text-base font-bold">Upload a document</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input type="text" placeholder="Document Title / Assembly Name" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} className={`px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} required />
             <input type="text" placeholder={headingInfo.notePlaceholder} value={docNote} onChange={(e) => setDocNote(e.target.value)} className={`px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} required />
@@ -535,32 +535,32 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
         <div className={`fixed inset-0 z-50 overflow-y-auto ${modalOverlay}`}>
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isSavingEdit && setEditingDoc(null)}>
             <form onSubmit={handleSaveEdit} className={`w-full max-w-md p-6 rounded-2xl border space-y-4 ${modalBox}`} onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Edit Document</h3>
+              <h3 className="text-base font-bold">Edit Document</h3>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Title</label>
+                <label className="text-2xs font-semibold text-slate-400">Title</label>
                 <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} required />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Note</label>
+                <label className="text-2xs font-semibold text-slate-400">Note</label>
                 <input type="text" value={editNote} onChange={(e) => setEditNote(e.target.value)} className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} required />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Category</label>
+                <label className="text-2xs font-semibold text-slate-400">Category</label>
                 <select value={editCategory} onChange={(e) => setEditCategory(e.target.value as 'minutes' | 'records')} className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`}>
-                  <option value="minutes">Board Meeting Minutes</option>
+                  <option value="minutes">Minutes</option>
                   <option value="records">Corporate Records</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Replace file (optional)</label>
+                <label className="text-2xs font-semibold text-slate-400">Replace file (optional)</label>
                 <input type="file" accept=".pdf,.docx,.jpeg,.jpg,.png,.zip,.xlsx,.pptx" onChange={(e) => setEditFile(e.target.files?.[0] || null)} className="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-600/10 file:text-indigo-400 hover:file:bg-indigo-600/20 file:cursor-pointer" />
-                <p className="text-[10px] text-slate-500">Current file: {editingDoc.file_extension}, {editingDoc.meta_details}. A replaced file is kept on record, not discarded.</p>
+                <p className="text-2xs text-slate-500">Current file: {editingDoc.file_extension}, {editingDoc.meta_details}. A replaced file is kept on record, not discarded.</p>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setEditingDoc(null)} disabled={isSavingEdit} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-                <button type="submit" disabled={isSavingEdit} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSavingEdit ? 'Saving...' : 'Save Changes'}</button>
+                <button type="button" onClick={() => setEditingDoc(null)} disabled={isSavingEdit} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-2xs ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                <button type="submit" disabled={isSavingEdit} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSavingEdit ? 'Saving...' : 'Save Changes'}</button>
               </div>
             </form>
           </div>
@@ -572,18 +572,18 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
         <div className={`fixed inset-0 z-50 overflow-y-auto ${modalOverlay}`}>
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isArchiving && setArchivingDoc(null)}>
             <form onSubmit={handleArchive} className={`w-full max-w-md p-6 rounded-2xl border space-y-4 ${modalBox}`} onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Delete Document</h3>
+              <h3 className="text-base font-bold">Delete Document</h3>
               <p className={`text-sm font-bold wrap-break-word ${strongText}`}>{archivingDoc.title}</p>
               <p className="text-xs text-slate-400 leading-relaxed">
                 This moves the document to the archive. Nothing is lost: it disappears from this list, and you (or an Admin) can restore it later. Others are notified, and the Audit Log records who did it.
               </p>
               <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Reason (optional)</label>
+                <label className="text-2xs font-semibold text-slate-400">Reason (optional)</label>
                 <textarea value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} rows={2} maxLength={300} placeholder="e.g. Uploaded by mistake" className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-hidden resize-none ${inputBg}`} />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setArchivingDoc(null)} disabled={isArchiving} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-                <button type="submit" disabled={isArchiving} className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isArchiving ? 'Moving...' : 'Move to Archive'}</button>
+                <button type="button" onClick={() => setArchivingDoc(null)} disabled={isArchiving} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-2xs ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                <button type="submit" disabled={isArchiving} className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isArchiving ? 'Moving...' : 'Move to Archive'}</button>
               </div>
             </form>
           </div>
@@ -595,7 +595,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
         <div className={`fixed inset-0 z-50 overflow-y-auto ${modalOverlay}`}>
           <div className="flex min-h-full items-center justify-center p-4" onClick={() => !isPurging && setPurgingDoc(null)}>
             <div className={`w-full max-w-md p-6 rounded-2xl border space-y-4 ${modalBox}`} onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-xs font-bold uppercase text-rose-400 tracking-wider">Delete Permanently</h3>
+              <h3 className="text-xs font-bold text-rose-400">Delete Permanently</h3>
               <p className={`text-sm font-bold wrap-break-word ${strongText}`}>{purgingDoc.title}</p>
               <p className="text-xs text-slate-400 leading-relaxed">
                 This removes the record and every stored file for this document, including any earlier versions. It cannot be undone. The Audit Log keeps a record that it happened.
@@ -605,8 +605,8 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
                 <input type="text" value={purgeConfirmText} onChange={(e) => setPurgeConfirmText(e.target.value)} disabled={isPurging} autoComplete="off" placeholder="DELETE" className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-hidden ${inputBg}`} />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setPurgingDoc(null)} disabled={isPurging} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-                <button type="button" onClick={handlePurge} disabled={isPurging || purgeConfirmText.trim().toUpperCase() !== 'DELETE'} className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isPurging ? 'Deleting...' : 'Delete Forever'}</button>
+                <button type="button" onClick={() => setPurgingDoc(null)} disabled={isPurging} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-2xs ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                <button type="button" onClick={handlePurge} disabled={isPurging || purgeConfirmText.trim().toUpperCase() !== 'DELETE'} className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isPurging ? 'Deleting...' : 'Delete Forever'}</button>
               </div>
             </div>
           </div>
