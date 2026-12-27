@@ -2,8 +2,19 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates, areRatesStale, RATES_ATTRIBUTION_URL } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
+import MonthlyBarChart, { type ChartSeries } from './MonthlyBarChart';
 import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg, getInnerBg } from '../lib/theme';
+import { type MonthlyRow, monthOfTimestamp, sumByMonth } from '../lib/monthlySeries';
+
+const DUES_SERIES: ChartSeries[] = [{ key: 'dues', label: 'Dues', fill: 'bg-indigo-500' }];
+const INVESTMENT_SERIES: ChartSeries[] = [
+  { key: 'Equities', label: 'Equities', fill: 'bg-indigo-500' },
+  { key: 'Fixed Income', label: 'Fixed income', fill: 'bg-cyan-600' },
+  { key: 'Real Estate', label: 'Real estate', fill: 'bg-amber-600' },
+  { key: 'Cash Reserve', label: 'Cash reserve', fill: 'bg-slate-400' },
+];
+const OTHER_INVESTMENTS: ChartSeries = { key: 'Other', label: 'Other', fill: 'bg-slate-500' };
 
 export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
@@ -20,8 +31,8 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   interface AssetAllocationSlice { category: string; assetClass: string; exposurePercent: number; valuationGhs: number }
   const [assetAllocation, setAssetAllocation] = useState<AssetAllocationSlice[]>([]);
 
-  interface QuarterlyDues { label: string; totalGhs: number }
-  const [quarterlyDues, setQuarterlyDues] = useState<QuarterlyDues[]>([]);
+  const [monthlyDues, setMonthlyDues] = useState<MonthlyRow[]>([]);
+  const [monthlyInvestments, setMonthlyInvestments] = useState<MonthlyRow[]>([]);
 
   const containerBg = getContainerBg(isDarkMode);
   const innerBg = getInnerBg(isDarkMode);
@@ -54,12 +65,12 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         const appliedDuesGhs = Number(duesTotals?.applied_ghs ?? 0);
         setDuesCompliance(expectedDuesGhs > 0 ? Math.min(100, Math.round((appliedDuesGhs / expectedDuesGhs) * 100)) : 100);
 
-        // Monthly totals (no names) for the quarterly collection chart below.
+        // Monthly totals (no names) for the dues chart below.
         const { data: duesPaid, error: monthlyError } = await supabase.rpc('get_dues_collected_by_month');
         if (monthlyError) throw monthlyError;
 
         // C. Extract investments values
-        const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('asset_class, current_valuation_ghs');
+        const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('asset_class, invested_amount_ghs, current_valuation_ghs, created_at');
         if (portfolioError) throw portfolioError;
         const activePortfolio = portfolio || [];
         
@@ -91,24 +102,16 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         }));
         setAssetAllocation(allocation);
 
-        // Real quarterly dues collection trend, replacing the hardcoded
-        // [35, 50, 68, 90] bars. This is genuinely derivable now that
-        // member_dues_ledgers tracks due_month (Section E); a true
-        // historical portfolio ROI-over-time chart is NOT yet derivable
-        // from the schema, since investment_portfolios only stores a
-        // current snapshot valuation, not a valuation history — that
-        // would need a separate time-series table to be added later.
-        const quarterTotals: Record<string, number> = {};
-        (duesPaid || []).forEach((d: { month: string; total_ghs: number }) => {
-          const [year, month] = d.month.split('-').map(Number);
-          const key = `Q${Math.floor((month - 1) / 3) + 1} ${year}`;
-          quarterTotals[key] = (quarterTotals[key] || 0) + Number(d.total_ghs || 0);
-        });
-        const sortedQuarterKeys = Object.keys(quarterTotals).sort((a, b) => {
-          const [qa, ya] = a.split(' '); const [qb, yb] = b.split(' ');
-          return Number(ya) - Number(yb) || Number(qa.slice(1)) - Number(qb.slice(1));
-        });
-        setQuarterlyDues(sortedQuarterKeys.slice(-4).map(key => ({ label: key, totalGhs: quarterTotals[key] })));
+        // Dues sit in the payment month chosen when each payment was logged.
+        setMonthlyDues(sumByMonth((duesPaid || []).map((d: { month: string; total_ghs: number }) => (
+          { month: d.month.slice(0, 7), key: 'dues', amount: Number(d.total_ghs || 0) }
+        ))));
+
+        // Investments have no purchase date, and only their latest valuation is
+        // kept, so the chart shows what was put in, by the month it was entered.
+        setMonthlyInvestments(sumByMonth(activePortfolio.map(p => (
+          { month: monthOfTimestamp(p.created_at), key: INVESTMENT_SERIES.some(s => s.key === p.asset_class) ? p.asset_class : OTHER_INVESTMENTS.key, amount: Number(p.invested_amount_ghs || 0) }
+        ))));
 
       } catch (err) {
         console.error('Critical statistical calculations framework failed:', err);
@@ -214,9 +217,31 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         </div>
       </div>
 
-      {/* 3. Operational Grid Row Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
+      {/* 3. Money coming in, month by month */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <MonthlyBarChart
+          title="Dues collected"
+          verb="collected"
+          note="Shown by the payment month chosen when each payment was logged."
+          emptyText="No dues payments have been logged yet."
+          series={DUES_SERIES}
+          rows={monthlyDues}
+          currency={activeCurrency}
+        />
+        <MonthlyBarChart
+          title="Money invested"
+          verb="invested"
+          note="What was put in, shown by the month each position was added to the app."
+          emptyText="Your investments will appear here once you add a position under Portfolio."
+          series={monthlyInvestments.some(row => row.values[OTHER_INVESTMENTS.key]) ? [...INVESTMENT_SERIES, OTHER_INVESTMENTS] : INVESTMENT_SERIES}
+          rows={monthlyInvestments}
+          currency={activeCurrency}
+        />
+      </div>
+
+      {/* 4. What is held and owed, and where the portfolio sits */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className={`p-6 rounded-2xl border ${containerBg}`}>
           <h3 className={`text-base font-bold mb-1 ${strongText}`}>Held and owed</h3><p className="text-2xs text-slate-500 mb-4">Bars are drawn to the same scale.</p>
           <div className="space-y-4">
             {holdings.map(h => (
@@ -228,60 +253,22 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           </div>
         </div>
 
-        <div className={`lg:col-span-6 p-6 rounded-2xl border ${containerBg}`}>
-          <div className="flex items-center justify-between mb-1">
-            <h3 className={`text-base font-bold ${strongText}`}>Dues collected by quarter</h3>
-            {quarterlyDues.length >= 2 && (() => {
-              const latest = quarterlyDues[quarterlyDues.length - 1].totalGhs;
-              const prior = quarterlyDues[quarterlyDues.length - 2].totalGhs;
-              if (prior <= 0) return null;
-              const changePct = Math.round(((latest - prior) / prior) * 100);
+        <div className={`p-6 rounded-2xl border ${containerBg}`}>
+          <div><h3 className={`text-base font-bold ${strongText}`}>Where the portfolio sits</h3><p className="text-2xs text-slate-400 mt-0.5">Share of the portfolio in each asset class.</p></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
+            {assetAllocation.map((risk) => {
+              const { level, statusColor } = getRiskLevel(risk.exposurePercent);
               return (
-                <span className={`text-2xs font-bold px-2 py-0.5 rounded-full ${changePct >= 0 ? 'text-emerald-400 bg-emerald-500/10' : 'text-rose-400 bg-rose-500/10'}`}>
-                  {changePct >= 0 ? '+' : ''}{changePct}% QoQ
-                </span>
-              );
-            })()}
-          </div>
-          <p className="text-2xs text-slate-400 mb-4">
-            Dues collected per quarter, by the month each payment was made.{quarterlyDues.length === 0 && ' No payments have been logged with a payment month yet.'}
-          </p>
-          <div className="flex items-end gap-3 h-48 pt-8">
-            {quarterlyDues.map((q) => {
-              const maxGhs = Math.max(...quarterlyDues.map(x => x.totalGhs), 1);
-              const heightPct = Math.max(4, Math.round((q.totalGhs / maxGhs) * 100));
-              return (
-                <div key={q.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                  {/* The label sits outside this box, so 100% is the space left for bars. */}
-                  <div className="flex-1 min-h-0 w-full flex items-end">
-                    <div style={{ height: `${heightPct}%` }} className="w-full bg-indigo-500 rounded-t-md relative">
-                      <div className={`absolute -top-6 left-1/2 -translate-x-1/2 text-2xs font-semibold whitespace-nowrap ${strongText}`}>{formatCurrencyValue(q.totalGhs)}</div>
-                    </div>
-                  </div>
-                  <span className="text-2xs text-slate-500 font-medium">{q.label}</span>
+                <div key={risk.assetClass} className={`p-4 rounded-xl ${innerBg}`}>
+                  <p className="text-2xs font-medium text-slate-400">{risk.category}</p>
+                  <div className="flex items-baseline gap-2 mt-1"><span className={`text-xl font-bold ${strongText}`}>{risk.exposurePercent}%</span><span className={`text-2xs font-bold ${statusColor}`}>{level}</span></div>
                 </div>
               );
             })}
           </div>
         </div>
       </div>
-      
-      {/* 4. Asset Concentration Risk Profile Block */}
-      <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <div><h3 className={`text-base font-bold ${strongText}`}>Where the portfolio sits</h3><p className="text-2xs text-slate-400 mt-0.5">Share of the portfolio in each asset class.</p></div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mt-5">
-          {assetAllocation.map((risk) => {
-            const { level, statusColor } = getRiskLevel(risk.exposurePercent);
-            return (
-              <div key={risk.assetClass} className={`p-4 rounded-xl ${innerBg}`}>
-                <p className="text-2xs font-medium text-slate-400">{risk.category}</p>
-                <div className="flex items-baseline gap-2 mt-1"><span className={`text-xl font-bold ${strongText}`}>{risk.exposurePercent}%</span><span className={`text-2xs font-bold ${statusColor}`}>{level}</span></div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
-    </div> 
+    </div>
   );
 }

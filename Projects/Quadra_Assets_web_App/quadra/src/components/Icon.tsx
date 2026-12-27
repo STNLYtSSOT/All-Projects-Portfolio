@@ -13,6 +13,11 @@ const PATHS = {
   bars: 'M5 20V11M12 20V4M19 20v-6',
   remove: 'M10 12a4 4 0 100-8 4 4 0 000 8zM3 21c0-4 3-6 7-6M15 16l5 5M20 16l-5 5',
   message: 'M4 5h16v11H9l-5 4z',
+  table: 'M4 5h16v14H4zM4 10h16M10 5v14',
+  enlarge: 'M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5',
+  close: 'M6 6l12 12M18 6L6 18',
+  up: 'M7 17L17 7M9 7h8v8',
+  down: 'M7 7l10 10M17 9v8H9',
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
 };
 
