@@ -20,7 +20,7 @@ export const SHARED = new Set<EndpointName>([
 ]);
 
 /** Requests that are not GET, yet change nothing that is in a shared answer. */
-export const CHANGES_NOTHING = new Set<EndpointName>(['login', 'logout', 'changePin', 'changePassword', 'startMfaSetup', 'confirmMfaSetup', 'previewIssue']);
+export const CHANGES_NOTHING = new Set<EndpointName>(['login', 'logout', 'changePin', 'changePassword', 'startMfaSetup', 'confirmMfaSetup', 'previewIssue', 'turnOnPhoneAlerts', 'turnOffPhoneAlerts', 'testPhoneAlerts']);
 
 const MOST = 300;
 

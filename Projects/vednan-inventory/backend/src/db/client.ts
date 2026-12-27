@@ -3,6 +3,7 @@
  * PGlite (Postgres compiled to WebAssembly, in-process) for tests and for trying
  * the app locally with no database server: DATABASE_URL=pglite://./.data/dev
  */
+import { mkdir } from 'node:fs/promises';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as schema from './schema.ts';
 
@@ -21,6 +22,8 @@ export async function connect(url: string, connections = 4, timeLimit = 60): Pro
     const { PGlite } = await import('@electric-sql/pglite');
     const { drizzle } = await import('drizzle-orm/pglite');
     const dir = url.slice('pglite:'.length).replace(/^\/\//, '');
+    // PGlite makes the folder itself, but not the ones above it.
+    if (dir && dir !== 'memory') await mkdir(dir, { recursive: true });
     const client = dir && dir !== 'memory' ? new PGlite(dir) : new PGlite();
     return { db: drizzle(client, { schema }) as unknown as Db, close: () => client.close() };
   }

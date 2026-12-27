@@ -244,7 +244,7 @@ describe('settings, lists and guards', () => {
     const strict = await buildApp({ db, config: { ...config, loginLimitPerMinute: 3 }, logger: false });
     const codes: number[] = [];
     for (let i = 0; i < 4; i++) {
-      const r = await strict.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, headers: { 'content-type': 'application/json' }, payload: { method: 'pin', username: 'nobody', pin: PIN } });
+      const r = await strict.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, headers: { origin: config.webOrigins[0]!, 'content-type': 'application/json' }, payload: { method: 'pin', username: 'nobody', pin: PIN } });
       codes.push(r.statusCode);
     }
     expect(codes).toEqual([401, 401, 401, 429]);

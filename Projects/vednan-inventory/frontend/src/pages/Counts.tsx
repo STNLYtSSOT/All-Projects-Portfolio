@@ -17,6 +17,7 @@ import { PageHeader, Pager, Panel, Segmented, TableSkeleton, useListParams } fro
 import { ApprovalBadge } from '../components/ui/StatusBadge.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { ADJUSTMENT_LABEL, formatDate, formatDateTime, formatInt, unitLabel } from '../lib/format.ts';
+import { allProducts } from '../lib/lists.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
 export const COUNT_LABEL: Record<CountStatus, string> = { draft: 'Counting', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Sent back' };
@@ -58,7 +59,7 @@ function AdjustmentDialog({ open, onClose }: { open: boolean; onClose: () => voi
   useEffect(() => {
     if (!locationId && locations.data?.[0]) setLocationId(locations.data.find((l) => l.type === 'store')?.id ?? locations.data[0].id);
   }, [locations.data, locationId]);
-  const products = useQuery({ queryKey: ['products', 'all-active'], queryFn: () => api('listProducts', { query: { limit: 100, sort: 'name' } }), enabled: open });
+  const products = useQuery({ queryKey: ['products', 'all-active'], queryFn: () => allProducts(), enabled: open });
   const batches = useQuery({
     queryKey: ['product-batches', productId],
     queryFn: () => api('listProductBatches', { params: { id: productId }, query: {} }),

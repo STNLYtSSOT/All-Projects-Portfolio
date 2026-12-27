@@ -193,6 +193,7 @@ function ReportsScreen() {
                   {rangeText}
                   {r && ` · generated ${formatDateTime(r.generatedAt)}`}
                 </p>
+                {r?.note && <p className="text-warning-content bg-warning/20 mt-2 w-fit rounded-lg px-2 py-1 text-xs">{r.note}</p>}
               </div>
             }
             bodyClass="p-0"

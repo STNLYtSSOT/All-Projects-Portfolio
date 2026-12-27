@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
+import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg } from '../lib/theme';
 import {
   PLATFORM_LAUNCH_MONTH_KEY,
@@ -112,6 +113,16 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
 
+  // Correcting a payment that was recorded wrongly
+  const [editingPayment, setEditingPayment] = useState<BreakdownPayment | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editMonth, setEditMonth] = useState('');
+  const [editReason, setEditReason] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Collected total for the whole group, including former members (staff only)
+  const [groupTotals, setGroupTotals] = useState<{ expected: number; collected: number; outstanding: number; credit: number } | null>(null);
+
   // Log-payment modal
   const [showPayModal, setShowPayModal] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -128,10 +139,10 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   const [rateError, setRateError] = useState<string | null>(null);
 
   const containerBg = getContainerBg(isDarkMode);
-  const inputBgStyle = `px-3 py-1.5 text-xs rounded-xl border focus:outline-hidden ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`;
+  const inputBgStyle = `px-3 py-1.5 text-xs rounded-xl border focus:outline-hidden ${isDarkMode ? 'bg-raised border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`;
   const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
   const bodyText = isDarkMode ? 'text-slate-300' : 'text-slate-700';
-  const rowBg = isDarkMode ? 'bg-[#161C2A]' : 'bg-slate-50';
+  const rowBg = isDarkMode ? 'bg-raised' : 'bg-slate-50';
 
   const todayKey = currentMonthKey();
   const dueKey = latestDueMonthKey();
@@ -156,6 +167,16 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
             .select('id, effective_from, amount_ghs')
             .order('effective_from', { ascending: true });
           if (rateRows) setRates(rateRows as RatePoint[]);
+
+          const { data: totalsData, error: totalsError } = await supabase.rpc('get_dues_totals');
+          if (totalsError) throw totalsError;
+          const totals = Array.isArray(totalsData) ? totalsData[0] : totalsData;
+          setGroupTotals(totals ? {
+            expected: Number(totals.expected_ghs),
+            collected: Number(totals.collected_ghs),
+            outstanding: Number(totals.outstanding_ghs),
+            credit: Number(totals.credit_ghs),
+          } : null);
         }
 
         // Server-side calculation: what each member owes, has paid, any
@@ -296,6 +317,40 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
     }
   };
 
+  const openEditPayment = (payment: BreakdownPayment) => {
+    setEditingPayment(payment);
+    setEditAmount(String(payment.amount));
+    setEditMonth(payment.payment_month ?? '');
+    setEditReason('');
+  };
+
+  // The database recalculates balances, months covered and totals from the
+  // corrected payment, so reloading is all that is needed here.
+  const handleCorrectPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseFloat(editAmount);
+    if (!editingPayment || isNaN(amount) || amount <= 0) return;
+    try {
+      setIsSavingEdit(true);
+      const { error } = await supabase.rpc('correct_dues_payment', {
+        p_id: editingPayment.id,
+        p_amount: amount,
+        p_due_month: editMonth || null,
+        p_reason: editReason,
+      });
+      if (error) throw error;
+      setEditingPayment(null);
+      triggerToast('Payment corrected.');
+      if (viewingMember) setBreakdown(await loadBreakdown(viewingMember.id));
+      setRefreshTrigger(prev => prev + 1);
+    } catch (err) {
+      console.error('Failed to correct dues entry:', err);
+      triggerToast((err as { message?: string })?.message || 'Could not correct this payment.', 4000);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
   // ---- Monthly amount (rate) changes -----------------------------------
   const openRateForm = () => {
     setRateAmount(String(currentRateGhs));
@@ -342,10 +397,12 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   // ---- Totals ----------------------------------------------------------
   // Outstanding is the sum of each member's own shortfall, so one member's
   // advance credit can never hide another member's arrears.
-  const totalExpectedPoolGhs = membersList.reduce((acc, m) => acc + m.amountDueGhs, 0);
-  const totalCollectedPoolGhs = membersList.reduce((acc, m) => acc + m.amountPaidGhs, 0);
-  const totalOutstandingPoolGhs = membersList.reduce((acc, m) => acc + m.outstandingGhs, 0);
-  const totalCreditGhs = membersList.reduce((acc, m) => acc + m.creditGhs, 0);
+  // Staff use the group's totals from the database. A General Member's list
+  // holds only their own row, so their own figures are added up instead.
+  const totalExpectedPoolGhs = groupTotals?.expected ?? membersList.reduce((acc, m) => acc + m.amountDueGhs, 0);
+  const totalCollectedPoolGhs = groupTotals?.collected ?? membersList.reduce((acc, m) => acc + m.amountPaidGhs, 0);
+  const totalOutstandingPoolGhs = groupTotals?.outstanding ?? membersList.reduce((acc, m) => acc + m.outstandingGhs, 0);
+  const totalCreditGhs = groupTotals?.credit ?? membersList.reduce((acc, m) => acc + m.creditGhs, 0);
   const filteredMembers = membersList.filter(m =>
     m.name.toLowerCase().includes(searchFilter.toLowerCase()) || m.email.toLowerCase().includes(searchFilter.toLowerCase())
   );
@@ -386,7 +443,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   };
 
   if (isLoading && membersList.length === 0) {
-    return <div className="text-center py-12 text-xs text-slate-500">Recalculating institutional member compliance grids...</div>;
+    return <ViewSkeleton label="Loading dues" />;
   }
 
   const rateChangeIsAlreadyDue = rateFrom <= dueKey;
@@ -397,8 +454,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
     <div className="space-y-6 text-left animate-fade-in">
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Member Dues Tracking</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Reconcile subscription contributions, monitor outstanding balances, and update payment metrics.</p>
+          <h2 className="text-2xl font-bold tracking-tight">Member dues</h2>
+          <p className="text-sm text-soft mt-1">Who has paid, who still owes, and what the monthly amount is.</p>
         </div>
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start xl:self-center" />
       </div>
@@ -409,11 +466,11 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className={`p-4 rounded-xl border space-y-3 ${containerBg}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <span className="text-slate-400 block text-[9px] uppercase font-bold tracking-wider">Monthly Dues Amount</span>
+              <span className="text-slate-400 block text-2xs font-bold">Monthly amount</span>
               <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>Currently: <span className="text-indigo-400 font-bold">{formatCurrencyValue(currentRateGhs)} / month</span></span>
             </div>
             {isAdmin && !isEditingRate && (
-              <button onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-[10px] font-bold rounded-lg transition-colors cursor-pointer self-start sm:self-center">⚙ Change Monthly Amount</button>
+              <button onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer self-start sm:self-center">Change amount</button>
             )}
           </div>
 
@@ -421,38 +478,38 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
             <form onSubmit={handleSaveRate} className="space-y-3 pt-1">
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">New amount (GHS)</label>
+                  <label className="text-2xs font-semibold text-slate-400">New amount (GHS)</label>
                   <input type="number" step="any" value={rateAmount} onChange={(e) => setRateAmount(e.target.value)} className={`${inputBgStyle} w-full sm:w-32`} required />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Applies from</label>
+                  <label className="text-2xs font-semibold text-slate-400">Applies from</label>
                   <select value={rateFrom} onChange={(e) => setRateFrom(e.target.value)} className={`${inputBgStyle} w-full sm:w-44`}>
                     {rateMonthOptions.map(key => <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>)}
                   </select>
                 </div>
               </div>
-              <p className="text-[10px] text-slate-500">Months before the one you choose keep their current amount.</p>
+              <p className="text-2xs text-slate-500">Months before the one you choose keep their current amount. Choosing a month that already has an amount corrects it.</p>
               {rateChangeIsAlreadyDue && (
-                <p className="text-[11px] text-amber-400">
+                <p className="text-2xs text-amber-400">
                   {formatMonthKey(rateFrom, 'long')} has already fallen due. Saving will change what is owed for months already due, and may change who shows as paid.
                 </p>
               )}
-              {rateError && <p className="text-[11px] text-rose-400">{rateError}</p>}
+              {rateError && <p className="text-2xs text-rose-400">{rateError}</p>}
               <div className="flex gap-2">
-                <button type="submit" disabled={isSavingRate} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold rounded-lg cursor-pointer">{isSavingRate ? 'Saving...' : 'Save'}</button>
-                <button type="button" onClick={() => setIsEditingRate(false)} className={`px-3 py-1.5 text-[10px] font-bold rounded-lg cursor-pointer ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                <button type="submit" disabled={isSavingRate} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-2xs font-bold rounded-lg cursor-pointer">{isSavingRate ? 'Saving...' : 'Save'}</button>
+                <button type="button" onClick={() => setIsEditingRate(false)} className={`px-3 py-1.5 text-2xs font-bold rounded-lg cursor-pointer ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
               </div>
             </form>
           )}
 
           {rates.length > 1 && (
             <div className={`pt-3 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-              <span className="text-slate-400 block text-[9px] uppercase font-bold tracking-wider mb-1.5">Amount history</span>
+              <span className="text-slate-400 block text-2xs font-bold mb-1.5">Amount history</span>
               <div className="flex flex-wrap gap-2">
                 {rates.map((rate) => {
                   const isFuture = rate.effective_from > todayKey;
                   return (
-                    <span key={rate.id} className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-[10px] font-medium ${rowBg} ${bodyText}`}>
+                    <span key={rate.id} className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-2xs font-medium ${rowBg} ${bodyText}`}>
                       {formatMonthKey(rate.effective_from)} · {formatCurrencyValue(Number(rate.amount_ghs))}
                       {isFuture && <span className="text-amber-500 font-semibold">scheduled</span>}
                       {isAdmin && isFuture && (
@@ -469,29 +526,29 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
-          <p className="text-xs font-medium text-slate-400">Total Collected</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
-          {totalCreditGhs > 0 && <p className="text-[10px] text-emerald-500 mt-1">Includes {formatCurrencyValue(totalCreditGhs)} paid in advance</p>}
+          <p className="text-xs font-medium text-slate-400">Collected</p>
+          <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalCollectedPoolGhs)}</p>
+          {totalCreditGhs > 0 && <p className="text-2xs text-emerald-500 mt-1">Includes {formatCurrencyValue(totalCreditGhs)} paid in advance</p>}
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
-          <p className="text-xs font-medium text-slate-400">Outstanding Balances</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
+          <p className="text-xs font-medium text-slate-400">Outstanding</p>
+          <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
-          <p className="text-xs font-medium text-slate-400">Total Expected Pool</p>
-          <p className={`text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalExpectedPoolGhs)}</p>
+          <p className="text-xs font-medium text-slate-400">Expected so far</p>
+          <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalExpectedPoolGhs)}</p>
         </div>
       </div>
 
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-          <h3 className={`text-sm font-bold ${strongText}`}>Dues Compliance Records</h3>
+          <h3 className={`text-base font-bold ${strongText}`}>Members</h3>
           <div className="flex gap-2 w-full sm:w-auto">
             <input type="text" placeholder="Search member by name or email..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className={inputBgStyle} style={{ width: '100%', maxWidth: '260px', minWidth: 0 }} />
 
             {/* RBAC: Only Admin or Financial Analyst can log payments */}
             {canLogPayments && (
-              <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap shrink-0">+ Log Payment</button>
+              <button type="button" onClick={() => setShowPayModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-2xs font-bold rounded-lg cursor-pointer whitespace-nowrap shrink-0">+ Log Payment</button>
             )}
           </div>
         </div>
@@ -499,7 +556,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                 <th className="pb-3 pl-2">Member</th>
                 <th className="pb-3">Required Due</th>
                 <th className="pb-3">Amount Paid</th>
@@ -519,25 +576,25 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                 <tr key={member.id} className="hover:bg-slate-500/5 transition-colors">
                   <td className="py-3.5 pl-2">
                     <div className={`font-semibold text-xs ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.name}</div>
-                    <div className="text-[10px] text-slate-400">{member.email}</div>
+                    <div className="text-2xs text-slate-400">{member.email}</div>
                     {member.duesStartMonth && member.duesStartMonth > launchKey && member.status !== 'Not started' && (
-                      <div className="text-[10px] text-slate-500">Owes from {formatMonthKey(member.duesStartMonth)}</div>
+                      <div className="text-2xs text-slate-500">Owes from {formatMonthKey(member.duesStartMonth)}</div>
                     )}
                   </td>
                   <td className={`py-3.5 font-medium text-xs ${bodyText}`}>{formatCurrencyValue(member.amountDueGhs)}</td>
                   <td className={`py-3.5 font-bold text-xs ${paidTextClass(member)}`}>
                     {formatCurrencyValue(member.amountPaidGhs)}
-                    {member.creditGhs > 0 && <div className="text-[10px] font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</div>}
+                    {member.creditGhs > 0 && <div className="text-2xs font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</div>}
                   </td>
                   <td className="py-3.5">
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
                   </td>
                   <td className="py-3.5 pr-2 text-right">
                     <button
                       type="button"
                       disabled={isLoadingDetail}
                       onClick={() => openBreakdown(member)}
-                      className={`text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${monthsButtonClass(member)}`}
+                      className={`text-2xs font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${monthsButtonClass(member)}`}
                     >
                       {monthsButtonLabel(member)}
                     </button>
@@ -560,14 +617,14 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className={`font-semibold text-xs wrap-break-word ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.name}</div>
-                  <div className="text-[10px] text-slate-400 break-all">{member.email}</div>
+                  <div className="text-2xs text-slate-400 break-all">{member.email}</div>
                   {member.duesStartMonth && member.duesStartMonth > launchKey && member.status !== 'Not started' && (
-                    <div className="text-[10px] text-slate-500">Owes from {formatMonthKey(member.duesStartMonth)}</div>
+                    <div className="text-2xs text-slate-500">Owes from {formatMonthKey(member.duesStartMonth)}</div>
                   )}
                 </div>
-                <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
+                <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-3 text-[11px]">
+              <div className="grid grid-cols-2 gap-3 text-2xs">
                 <div>
                   <p className="text-slate-500">Required due</p>
                   <p className={`font-medium ${bodyText}`}>{formatCurrencyValue(member.amountDueGhs)}</p>
@@ -575,14 +632,14 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                 <div>
                   <p className="text-slate-500">Amount paid</p>
                   <p className={`font-bold ${paidTextClass(member)}`}>{formatCurrencyValue(member.amountPaidGhs)}</p>
-                  {member.creditGhs > 0 && <p className="text-[10px] font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</p>}
+                  {member.creditGhs > 0 && <p className="text-2xs font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</p>}
                 </div>
               </div>
               <button
                 type="button"
                 disabled={isLoadingDetail}
                 onClick={() => openBreakdown(member)}
-                className={`w-full text-[11px] font-bold px-3 py-2 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${monthsButtonClass(member)}`}
+                className={`w-full text-2xs font-bold px-3 py-2 rounded-lg cursor-pointer transition-colors disabled:opacity-50 ${monthsButtonClass(member)}`}
               >
                 {monthsButtonLabel(member)} · view months
               </button>
@@ -596,10 +653,10 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setViewingMember(null)}>
           <div className={`w-full max-w-md max-h-[85vh] overflow-y-auto p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
             <div>
-              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Monthly Compliance</h3>
+              <h3 className="text-base font-bold">Month by month</h3>
               <p className={`text-sm font-bold mt-1 ${strongText}`}>{viewingMember.name}</p>
               {breakdown && (
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-2xs text-slate-500 mt-0.5">
                   {breakdown.start_month ? `Owes from ${formatMonthKey(breakdown.start_month, 'long')}` : 'Dues start month not set yet'}
                 </p>
               )}
@@ -611,15 +668,15 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               <>
                 <div className={`grid grid-cols-3 gap-2 text-center rounded-lg p-3 ${rowBg}`}>
                   <div>
-                    <p className="text-[9px] uppercase tracking-wider text-slate-500">Paid</p>
+                    <p className="text-2xs text-slate-500">Paid</p>
                     <p className={`text-xs font-bold ${strongText}`}>{formatCurrencyValue(breakdown.total_paid)}</p>
                   </div>
                   <div>
-                    <p className="text-[9px] uppercase tracking-wider text-slate-500">Still owed</p>
+                    <p className="text-2xs text-slate-500">Still owed</p>
                     <p className={`text-xs font-bold ${breakdown.outstanding > 0 ? 'text-rose-400' : 'text-emerald-500'}`}>{formatCurrencyValue(breakdown.outstanding)}</p>
                   </div>
                   <div>
-                    <p className="text-[9px] uppercase tracking-wider text-slate-500">Credit</p>
+                    <p className="text-2xs text-slate-500">Credit</p>
                     <p className={`text-xs font-bold ${breakdown.credit > 0 ? 'text-emerald-500' : strongText}`}>{formatCurrencyValue(breakdown.credit)}</p>
                   </div>
                 </div>
@@ -640,11 +697,11 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                           <span className={bodyText}>{formatMonthKey(mo.month)}</span>
                           <div className="flex items-center gap-2">
                             <span className="text-slate-500">{formatCurrencyValue(mo.allocated)} / {formatCurrencyValue(mo.required)}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${mo.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mo.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mo.status}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-2xs font-bold ${mo.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mo.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mo.status}</span>
                           </div>
                         </div>
                         {coveredBy.length > 0 && (
-                          <p className="text-[10px] text-slate-500 mt-1">
+                          <p className="text-2xs text-slate-500 mt-1">
                             Covered by {coveredBy.map(({ p, c }) => `${p.payment_month ? formatMonthKey(p.payment_month) : 'earlier'} payment (${formatGhs(c.amount)})`).join(' + ')}
                           </p>
                         )}
@@ -654,30 +711,49 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                 </div>
 
                 <div className="space-y-2 pt-1">
-                  <h4 className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Payments</h4>
+                  <h4 className="text-2xs font-bold text-slate-400">Payments</h4>
                   {breakdown.payments.length === 0 && <p className="text-xs text-slate-500">No payments logged yet.</p>}
                   {breakdown.payments.map((payment) => (
-                    <div key={payment.id} className={`rounded-lg px-3 py-2 text-[11px] space-y-1 ${rowBg}`}>
+                    <div key={payment.id} className={`rounded-lg px-3 py-2 text-2xs space-y-1 ${rowBg}`}>
                       <div className="flex items-center justify-between gap-3">
                         <span className={`font-bold ${strongText}`}>
                           {formatGhs(payment.amount)}
                           <span className="font-medium text-slate-500"> · paid in {payment.payment_month ? formatMonthKey(payment.payment_month) : 'an earlier month'}</span>
                         </span>
                         {canLogPayments && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteDuesEntry(payment)}
-                            disabled={deletingEntryId === payment.id}
-                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50 shrink-0"
-                          >
-                            {deletingEntryId === payment.id ? 'Removing...' : 'Remove'}
-                          </button>
+                          <div className="flex gap-3 shrink-0">
+                            <button type="button" onClick={() => openEditPayment(payment)} className="text-indigo-400 hover:text-indigo-300 font-bold cursor-pointer">Correct</button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDuesEntry(payment)}
+                              disabled={deletingEntryId === payment.id}
+                              className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingEntryId === payment.id ? 'Removing...' : 'Remove'}
+                            </button>
+                          </div>
                         )}
                       </div>
+                      {editingPayment?.id === payment.id && (
+                        <form onSubmit={handleCorrectPayment} className="space-y-2 py-2">
+                          <div className="flex gap-2">
+                            <input type="number" step="any" min="0" aria-label="Correct amount in GHS" value={editAmount} onChange={e => setEditAmount(e.target.value)} className={`${inputBgStyle} w-full`} required />
+                            <select aria-label="Payment month" value={editMonth} onChange={e => setEditMonth(e.target.value)} className={`${inputBgStyle} w-full`}>
+                              {!payment.payment_month && <option value="">Month not set</option>}
+                              {payMonthOptions.map(key => <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>)}
+                            </select>
+                          </div>
+                          <input type="text" placeholder="Reason for the correction" value={editReason} onChange={e => setEditReason(e.target.value)} className={`${inputBgStyle} w-full`} minLength={3} maxLength={500} required />
+                          <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => setEditingPayment(null)} className="px-3 py-1.5 text-2xs font-bold text-slate-400 cursor-pointer">Cancel</button>
+                            <button type="submit" disabled={isSavingEdit} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-2xs font-bold rounded-lg cursor-pointer">{isSavingEdit ? 'Saving...' : 'Save correction'}</button>
+                          </div>
+                        </form>
+                      )}
                       <p className="text-slate-500">
                         Covers: {describeCovers(payment, breakdown.months)}
                       </p>
-                      <p className="text-[10px] text-slate-500">
+                      <p className="text-2xs text-slate-500">
                         Logged {new Date(payment.created_at).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}
                         {payment.logged_by_name ? ` by ${payment.logged_by_name}` : ''}
                       </p>
@@ -696,7 +772,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs">
           <div className="flex min-h-full items-center justify-center p-4" onClick={closePayModal}>
             <form onSubmit={handleRecordPayment} className={`w-full max-w-sm p-6 rounded-2xl border space-y-4 ${containerBg}`} onClick={e => e.stopPropagation()}>
-              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">Log Dues Contribution</h3>
+              <h3 className="text-base font-bold">Log a payment</h3>
               <div className="space-y-3">
                 <select
                   value={selectedUserId}
@@ -704,22 +780,22 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   className={`${inputBgStyle} w-full py-2`}
                   required
                 >
-                  <option value="">Select Target Member...</option>
+                  <option value="">Choose a member</option>
                   {membersList.map(m => <option key={m.id} value={m.id}>{m.name} (@{m.email})</option>)}
                 </select>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Payment month (when it was paid)</label>
+                  <label className="text-2xs font-semibold text-slate-400">Payment month (when it was paid)</label>
                   <select value={payMonth} onChange={e => setPayMonth(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
                     {payMonthOptions.map(key => <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>)}
                   </select>
-                  <p className="text-[10px] text-slate-500">This labels the entry. The money always settles the oldest unpaid months first.</p>
+                  <p className="text-2xs text-slate-500">This labels the entry. The money always settles the oldest unpaid months first.</p>
                 </div>
 
                 <input type="number" step="any" placeholder="Amount Paid in GHS" value={payAmountGhs} onChange={e => setPayAmountGhs(e.target.value)} className={`${inputBgStyle} w-full py-2`} required />
 
                 {visiblePreview && (
-                  <div className={`rounded-lg p-3 text-[11px] space-y-1 ${rowBg}`}>
+                  <div className={`rounded-lg p-3 text-2xs space-y-1 ${rowBg}`}>
                     {visiblePreview.months.length > 0 ? (
                       <p className={bodyText}>
                         <span className="font-semibold">This will cover: </span>
@@ -739,8 +815,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                 )}
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={closePayModal} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-[10px] ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
-                <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Confirm Transaction'}</button>
+                <button type="button" onClick={closePayModal} className={`px-3 py-1.5 font-bold rounded-xl cursor-pointer text-2xs ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>Cancel</button>
+                <button type="submit" disabled={isSubmittingPay} className="px-4 py-1.5 bg-emerald-600 text-white text-2xs font-bold rounded-xl disabled:opacity-50 cursor-pointer">{isSubmittingPay ? 'Saving...' : 'Save payment'}</button>
               </div>
             </form>
           </div>

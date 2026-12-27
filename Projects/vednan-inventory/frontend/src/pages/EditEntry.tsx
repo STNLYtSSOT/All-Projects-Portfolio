@@ -19,6 +19,7 @@ import { applyServerErrors, Field } from '../components/ui/form.tsx';
 import { PageHeader, Panel, TableSkeleton } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { todayIso } from '../lib/format.ts';
+import { allProducts } from '../lib/lists.ts';
 import { useCan } from '../lib/session.tsx';
 import { useSupplierPicker } from '../lib/suppliers.ts';
 
@@ -58,13 +59,14 @@ function resolverFor(d: InvoiceDetail, lump: boolean, start: Values, canClear: b
     const v = raw as Values;
     return {
       register: d.register,
+      openedAs: d.updatedAt,
       ...(lump ? { lumpSum: true } : {}),
       ...(d.register === 'service' ? {} : { supplierId: nul(v.supplierId) }),
       invoiceNo: nul(v.invoiceNo),
       invoiceDate: v.invoiceDate,
       notes: nul(v.notes),
       lines: v.lines.map((l) => lineRequest(l, d.register)),
-      payments: touched(v, start).map(({ p }) => ({ id: p.paymentId, ...paymentRequest(p, canClear) })),
+      payments: touched(v, start).map(({ p }) => ({ id: p.paymentId, openedAs: d.payments.find((x) => x.id === p.paymentId)?.updatedAt, ...paymentRequest(p, canClear) })),
     };
   }, UpdateInvoiceRequest);
   const base = zodResolver(schema as never) as unknown as Resolver<Values, unknown, UpdateInvoiceRequest>;
@@ -81,10 +83,12 @@ function resolverFor(d: InvoiceDetail, lump: boolean, start: Values, canClear: b
   };
 }
 
-function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: SupplierListItem[]; products: ProductListItem[] }) {
+function EditForm({ d: latest, suppliers, products }: { d: InvoiceDetail; suppliers: SupplierListItem[]; products: ProductListItem[] }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { can } = useCan();
+  // The entry as it was opened, even if it is loaded again: what is typed belongs to that one.
+  const [d] = useState(latest);
   const lump = d.register === 'medication' && !d.lines.some((l) => l.productId);
   const holdsStock = d.register === 'medication' && !lump && d.status === 'received';
   const [start] = useState(() => toValues(d, lump));
@@ -110,6 +114,8 @@ function EditForm({ d, suppliers, products }: { d: InvoiceDetail; suppliers: Sup
       navigate(`/app/registers/${d.id}`, { state: { edited: true }, replace: true });
     },
     onError: (err) => {
+      // Someone else changed it: the page behind this one must not go on showing the old version.
+      if (isApiError(err, 'CONFLICT')) void qc.invalidateQueries({ queryKey: ['invoice', d.id], refetchType: 'none' });
       setFormError(applyServerErrors(err, setError as never));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -214,7 +220,7 @@ function EditScreen({ id }: { id: string }) {
   const inv = useQuery({ queryKey: ['invoice', id, 'edit'], queryFn: () => api('getInvoice', { params: { id } }), gcTime: 0, refetchOnWindowFocus: false });
   // The lists load first: a select drops a value it has no option for.
   const suppliers = useSupplierPicker(inv.data?.register);
-  const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => api('listProducts', { query: { limit: 100, active: 'true' } }) });
+  const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => allProducts({ active: 'true' }) });
   const banks = useQuery({ queryKey: ['banks'], queryFn: () => api('listBanks') });
   const d = inv.data;
   const error = inv.error ?? suppliers.error ?? products.error ?? banks.error;

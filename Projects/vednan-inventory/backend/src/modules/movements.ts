@@ -37,7 +37,8 @@ async function stockAt(db: Q, locationId: string, productIds: string[], lock: bo
     .from(s.stockLevels)
     .innerJoin(s.batches, eq(s.batches.id, s.stockLevels.batchId))
     .where(and(eq(s.stockLevels.locationId, locationId), inArray(s.stockLevels.productId, productIds), sql`${s.stockLevels.onHand} > 0`));
-  return lock ? q.for('update', { of: s.stockLevels }) : q;
+  // Always locked in the same order, so two people issuing the same medicines never wait for each other.
+  return lock ? q.orderBy(s.stockLevels.batchId).for('update', { of: s.stockLevels }) : q;
 }
 
 async function planIssue(db: Q, today: string, locationId: string, lines: IssueLineInput[], lock: boolean) {
@@ -259,6 +260,7 @@ export const movementHandlers: Handlers = {
         .select({ batchId: s.stockLevels.batchId, onHand: s.stockLevels.onHand })
         .from(s.stockLevels)
         .where(and(eq(s.stockLevels.locationId, body.fromLocationId), inArray(s.stockLevels.batchId, ids)))
+        .orderBy(s.stockLevels.batchId)
         .for('update');
       const need = new Map<string, number>();
       for (const l of body.lines) need.set(l.batchId, (need.get(l.batchId) ?? 0) + l.qty);

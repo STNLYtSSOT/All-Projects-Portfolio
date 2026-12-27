@@ -10,6 +10,7 @@ interface DashboardViewProps {
   activeCurrency: CurrencyCode;
   setActiveCurrency: (curr: CurrencyCode) => void;
   formatGlobalValue: (ghsAmount: number) => string;
+  permissionTier: string;
   onNavigateToStats: () => void;
 }
 
@@ -21,11 +22,14 @@ interface RecentActivity { id: string; desc: string; type: 'capital' | 'liabilit
 const toActivityType = (entryType: string): RecentActivity['type'] =>
   entryType === 'liabilities' || entryType === 'liability' ? 'liability' : 'capital';
 
+const ACTIVITY_LABELS: Record<RecentActivity['type'], string> = { capital: 'Capital', liability: 'Liability', due: 'Dues', portfolio: 'Portfolio' };
+
 const newestFirst = <T,>(rows: T[], dateOf: (row: T) => string): T[] =>
   [...rows].sort((a, b) => new Date(dateOf(b)).getTime() - new Date(dateOf(a)).getTime());
 
-export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, onNavigateToStats }: DashboardViewProps) {
-  const [metrics, setMetrics] = useState({ totalAssets: 0, liabilities: 0, duesCollected: 0, portfolioWorth: 0 });
+export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, permissionTier, onNavigateToStats }: DashboardViewProps) {
+  const [metrics, setMetrics] = useState({ totalAssets: 0, capital: 0, liabilities: 0, duesCollected: 0, portfolioWorth: 0 });
+  const [holdings, setHoldings] = useState<{ assetClass: string; ghs: number }[]>([]);
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -42,11 +46,17 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         setLoading(true);
         setHasLoadError(false);
         // 1. Fetch data concurrently across all relevant operational tables
-        const [ledgerRes, duesRes, portfolioRes] = await Promise.all([
+        // Staff see the dues total for the whole group; a General Member
+        // sees only what they have paid themselves.
+        const seesGroupTotals = permissionTier !== 'General Member';
+        const [ledgerRes, duesRes, portfolioRes, duesTotalsRes] = await Promise.all([
           supabase.from('company_ledgers').select('*'),
           supabase.from('member_dues_ledgers').select('*'),
-          supabase.from('investment_portfolios').select('*')
+          supabase.from('investment_portfolios').select('*'),
+          seesGroupTotals ? supabase.rpc('get_dues_totals') : Promise.resolve({ data: null, error: null })
         ]);
+        const loadError = ledgerRes.error || duesRes.error || portfolioRes.error || duesTotalsRes.error;
+        if (loadError) throw loadError;
 
         const ledgers = ledgerRes.data || [];
         const dues = duesRes.data || [];
@@ -55,22 +65,33 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         // 2. Perform aggregate math using the consistent GHS base numbers
         const capitalGhs = ledgers.filter(l => l.entry_type === 'capital').reduce((sum, item) => sum + Number(item.amount_in_ghs || 0), 0);
         const liabilitiesGhs = ledgers.filter(l => l.entry_type === 'liabilities').reduce((sum, item) => sum + Number(item.amount_in_ghs || 0), 0);
-        const duesPaidGhs = dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
+        const duesTotals = Array.isArray(duesTotalsRes.data) ? duesTotalsRes.data[0] : duesTotalsRes.data;
+        const duesPaidGhs = seesGroupTotals
+          ? Number(duesTotals?.collected_ghs ?? 0)
+          : dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
         const portfolioValuationGhs = portfolios.reduce((sum, item) => sum + Number(item.current_valuation_ghs || 0), 0);
 
         setMetrics({
           totalAssets: capitalGhs + duesPaidGhs + portfolioValuationGhs,
+          capital: capitalGhs,
           liabilities: liabilitiesGhs,
           duesCollected: duesPaidGhs,
           portfolioWorth: portfolioValuationGhs
         });
+
+        const byClass = new Map<string, number>();
+        portfolios.forEach(p => {
+          const assetClass = p.asset_class || 'Unclassified';
+          byClass.set(assetClass, (byClass.get(assetClass) ?? 0) + Number(p.current_valuation_ghs || 0));
+        });
+        setHoldings([...byClass].map(([assetClass, ghs]) => ({ assetClass, ghs })).sort((a, b) => b.ghs - a.ghs));
 
         // 3. Compile a real-time combined activity feed array. Each source is
         // sorted newest-first BEFORE taking its top two, so the feed really
         // shows the latest rows rather than whichever two came back first.
         const compiledActivity: RecentActivity[] = [
           ...newestFirst(ledgers, l => l.created_at).slice(0, 2).map(l => ({ id: l.id, desc: l.description, type: toActivityType(l.entry_type), ghs: Number(l.amount_in_ghs), date: l.created_at })),
-          ...newestFirst(dues, d => d.created_at).slice(0, 2).map(d => ({ id: d.id, desc: 'Membership Subscription Payment', type: 'due' as const, ghs: Number(d.amount_paid_ghs), date: d.created_at }))
+          ...newestFirst(dues, d => d.created_at).slice(0, 2).map(d => ({ id: d.id, desc: 'Dues payment', type: 'due' as const, ghs: Number(d.amount_paid_ghs), date: d.created_at }))
         ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 4);
 
         setActivities(compiledActivity);
@@ -85,80 +106,129 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
     };
 
     aggregateRealtimeDatabaseMetrics();
-  }, [triggerToast]);
+  }, [triggerToast, permissionTier]);
 
-  const strongText = isDarkMode ? 'text-white' : 'text-slate-900';
-  const rowText = isDarkMode ? 'text-slate-200' : 'text-slate-800';
+  const isStaff = permissionTier !== 'General Member';
+  const netPosition = metrics.totalAssets - metrics.liabilities;
+  const shareOf = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
-  const dashboardCards = [
-    { label: 'Total Aggregated Assets', val: metrics.totalAssets, text: 'Venture, Capital & Dues pool' },
-    { label: 'Total Liabilities', val: metrics.liabilities, text: 'Outstanding obligations' },
-    { label: 'Total Member Dues', val: metrics.duesCollected, text: 'Platform sub inflows' },
-    { label: 'Portfolio Worth', val: metrics.portfolioWorth, text: 'Live equity holdings valuation' }
+  // After a failed load the figures are unknown, not zero.
+  const showValue = (ghs: number) => (hasLoadError ? '—' : formatGlobalValue(ghs));
+
+  const assetParts = [
+    { label: 'Capital', ghs: metrics.capital, fill: 'bg-[#4b9bff]' },
+    { label: 'Portfolio', ghs: metrics.portfolioWorth, fill: 'bg-glow' },
+    { label: isStaff ? 'Member dues' : 'Dues you have paid', ghs: metrics.duesCollected, fill: 'bg-[#b79cff]' },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Header + currency switcher (stays visible while the data loads) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left">
-        <div>
-          <h2 className={`text-xl font-bold tracking-tight ${strongText}`}>Workspace Overview</h2>
-          <p className="text-[11px] text-slate-400 mt-0.5">A live summary of assets, liabilities, dues and portfolio value.</p>
-        </div>
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 className="text-2xl font-bold tracking-tight">Overview</h2>
         <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} className="self-start sm:self-center" />
       </div>
 
-      {loading ? (
-        <div className="text-center p-12 text-slate-400 text-xs tracking-wide">Recalculating real-time workspace metrics...</div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {dashboardCards.map((card, i) => (
-              <div key={i} className={`min-w-0 p-5 rounded-2xl border text-left ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-                <p className="text-xs text-slate-400 font-semibold">{card.label}</p>
-                <h3 className={`text-2xl font-black mt-2 tracking-tight wrap-break-word ${strongText}`}>{formatGlobalValue(card.val)}</h3>
-                <p className="text-[10px] text-slate-500 mt-1">{card.text}</p>
-              </div>
-            ))}
-          </div>
+      {hasLoadError && !loading && (
+        <p role="alert" className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm font-medium text-amber-500">
+          Your figures could not be loaded, so they are not shown. Check your connection and refresh the page.
+        </p>
+      )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-left">
-            <div className={`lg:col-span-7 min-w-0 p-6 rounded-2xl border ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-              <h4 className={`text-sm font-bold mb-4 ${strongText}`}>Workspace Recent Activity Logs</h4>
-              <div className="space-y-3">
-                {activities.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    {hasLoadError ? 'Could not load recent activity — please try refreshing.' : 'No recent ledger rows detected across your organization.'}
-                  </p>
-                ) : activities.map((act) => (
-                  <div key={act.id} className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border ${isDarkMode ? 'bg-[#121824] border-slate-800/60' : 'bg-slate-50 border-slate-200'}`}>
-                    <div className="min-w-0">
-                      <p className={`text-xs font-bold wrap-break-word ${rowText}`}>{act.desc}</p>
-                      <p className="text-[9px] text-slate-500 capitalize">{act.type} • {new Date(act.date).toLocaleDateString()}</p>
-                    </div>
-                    <div className={`text-xs font-black shrink-0 ${act.type === 'liability' ? 'text-rose-500' : 'text-emerald-500'}`}>
-                      {act.type === 'liability' ? '-' : '+'}{formatGlobalValue(act.ghs)}
-                    </div>
+      {loading ? (
+        <div role="status" aria-label="Loading your figures" className="grid lg:grid-cols-3 gap-5 animate-pulse">
+          <div className="lg:col-span-2 h-64 rounded-2xl bg-raised" />
+          <div className="h-64 rounded-2xl bg-raised" />
+          <div className="lg:col-span-2 h-72 rounded-2xl bg-raised" />
+          <div className="h-72 rounded-2xl bg-raised" />
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-5">
+          {/* Total assets, and what they are made of */}
+          <section data-theme="dark" className="lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-navy text-white flex flex-col justify-between gap-8">
+            <div>
+              <h3 className="text-sm font-medium font-sans text-slate-200">Total assets</h3>
+              <p className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight mt-2 wrap-break-word">{showValue(metrics.totalAssets)}</p>
+            </div>
+            <div>
+              <div className="flex gap-1 h-4" aria-hidden="true">
+                {metrics.totalAssets > 0
+                  ? assetParts.filter(part => part.ghs > 0).map(part => (
+                      <div key={part.label} style={{ width: `${shareOf(part.ghs, metrics.totalAssets)}%` }} className={`rounded-sm ${part.fill}`} />
+                    ))
+                  : <div className="w-full rounded-sm bg-white/15" />}
+              </div>
+              <dl className="mt-5 grid sm:grid-cols-3 gap-4">
+                {assetParts.map(part => (
+                  <div key={part.label} className="min-w-0">
+                    <dt className="flex items-center gap-2 text-xs text-slate-200"><span className={`w-2.5 h-2.5 rounded-xs shrink-0 ${part.fill}`} />{part.label}</dt>
+                    <dd className="mt-1 text-lg font-semibold tabular wrap-break-word">{showValue(part.ghs)}</dd>
                   </div>
                 ))}
-              </div>
+              </dl>
             </div>
+          </section>
 
-            <div
-              onClick={onNavigateToStats}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onNavigateToStats(); }}
-              className="lg:col-span-5 min-w-0 p-6 rounded-2xl bg-linear-to-br from-indigo-600 to-purple-800 text-white flex flex-col justify-between cursor-pointer hover:brightness-110 transition-all"
-            >
-              <div>
-                <p className="text-xs opacity-75 uppercase tracking-wider font-bold text-indigo-200">Net Portfolio Allocation</p>
-                <h2 className="text-3xl font-black mt-3 tracking-tight wrap-break-word">{formatGlobalValue(metrics.portfolioWorth)}</h2>
-              </div>
-              <p className="text-xs opacity-80 mt-12 font-medium hover:translate-x-1 transition-transform cursor-pointer">View full performance dashboards →</p>
+          <section className="min-w-0 rounded-2xl bg-surface border border-line divide-y divide-line flex flex-col">
+            <div className="p-6 flex-1 flex flex-col justify-center">
+              <h3 className="text-sm font-medium font-sans text-soft">Liabilities</h3>
+              <p className="font-display text-2xl font-bold tracking-tight mt-1 wrap-break-word">{showValue(metrics.liabilities)}</p>
             </div>
-          </div>
-        </>
+            <div className="p-6 flex-1 flex flex-col justify-center">
+              <h3 className="text-sm font-medium font-sans text-soft">Net position</h3>
+              <p className={`font-display text-2xl font-bold tracking-tight mt-1 wrap-break-word ${netPosition < 0 ? 'text-rose-400' : ''}`}>{showValue(netPosition)}</p>
+              <p className="text-xs text-soft mt-1">Total assets less liabilities</p>
+            </div>
+          </section>
+
+          <section className="lg:col-span-2 min-w-0 p-6 rounded-2xl bg-surface border border-line">
+            <h3 className="text-base font-bold">Recent activity</h3>
+            {activities.length === 0 ? (
+              <p className="text-sm text-soft mt-4">
+                {hasLoadError ? 'Could not load recent activity. Please try refreshing.' : 'Nothing recorded yet. New ledger entries and dues payments will show here.'}
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {activities.map(act => {
+                  const isOut = act.type === 'liability';
+                  return (
+                    <li key={act.id} className="flex items-center gap-4 py-3.5">
+                      <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 ${isOut ? 'bg-rose-500/12 text-rose-400' : 'bg-emerald-500/12 text-emerald-400'}`}>
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={isOut ? 'M7 17L17 7M9 7h8v8' : 'M17 7L7 17M15 17H7V9'} /></svg>
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold wrap-break-word">{act.desc}</p>
+                        <p className="text-xs text-soft">{ACTIVITY_LABELS[act.type]}, {new Date(act.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                      </div>
+                      <p className={`text-sm font-bold tabular shrink-0 ${isOut ? 'text-rose-400' : 'text-emerald-400'}`}>{isOut ? '-' : '+'}{formatGlobalValue(act.ghs)}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className="min-w-0 p-6 rounded-2xl bg-surface border border-line flex flex-col">
+            <h3 className="text-base font-bold">Portfolio</h3>
+            {holdings.length === 0 ? (
+              <p className="text-sm text-soft mt-4">{hasLoadError ? 'Could not load the portfolio.' : 'No positions logged yet.'}</p>
+            ) : (
+              <ul className="mt-4 space-y-4">
+                {holdings.map(({ assetClass, ghs }) => (
+                  <li key={assetClass}>
+                    <div className="flex justify-between gap-3 text-sm">
+                      <span className="text-soft">{assetClass}</span>
+                      <span className="font-semibold tabular">{formatGlobalValue(ghs)}</span>
+                    </div>
+                    <div className="mt-1.5 h-2 rounded-full bg-raised overflow-hidden"><div style={{ width: `${shareOf(ghs, metrics.portfolioWorth)}%` }} className="h-full rounded-full bg-indigo-500" /></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {isStaff && (
+              <button type="button" onClick={onNavigateToStats} className="mt-6 lg:mt-auto lg:pt-6 self-start text-sm font-semibold text-sky-400 hover:underline cursor-pointer">See all stats</button>
+            )}
+          </section>
+        </div>
       )}
 
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}

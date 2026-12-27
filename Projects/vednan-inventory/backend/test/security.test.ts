@@ -28,7 +28,7 @@ describe('guessing PINs and passwords', () => {
     const limited = await buildApp({ db, config: { ...config, loginLimitPerMinute: 5 }, logger: false });
     const codes: number[] = [];
     for (let i = 0; i < 8; i++) {
-      const res = await limited.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, headers: { origin: ORIGIN, cookie: `vd_session=made-up-${i}` }, payload: { method: 'pin', username: 'nobody', pin: '000001' } });
+      const res = await limited.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, headers: { origin: ORIGIN, cookie: `vd_session=made-up-${i}` }, payload: { method: 'pin', username: `nobody${i}`, pin: '000001' } });
       codes.push(res.statusCode);
     }
     expect(codes.slice(5)).toEqual([429, 429, 429]);
@@ -48,13 +48,13 @@ describe('guessing PINs and passwords', () => {
     const codes: number[] = [];
     for (let i = 0; i < 5; i++) {
       // The host's proxy adds the real address at the end of whatever the visitor sent.
-      const res = await proxied.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, headers: { origin: ORIGIN, 'x-forwarded-for': `10.0.0.${i}, 41.66.1.1` }, payload: { method: 'pin', username: 'nobody', pin: '000001' } });
+      const res = await proxied.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, headers: { origin: ORIGIN, 'x-forwarded-for': `10.0.0.${i}, 41.66.1.1` }, payload: { method: 'pin', username: `nobody${i}`, pin: '000001' } });
       codes.push(res.statusCode);
     }
     expect(codes.slice(3)).toEqual([429, 429]);
     // Another real visitor has their own allowance; someone connecting past the proxy cannot pretend.
     const from = (remoteAddress: string, forwarded: string) =>
-      proxied.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, remoteAddress, headers: { origin: ORIGIN, 'x-forwarded-for': forwarded }, payload: { method: 'pin', username: 'nobody', pin: '000001' } });
+      proxied.inject({ method: 'POST', url: `${API_PREFIX}/auth/login`, remoteAddress, headers: { origin: ORIGIN, 'x-forwarded-for': forwarded }, payload: { method: 'pin', username: `from${forwarded}`, pin: '000001' } });
     expect((await from('10.1.2.3', '41.66.2.2')).statusCode).toBe(401);
     for (let i = 0; i < 3; i++) await from('203.0.113.9', `41.66.3.${i}`);
     expect((await from('203.0.113.9', '41.66.3.9')).statusCode).toBe(429);

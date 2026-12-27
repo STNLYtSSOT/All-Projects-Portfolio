@@ -61,12 +61,18 @@ export async function api<N extends EndpointName>(name: N, ...[opts]: NeedsOpts<
   } catch {
     throw new ApiClientError(0, 'INTERNAL', 'Cannot reach the server. Check the connection and try again.');
   }
-  const text = await res.text();
-  const json: unknown = text ? JSON.parse(text) : null;
+  // While the server restarts, the host answers with a page of its own instead of ours.
+  const text = await res.text().catch(() => '');
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    throw new ApiClientError(res.status, 'INTERNAL', 'The server is not ready. Wait a minute and try again.');
+  }
   if (!res.ok) {
     const parsed = ApiError.safeParse(json);
     if (parsed.success) throw new ApiClientError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.fields);
-    throw new ApiClientError(res.status, 'INTERNAL', `Request failed (${res.status})`);
+    throw new ApiClientError(res.status, 'INTERNAL', `The server could not answer (${res.status}). Wait a minute and try again.`);
   }
   return json as ResponseOf<N>;
 }

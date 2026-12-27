@@ -18,6 +18,7 @@ import { applyServerErrors, Field, Modal } from '../ui/form.tsx';
 import { Panel, Segmented } from '../ui/list.tsx';
 import { api } from '../../lib/api.ts';
 import { formatDate, REGISTER_LABEL, todayIso } from '../../lib/format.ts';
+import { allProducts } from '../../lib/lists.ts';
 import { useCan } from '../../lib/session.tsx';
 import { SUPPLIER_LIST_HINT, useSupplierPicker } from '../../lib/suppliers.ts';
 
@@ -139,7 +140,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
   const receiveNow = useWatch({ control, name: 'receiveNow' });
   const watchedLines = useWatch({ control, name: 'lines' });
 
-  const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => api('listProducts', { query: { limit: 100, active: 'true' } }) });
+  const products = useQuery({ queryKey: ['products', 'picker'], queryFn: () => allProducts({ active: 'true' }) });
   const suppliers = useSupplierPicker(reg);
   const locations = useQuery({ queryKey: ['locations'], queryFn: () => api('listLocations') });
 

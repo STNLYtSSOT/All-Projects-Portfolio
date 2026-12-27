@@ -4,11 +4,11 @@
  * Money figures are left out of the dashboard for roles that cannot see
  * payments (Storekeeper), matching what their screen shows.
  */
-import { addMoney, buildRegisterBook, can, STOCK_REPORTS, subtractMoney, toPesewas, type DashboardSummary, type MonthlySpend, type RegisterBook, type Report, type ReportName } from '@vednan/shared';
+import { addMoney, buildRegisterBook, can, STOCK_REPORTS, subtractMoney, toPesewas, type DashboardSummary, type MonthlySpend, type Register, type RegisterBook, type Report, type ReportName } from '@vednan/shared';
 import { and, asc, desc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { schema as s, type Db } from '../db/client.ts';
 import type { Handlers } from '../http/route.ts';
-import { fileName, reportToPdf, reportToXlsx } from '../lib/export.ts';
+import { fileName, formatDay, reportToPdf, reportToXlsx } from '../lib/export.ts';
 import { registerBookToPdf, registerBookToXlsx } from '../lib/register-files.ts';
 import { forbidden } from '../lib/errors.ts';
 import { iso, nextDay, todayOf } from '../lib/paging.ts';
@@ -26,26 +26,21 @@ const addMonths = (month: string, n: number) => {
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
 };
 
-/** Spend per register per month from `first` (YYYY-MM) for `count` months; months with nothing are zero. */
-async function spendByMonth(db: Db, first: string, count: number, supplierId?: string): Promise<MonthlySpend[]> {
-  const last = addMonths(first, count);
+const emptyMonth = (month: string): MonthlySpend => ({ month, medication: '0.00', general: '0.00', service: '0.00', total: '0.00' });
+
+/** Spend per register, for every month that has entries, oldest first. */
+async function spendInMonths(db: Db, where: SQL | undefined): Promise<Map<string, MonthlySpend>> {
   const result = await db.execute(sql`
     SELECT to_char(day, 'YYYY-MM') AS month, register, sum(total)::text AS total
-    FROM (SELECT invoice_date AS day, register, sum(total) AS total
-    FROM invoices
-    WHERE status <> 'voided' AND invoice_date >= ${`${first}-01`} AND invoice_date < ${`${last}-01`}
-      ${supplierId ? sql`AND supplier_id = ${supplierId}` : sql``}
-    GROUP BY 1, 2) d
-    GROUP BY 1, 2`);
-  const got = rowsOf<{ month: string; register: string; total: string }>(result);
-  return Array.from({ length: count }, (_, i) => {
-    const month = addMonths(first, i);
-    const pick = (reg: string) => money(got.find((g) => g.month === month && g.register === reg)?.total);
-    const medication = pick('medication');
-    const general = pick('general');
-    const service = pick('service');
-    return { month, medication, general, service, total: addMoney(medication, general, service) };
-  });
+    FROM (SELECT invoice_date AS day, register, sum(total) AS total FROM invoices WHERE ${where} GROUP BY 1, 2) d
+    GROUP BY 1, 2
+    ORDER BY 1`);
+  const out = new Map<string, MonthlySpend>();
+  for (const { month, register, total } of rowsOf<{ month: string; register: Register; total: string }>(result)) {
+    const m = { ...(out.get(month) ?? emptyMonth(month)), [register]: money(total) };
+    out.set(month, { ...m, total: addMoney(m.medication, m.general, m.service) });
+  }
+  return out;
 }
 
 /* ---------- Dashboard ---------- */
@@ -59,7 +54,8 @@ async function dashboardMonths(db: Db, thisMonth: string): Promise<MonthlySpend[
   const yearAgo = addMonths(thisMonth, -11);
   const oldest = addMonths(thisMonth, -119);
   const first = !range?.first || range.first > yearAgo ? yearAgo : range.first < oldest ? oldest : range.first;
-  return spendByMonth(db, first, monthsBetween(first, thisMonth) + 1);
+  const got = await spendInMonths(db, and(ne(s.invoices.status, 'voided'), gte(s.invoices.invoiceDate, `${first}-01`)));
+  return Array.from({ length: monthsBetween(first, thisMonth) + 1 }, (_, i) => got.get(addMonths(first, i)) ?? emptyMonth(addMonths(first, i)));
 }
 
 async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<DashboardSummary> {
@@ -138,6 +134,9 @@ async function dashboard(db: Db, now: Date, seesMoney: boolean): Promise<Dashboa
 const KIND: Record<string, string> = { medical: 'Medical', general: 'General', service: 'Services' };
 const MOVE: Record<string, string> = { receive: 'Received', issue: 'Issued', transfer_in: 'Transfer in', transfer_out: 'Transfer out', adjust: 'Adjustment', return: 'Returned', expire: 'Expired', damage: 'Damaged' };
 
+/** How many rows the movement history shows or exports at once. */
+const MOST_MOVEMENTS = 5_000;
+
 interface ReportInput {
   from?: string;
   to?: string;
@@ -169,14 +168,12 @@ async function reportRows(db: Db, name: ReportName, q: ReportInput, now: Date): 
   );
   switch (name) {
     case 'monthly-spend': {
-      const [first] = await db.select({ d: sql<string | null>`to_char(min(${s.invoices.invoiceDate}), 'YYYY-MM')`, l: sql<string | null>`to_char(max(${s.invoices.invoiceDate}), 'YYYY-MM')` }).from(s.invoices).where(invoiceRange);
-      const start = q.from?.slice(0, 7) ?? first?.d;
-      const end = q.to?.slice(0, 7) ?? (first?.l && first.l > thisMonthOf(today) ? first.l : thisMonthOf(today));
-      let rows: MonthlySpend[] = [];
-      if (start && start <= end) {
-        const count = monthsBetween(start, end) + 1;
-        rows = (await spendByMonth(db, start, Math.min(count, 120), q.supplierId)).filter((m) => toPesewas(m.total) !== 0 || (q.from && q.to));
-      }
+      const got = await spendInMonths(db, invoiceRange);
+      const start = q.from?.slice(0, 7);
+      const end = q.to?.slice(0, 7);
+      // Months with nothing are listed too when a period of up to 10 years was chosen.
+      const months = start && end && start <= end ? monthsBetween(start, end) + 1 : 0;
+      const rows = months > 0 && months <= 120 ? Array.from({ length: months }, (_, i) => got.get(addMonths(start!, i)) ?? emptyMonth(addMonths(start!, i))) : [...got.values()].filter((m) => toPesewas(m.total) !== 0);
       return {
         ...base,
         title: 'Monthly expenditure',
@@ -315,10 +312,14 @@ async function reportRows(db: Db, name: ReportName, q: ReportInput, now: Date): 
           ),
         )
         .orderBy(desc(s.stockMovements.movedAt), desc(s.stockMovements.createdAt))
-        .limit(5000);
+        .limit(MOST_MOVEMENTS + 1);
+      const cut = rows.length > MOST_MOVEMENTS;
+      if (cut) rows.pop();
       return {
         ...base,
         title: 'Movement history',
+        // Never leave anything out without saying so.
+        note: cut ? `Only the newest ${MOST_MOVEMENTS.toLocaleString('en-GB')} movements are here, back to ${formatDay(iso(rows.at(-1)!.movedAt).slice(0, 10))}. Choose an earlier period to see the rest.` : null,
         columns: [
           { key: 'date', label: 'Date', type: 'date' },
           { key: 'product', label: 'Product', type: 'text' },
@@ -336,7 +337,6 @@ async function reportRows(db: Db, name: ReportName, q: ReportInput, now: Date): 
   }
 }
 
-const thisMonthOf = (today: string) => today.slice(0, 7);
 function monthsBetween(a: string, b: string) {
   const [ay, am] = a.split('-').map(Number) as [number, number];
   const [by, bm] = b.split('-').map(Number) as [number, number];

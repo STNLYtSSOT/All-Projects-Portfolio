@@ -2,7 +2,7 @@
  * Invoices (the prototype's three registers in one table) and payments.
  */
 import { z } from 'zod';
-import { lineCosts, toPesewas } from '../money.ts';
+import { addMoney, lineCosts, toPesewas } from '../money.ts';
 import {
   ApprovalStatus,
   InvoiceStatus,
@@ -12,17 +12,22 @@ import {
   Register,
 } from '../enums.ts';
 import {
+  ChequeDate,
+  ExpiryDate,
   Id,
   IsoDate,
   IsoDateTime,
   ListQuery,
   Money,
+  MOST_MONEY,
   NonNegativeMoney,
   OptionalText,
+  PastDate,
   PositiveMoney,
   Qty,
   RequiredText,
   Timestamps,
+  TOO_MUCH_MONEY,
   UnitCost,
 } from '../primitives.ts';
 
@@ -31,16 +36,16 @@ import {
 const PaymentFields = {
   amount: PositiveMoney,
   method: PaymentMethod,
-  paidOn: IsoDate,
+  paidOn: PastDate,
   bankId: Id.nullable().optional(),
   chequeNo: OptionalText(30),
   /** The date written on the cheque. Later than the payment date when it is post-dated. */
-  chequeDate: IsoDate.nullable().optional(),
+  chequeDate: ChequeDate.nullable().optional(),
   momoRef: OptionalText(40),
   /** Bank transfer reference. */
   transferRef: OptionalText(60),
   /** Cheques only: the date the bank cleared it, if it already has. */
-  clearedOn: IsoDate.nullable().optional(),
+  clearedOn: PastDate.nullable().optional(),
   notes: OptionalText(500),
 };
 
@@ -74,7 +79,9 @@ function checkPaymentDetails(v: PaymentShape, ctx: z.RefinementCtx, prefix: (str
 export const Payment = z.object({
   id: Id,
   invoiceId: Id,
-  ...PaymentFields,
+  amount: Money,
+  method: PaymentMethod,
+  paidOn: IsoDate,
   bankId: Id.nullable(),
   chequeNo: z.string().nullable(),
   chequeDate: IsoDate.nullable(),
@@ -124,7 +131,7 @@ export const CreatePaymentRequest = z
   .superRefine((v, ctx) => checkPaymentDetails(v, ctx));
 export type CreatePaymentRequest = z.infer<typeof CreatePaymentRequest>;
 
-export const ClearChequeRequest = z.object({ clearedOn: IsoDate });
+export const ClearChequeRequest = z.object({ clearedOn: PastDate });
 export type ClearChequeRequest = z.infer<typeof ClearChequeRequest>;
 
 export const BounceChequeRequest = z.object({ reason: RequiredText(500) });
@@ -222,7 +229,7 @@ export const InvoiceLineInput = z.object({
   /** The line's total. With a unit cost as well, it overrides qty × unitCost (a discount) and is flagged in the audit log. */
   lineTotal: NonNegativeMoney.optional(),
   batchNo: OptionalText(40),
-  expiryDate: IsoDate.nullable().optional(),
+  expiryDate: ExpiryDate.nullable().optional(),
 });
 export type InvoiceLineInput = z.infer<typeof InvoiceLineInput>;
 
@@ -230,7 +237,7 @@ const InvoiceHeaderFields = {
   register: Register,
   supplierId: Id.nullable().optional(),
   invoiceNo: OptionalText(40),
-  invoiceDate: IsoDate,
+  invoiceDate: PastDate,
   notes: OptionalText(1000),
 };
 
@@ -245,8 +252,13 @@ function checkInvoice(
   partial = false,
 ) {
   const supplierGiven = !partial || 'supplierId' in v;
+  let total = '0';
   v.lines?.forEach((line, i) => {
-    if (line.unitCost === undefined && line.lineTotal === undefined) ctx.addIssue({ code: 'custom', path: ['lines', i, 'lineTotal'], message: 'Enter the amount' });
+    if (line.unitCost === undefined && line.lineTotal === undefined) return ctx.addIssue({ code: 'custom', path: ['lines', i, 'lineTotal'], message: 'Enter the amount' });
+    // Refinements can run even when a field already failed, so only add up valid amounts.
+    if (![line.unitCost, line.lineTotal].every((m) => m === undefined || NonNegativeMoney.safeParse(m).success) || !Qty.safeParse(line.qty).success) return;
+    total = addMoney(total, lineCosts(line).lineTotal);
+    if (toPesewas(total) > MOST_MONEY * 100) ctx.addIssue({ code: 'custom', path: ['lines', i, 'lineTotal'], message: TOO_MUCH_MONEY });
   });
   if (v.register !== 'service' && supplierGiven && !v.supplierId)
     ctx.addIssue({ code: 'custom', path: ['supplierId'], message: 'Choose the supplier' });
@@ -301,7 +313,14 @@ export type CreateInvoiceRequest = z.input<typeof CreateInvoiceRequest>;
 export type CreateInvoiceParsed = z.output<typeof CreateInvoiceRequest>;
 
 /** A correction to a payment already on the entry. */
-export const PaymentCorrection = z.object({ id: Id, ...PaymentFields }).superRefine((v, ctx) => checkPaymentDetails(v, ctx));
+export const PaymentCorrection = z
+  .object({
+    id: Id,
+    ...PaymentFields,
+    /** The payment's `updatedAt` when the form was opened. */
+    openedAs: IsoDateTime.optional(),
+  })
+  .superRefine((v, ctx) => checkPaymentDetails(v, ctx));
 export type PaymentCorrection = z.infer<typeof PaymentCorrection>;
 
 /**
@@ -314,6 +333,8 @@ export const UpdateInvoiceRequest = z
     lumpSum: z.boolean(),
     payments: z.array(PaymentCorrection).max(50),
     lines: z.array(InvoiceLineInput).min(1).max(200),
+    /** The entry's `updatedAt` when the form was opened. If someone else changed it since, nothing is saved. */
+    openedAs: IsoDateTime,
   })
   .partial()
   .required({ register: true })

@@ -10,6 +10,7 @@ import { KeyRound, RotateCcw, UserMinus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
 import { api } from '../../lib/api.ts';
+import { firstName } from '../../lib/names.ts';
 import { useSession } from '../../lib/session.tsx';
 import { applyServerErrors, Field } from '../ui/form.tsx';
 import { PopUp } from '../ui/PopUp.tsx';
@@ -96,7 +97,7 @@ function Access({ user, onDone }: { user: User; onDone: (message: string) => voi
   const { data: session } = useSession();
   const [dialog, setDialog] = useState<'change' | 'reset' | 'remove' | null>(null);
   const self = user.id === session?.user.id;
-  const first = user.name.split(' ')[0];
+  const first = firstName(user.name);
   const refresh = () => void qc.invalidateQueries({ queryKey: ['users'] });
   const giveBack = useMutation({
     mutationFn: () => api('enableUser', { params: { id: user.id } }),

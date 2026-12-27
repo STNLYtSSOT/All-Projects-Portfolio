@@ -10,6 +10,7 @@ import { loadConfig, type Config } from '../src/config.ts';
 import type { Db } from '../src/db/client.ts';
 import * as s from '../src/db/schema.ts';
 import { hashSecret } from '../src/lib/crypto.ts';
+import { pusherFor } from '../src/lib/push.ts';
 import { base32Decode, hotp, totpStep } from '../src/lib/totp.ts';
 
 const ORIGIN = 'http://localhost:5173';
@@ -20,6 +21,19 @@ export const config: Config = loadConfig({
   WEB_ORIGIN: ORIGIN,
   LOGIN_LIMIT_PER_MINUTE: '1000',
 });
+
+/** What would have gone to Google, Apple or Mozilla, and what they answer. */
+export const posted: { url: string; headers: Record<string, string>; body: Uint8Array }[] = [];
+export const maker = { answer: (_url: string): number => 201 };
+export const push = pusherFor(config, () => undefined, {
+  pausesMs: [0],
+  post: async (url, headers, body) => {
+    posted.push({ url, headers, body });
+    return maker.answer(url);
+  },
+});
+/** How many requests changed something. */
+export const changes = { n: 0 };
 
 let client: PGlite;
 export let db: Db;
@@ -113,7 +127,7 @@ export function useApi() {
     await migrate(drizzle(client), { migrationsFolder: new URL('../drizzle', import.meta.url).pathname });
     const [loc] = await db.insert(s.locations).values({ name: 'Main store', type: 'store' }).returning();
     storeId = loc!.id;
-    app = await buildApp({ db, config, logger: false });
+    app = await buildApp({ db, config, logger: false, push, onChange: () => changes.n++ });
   }, 60_000);
 
   afterAll(async () => {

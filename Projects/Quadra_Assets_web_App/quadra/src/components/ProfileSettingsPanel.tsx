@@ -1,4 +1,5 @@
 import { supabase } from '../supabaseClient';
+import Icon from './Icon';
 import { getContainerBg } from '../lib/theme';
 import type { ProfileFormData } from './useSettingsProfile';
 
@@ -17,7 +18,7 @@ export default function ProfileSettingsPanel({
 }: ProfileSettingsPanelProps) {
   const containerBg = getContainerBg(isDarkMode);
   const iconInputClass = `w-full pl-11 pr-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
-    isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+    isDarkMode ? 'bg-raised border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
   }`;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -142,21 +143,21 @@ export default function ProfileSettingsPanel({
 
   return (
     <div className="space-y-6 text-left animate-fade-in max-w-4xl">
-      {/* 1. Public Avatar Block */}
+      {/* 1. Photo Block */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Public Avatar</h3>
+        <h3 className="text-base font-bold mb-4">Photo</h3>
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-lg font-bold text-white overflow-hidden border border-slate-800 shrink-0">
+          <div className="w-14 h-14 rounded-full bg-ring flex items-center justify-center text-lg font-bold text-white overflow-hidden shrink-0">
             {avatarUrl ? (
               <img src={avatarUrl} alt="Avatar Preview" className="w-full h-full object-cover" />
             ) : (
-              <span className="text-2xl">👦🏽</span>
+              <Icon name="person" className="w-7 h-7" />
             )}
           </div>
 
           <div className="flex items-center gap-3">
             <label className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-colors block m-0">
-              Change Avatar
+              Change photo
               <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
             </label>
             <button type="button" onClick={handleAvatarRemove} className="text-xs font-bold text-rose-500 hover:text-rose-400 cursor-pointer bg-transparent border-0">Remove</button>
@@ -165,14 +166,14 @@ export default function ProfileSettingsPanel({
       </div>
 
       <form onSubmit={saveProfileChanges} className="space-y-6">
-        {/* 2. Personal Information */}
+        {/* 2. Personal details */}
         <div className={`p-6 rounded-2xl border ${containerBg}`}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Personal Information</h3>
+          <h3 className="text-base font-bold mb-4">Personal details</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Full Name</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">👤</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="person" /></span>
                 <input type="text" name="full_name" value={profileData.full_name} onChange={handleInputChange} className={iconInputClass} required />
               </div>
             </div>
@@ -180,7 +181,7 @@ export default function ProfileSettingsPanel({
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Corporate Department</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🏢</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="building" /></span>
                 <input type="text" name="department" value={profileData.department || ''} onChange={handleInputChange} className={iconInputClass} placeholder="e.g., Investment Unit, Administration" />
               </div>
             </div>
@@ -196,7 +197,7 @@ export default function ProfileSettingsPanel({
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Email Address</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">✉️</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="mail" /></span>
                 <input type="email" name="email" value={profileData.email} onChange={handleInputChange} className={iconInputClass} required />
               </div>
             </div>
@@ -204,7 +205,7 @@ export default function ProfileSettingsPanel({
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Phone Number (optional)</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📞</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="phone" /></span>
                 <input type="text" name="phone_number" value={profileData.phone_number} onChange={handleInputChange} className={iconInputClass} />
               </div>
             </div>
@@ -213,12 +214,12 @@ export default function ProfileSettingsPanel({
 
         {/* 3. Address */}
         <div className={`p-6 rounded-2xl border ${containerBg}`}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Address</h3>
+          <h3 className="text-base font-bold mb-4">Address</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>State</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📍</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="pin" /></span>
                 <input type="text" name="state" value={profileData.state} onChange={handleInputChange} className={iconInputClass} />
               </div>
             </div>
@@ -226,7 +227,7 @@ export default function ProfileSettingsPanel({
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Country</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🌐</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="globe" /></span>
                 <input type="text" name="country" value={profileData.country} onChange={handleInputChange} className={iconInputClass} />
               </div>
             </div>
@@ -234,7 +235,7 @@ export default function ProfileSettingsPanel({
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Postal code</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📮</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="mail" /></span>
                 <input type="text" name="postal_code" value={profileData.postal_code} onChange={handleInputChange} className={iconInputClass} />
               </div>
             </div>
@@ -242,7 +243,7 @@ export default function ProfileSettingsPanel({
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Tax ID</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">📄</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="document" /></span>
                 <input type="text" name="tax_id" value={profileData.tax_id} onChange={handleInputChange} className={iconInputClass} />
               </div>
             </div>
@@ -251,11 +252,11 @@ export default function ProfileSettingsPanel({
 
         <div className="flex justify-end items-center gap-3 pt-2">
           <button type="button" onClick={handleResetForm} className={`text-xs font-bold text-slate-400 ${isDarkMode ? 'hover:text-white' : 'hover:text-slate-900'} transition-colors cursor-pointer bg-transparent border-0 px-2 py-2.5`}>
-            Reset Form Fields
+            Undo changes
           </button>
           <button type="submit" className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md shadow-blue-600/10 cursor-pointer transition-all flex items-center gap-1.5 transform active:scale-95">
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-            Update Profile
+            Save profile
           </button>
         </div>
       </form>

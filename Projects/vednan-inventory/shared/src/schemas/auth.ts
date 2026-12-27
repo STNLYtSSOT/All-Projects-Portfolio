@@ -54,8 +54,9 @@ export type LoginRequest = z.infer<typeof LoginRequest>;
 
 export const Session = z.object({
   user: User,
-  /** Session cookie is httpOnly; this is only so the UI can show a timeout warning. */
   idleExpiresAt: IsoDateTime,
+  /** Minutes without use after which the server ends the session, and the screen signs itself out. */
+  idleMinutes: z.number().int().positive(),
   /** True when the browser is an approved device (PIN sign-in allowed). */
   deviceApproved: z.boolean(),
   /**
@@ -89,7 +90,7 @@ export const ChangePinRequest = z
   });
 export type ChangePinRequest = z.infer<typeof ChangePinRequest>;
 
-export const ChangePasswordRequest = z.object({ currentPassword: z.string().min(1), newPassword: Password });
+export const ChangePasswordRequest = z.object({ currentPassword: z.string().min(1).max(128), newPassword: Password });
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
 
 /* ---------- Users (admin) ---------- */

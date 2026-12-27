@@ -18,6 +18,7 @@ import { API_PREFIX, buildPath, contract, type EndpointName } from '@vednan/shar
 import { eq, sql } from 'drizzle-orm';
 import { loadConfig } from './config.ts';
 import { connect, migrate, schema as s } from './db/client.ts';
+import { sessionCookie } from './http/session.ts';
 import { encrypt, hashSecret, randomToken, sha256 } from './lib/crypto.ts';
 import { base32Decode, hotp, newTotpSecret, totpStep } from './lib/totp.ts';
 import { LOAD_TEST, loadSampleData } from './sample-data.ts';
@@ -195,7 +196,7 @@ try {
     for (const userId of users) {
       const token = randomToken();
       await db.insert(s.sessions).values({ userId, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 6 * 3_600_000).toISOString() });
-      cookies.push(`vd_session=${token}`);
+      cookies.push(`${sessionCookie(config)}=${token}`);
     }
     const [store] = await db.select({ id: s.locations.id }).from(s.locations).where(eq(s.locations.name, 'Main store'));
     const world: World = { store: store!.id, suppliers: (await db.select({ id: s.suppliers.id }).from(s.suppliers).where(eq(s.suppliers.kind, 'medical'))).map((x) => x.id), products: (await db.select({ id: s.products.id }).from(s.products)).map((x) => x.id) };

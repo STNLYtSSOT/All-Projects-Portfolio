@@ -11,8 +11,8 @@ export const isoOrNull = (v: string | Date | null | undefined) => (v ? iso(v) : 
 /** Escape % and _ for ILIKE. */
 export const like = (q: string) => `%${q.replace(/[%_\\]/g, '\\$&')}%`;
 
-/** End of an inclusive YYYY-MM-DD range, as the start of the next day. */
-export const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString();
+/** End of an inclusive YYYY-MM-DD range, as the start of the next day. The day after the last one there is has no date. */
+export const nextDay = (d: string) => (d >= '9999-12-31' ? 'infinity' : new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString());
 
 type PageInput = Pick<ListQuery, 'page' | 'limit' | 'q' | 'sort'>;
 

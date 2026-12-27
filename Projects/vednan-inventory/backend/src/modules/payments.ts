@@ -12,7 +12,7 @@ import type { Ctx, Handlers } from '../http/route.ts';
 import { AppError, invalidState, notFound } from '../lib/errors.ts';
 import { like } from '../lib/paging.ts';
 import { audit } from './audit.ts';
-import { addPayment, inTx, paymentViews } from './purchasing.ts';
+import { addPayment, inTx, lockPayment, paymentViews } from './purchasing.ts';
 
 const PAYMENT_SORT: Record<string, AnyPgColumn> = {
   paidOn: s.payments.paidOn,
@@ -52,8 +52,7 @@ export async function onePayment(ctx: Ctx, id: string) {
 /** Change one payment under a row lock, with an audit entry. */
 async function changePayment(ctx: Ctx, id: string, action: 'clear_cheque' | 'update', check: (p: typeof s.payments.$inferSelect) => void, set: Partial<typeof s.payments.$inferInsert>) {
   await inTx(ctx, async (tx) => {
-    const [p] = await tx.db.select().from(s.payments).where(eq(s.payments.id, id)).for('update');
-    if (!p) throw notFound('Payment');
+    const { p } = await lockPayment(tx, id);
     check(p);
     const [after] = await tx.db.update(s.payments).set(set).where(eq(s.payments.id, id)).returning();
     await audit(tx, action, 'payment', id, p, after);

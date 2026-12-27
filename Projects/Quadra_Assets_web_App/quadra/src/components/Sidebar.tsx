@@ -1,175 +1,115 @@
-import { useState } from 'react';
+import BrandMark from './BrandMark';
 
 interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  isDarkMode: boolean;
   onLogout: () => void;
   setMobileSidebarOpen?: (open: boolean) => void;
-  isSidebarOpen: boolean;
-  permissionTier: string; // Added permissionTier prop
+  permissionTier: string;
 }
 
-export default function Sidebar({ activeTab, setActiveTab, isDarkMode, onLogout, setMobileSidebarOpen, isSidebarOpen, permissionTier }: SidebarProps) {
-  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
-    assets: false,
-    transactions: false,
-    logs: false,
-    settings: false,
-  });
+// 'staff' = every tier except General Member. The database enforces the same rules.
+type Access = 'everyone' | 'staff' | 'admin';
 
-  const handleTabClick = (tabId: string) => {
-    setActiveTab(tabId);
-    if (setMobileSidebarOpen) setMobileSidebarOpen(false);
+interface NavItem { tab: string; label: string; icon: string; access: Access }
+
+const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
+  {
+    title: null,
+    items: [
+      { tab: 'dashboard', label: 'Dashboard', access: 'everyone', icon: 'M4 5h6v6H4zM14 5h6v4h-6zM14 13h6v6h-6zM4 15h6v4H4z' },
+      { tab: 'stats', label: 'Stats', access: 'staff', icon: 'M5 20V11M12 20V4M19 20v-6' },
+      { tab: 'messages', label: 'Messages', access: 'staff', icon: 'M4 5h16v11H9l-5 4z' },
+    ],
+  },
+  {
+    title: 'Money',
+    items: [
+      { tab: 'trans-dues', label: 'Dues', access: 'everyone', icon: 'M3 7h18v11H3zM3 11h18M7 15h3' },
+      { tab: 'trans-portfolio', label: 'Portfolio', access: 'everyone', icon: 'M4 17l5-6 4 3 7-8M15 6h5v5' },
+      { tab: 'assets-capital', label: 'Capital', access: 'staff', icon: 'M4 9l8-5 8 5zM6 9v8M10 9v8M14 9v8M18 9v8M4 20h16' },
+      { tab: 'assets-liabilities', label: 'Liabilities', access: 'staff', icon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' },
+      { tab: 'assets-calculator', label: 'Interest calculator', access: 'staff', icon: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01' },
+    ],
+  },
+  {
+    title: 'Records',
+    items: [
+      { tab: 'logs-minutes', label: 'Minutes', access: 'staff', icon: 'M6 3h8l4 4v14H6zM9 11h6M9 15h6' },
+      { tab: 'logs-records', label: 'Documents', access: 'staff', icon: 'M3 6h6l2 2h10v11H3z' },
+      { tab: 'logs-balance-sheet', label: 'Balance sheet', access: 'staff', icon: 'M12 4v16M5 7h14M5 7l-3 7h6zM19 7l-3 7h6zM8 20h8' },
+    ],
+  },
+  {
+    title: 'Administration',
+    items: [
+      { tab: 'users', label: 'Members', access: 'admin', icon: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M16 3.5a4 4 0 010 7M18 14.5c2.5.8 4 3.3 4 6.5' },
+      { tab: 'member-email', label: 'Email members', access: 'admin', icon: 'M3 6h18v12H3zM3 7l9 7 9-7' },
+      { tab: 'audit-log', label: 'Audit log', access: 'admin', icon: 'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z' },
+    ],
+  },
+  {
+    title: 'Settings',
+    items: [
+      { tab: 'settings-profile', label: 'Profile', access: 'everyone', icon: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6' },
+      { tab: 'settings-account', label: 'Account', access: 'everyone', icon: 'M6 11h12v9H6zM9 11V7a3 3 0 016 0v4' },
+      { tab: 'settings-notification', label: 'Notifications', access: 'everyone', icon: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4' },
+    ],
+  },
+];
+
+export default function Sidebar({ activeTab, setActiveTab, onLogout, setMobileSidebarOpen, permissionTier }: SidebarProps) {
+  const canSee = (access: Access) =>
+    access === 'everyone' || (access === 'staff' ? permissionTier !== 'General Member' : permissionTier === 'Admin');
+
+  const handleTabClick = (tab: string) => {
+    setActiveTab(tab);
+    setMobileSidebarOpen?.(false);
   };
 
-  const navClass = (tabId: string) => `
-    flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer
-    ${activeTab === tabId 
-      ? 'bg-indigo-600 text-white shadow-xs' 
-      : isDarkMode ? 'text-slate-400 hover:bg-slate-900 hover:text-slate-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}
-  `;
-
-  const subNavClass = (subTabId: string) => `
-    block pl-11 pr-4 py-2 text-xs font-medium transition-colors cursor-pointer rounded-lg
-    ${activeTab === subTabId
-      ? 'text-indigo-500 bg-indigo-500/5 font-semibold'
-      : isDarkMode ? 'text-slate-500 hover:text-slate-300' : 'text-slate-500 hover:text-slate-800'}
-  `;
-
   return (
-    <aside className={`w-64 fixed inset-y-0 left-0 z-50 flex flex-col border-r h-screen transition-transform duration-300 ease-in-out lg:translate-x-0 ${
-      isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-    } ${isDarkMode ? 'bg-[#0B0F19] border-slate-800' : 'bg-white border-slate-200'}`}>
-
-        <div className="h-16 flex items-center px-6 border-b border-inherit">
-        <div className="flex items-center gap-3">
-          {/* Logo  */}
-          <img src="logo.svg" alt="Quadra Assets Corp" className="h-10 w-10 object-contain shrink-0" loading="eager" />
-          <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Quadra Assets Corp</span>
-        </div>
+    // Navy in both themes, like the top of the public page.
+    <aside data-theme="dark" className="w-64 h-dvh flex flex-col bg-navy text-white">
+      <div className="h-16 flex items-center gap-2.5 px-5 shrink-0">
+        <BrandMark className="h-8 w-8 shrink-0" />
+        <span className="font-display font-extrabold text-base tracking-tight">Quadra Assets</span>
       </div>
 
-      <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-        <div onClick={() => handleTabClick('dashboard')} className={navClass('dashboard')}>
-          <div className="flex items-center gap-3">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
-            <span>Dashboard</span>
-          </div>
-        </div>
-
-        {/* Restricted: Users View (Admin Only) */}
-        {permissionTier === 'Admin' && (
-          <div onClick={() => handleTabClick('users')} className={navClass('users')}>
-            <div className="flex items-center gap-3">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354l1.104-.552a1.012 1.012 0 011.39.414l2.122 4.244a1.014 1.014 0 01-.415 1.391L15 10.414V13a1 1 0 01-1 1h-4a1 1 0 01-1-1v-2.586l-1.205-.603a1.014 1.014 0 01-.415-1.391l2.122-4.244a1.013 1.013 0 011.39-.414L12 4.354z" /></svg>
-              <span>Users</span>
+      <nav aria-label="Main" className="flex-1 px-3 pt-2 pb-4 overflow-y-auto">
+        {NAV_GROUPS.map(({ title, items }) => {
+          const visible = items.filter(item => canSee(item.access));
+          if (visible.length === 0) return null;
+          return (
+            <div key={title ?? 'overview'} className="mb-4">
+              {title && <p className="px-3 mb-1 text-2xs font-medium text-slate-400">{title}</p>}
+              {visible.map(({ tab, label, icon }) => {
+                const isActive = activeTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => handleTabClick(tab)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-xl text-sm font-medium text-left transition-colors cursor-pointer ${
+                      isActive ? 'bg-white text-navy' : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <svg className="w-4.5 h-4.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
+                    {label}
+                  </button>
+                );
+              })}
             </div>
-          </div>
-        )}
-
-        {permissionTier === 'Admin' && (
-          <div onClick={() => handleTabClick('audit-log')} className={navClass('audit-log')}>
-            <div className="flex items-center gap-3">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-              <span>Audit Log</span>
-            </div>
-          </div>
-        )}
-
-        {/* Restricted: Assets (Admin/Finance Only) */}
-        {permissionTier !== 'General Member' && (
-          <div>
-            <div onClick={() => setOpenMenus(p => ({...p, assets: !p.assets}))} className={navClass('assets-parent')}>
-              <div className="flex items-center gap-3">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-                <span>Assets</span>
-              </div>
-            </div>
-            {openMenus.assets && (
-              <div className="mt-1 space-y-1">
-                <div onClick={() => handleTabClick('assets-capital')} className={subNavClass('assets-capital')}>Capital</div>
-                <div onClick={() => handleTabClick('assets-liabilities')} className={subNavClass('assets-liabilities')}>Liabilities</div>
-                <div onClick={() => handleTabClick('assets-calculator')} className={subNavClass('assets-calculator')}>Interest Calculator</div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Transactions (Always available - Read Only mode handled in view) */}
-        <div>
-          <div onClick={() => setOpenMenus(p => ({...p, transactions: !p.transactions}))} className={navClass('transactions-parent')}>
-            <div className="flex items-center gap-3">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg>
-              <span>Transactions</span>
-            </div>
-          </div>
-          {openMenus.transactions && (
-            <div className="mt-1 space-y-1">
-              <div onClick={() => handleTabClick('trans-dues')} className={subNavClass('trans-dues')}>Dues</div>
-              <div onClick={() => handleTabClick('trans-portfolio')} className={subNavClass('trans-portfolio')}>Portfolio</div>
-            </div>
-          )}
-        </div>
-
-        {/* Stats & Logs (Restricted) */}
-        {permissionTier !== 'General Member' && (
-          <>
-            <div onClick={() => handleTabClick('stats')} className={navClass('stats')}>
-              <div className="flex items-center gap-3">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10a2 2 0 01-2 2h-2a2 2 0 01-2-2zm9 0v-4a2 2 0 00-2-2h-2a2 2 0 00-2 2v4a2 2 0 002 2h2a2 2 0 002-2z" /></svg>
-                <span>Stats</span>
-              </div>
-            </div>
-            <div>
-              <div onClick={() => setOpenMenus(p => ({...p, logs: !p.logs}))} className={navClass('logs-parent')}>
-                <div className="flex items-center gap-3">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.168.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
-                  <span>Logs</span>
-                </div>
-              </div>
-              {openMenus.logs && (
-                <div className="mt-1 space-y-1">
-                  <div onClick={() => handleTabClick('logs-minutes')} className={subNavClass('logs-minutes')}>Browse minutes</div>
-                  <div onClick={() => handleTabClick('logs-balance-sheet')} className={subNavClass('logs-balance-sheet')}>Generate balance sheet</div>
-                  <div onClick={() => handleTabClick('logs-records')} className={subNavClass('logs-records')}>Records</div>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        <div onClick={() => handleTabClick('messages')} className={navClass('messages')}>
-          <div className="flex items-center gap-3">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
-            <span>Messages</span>
-          </div>
-        </div>
-
-        {/* Settings (Always available) */}
-        <div>
-          <div onClick={() => setOpenMenus(p => ({...p, settings: !p.settings}))} className={navClass('settings-parent')}>
-            <div className="flex items-center gap-3">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-              <span>Settings</span>
-            </div>
-          </div>
-          {openMenus.settings && (
-            <div className="mt-1 space-y-1">
-              <div onClick={() => handleTabClick('settings-profile')} className={subNavClass('settings-profile')}>Profile</div>
-              <div onClick={() => handleTabClick('settings-account')} className={subNavClass('settings-account')}>Account</div>
-              <div onClick={() => handleTabClick('settings-notification')} className={subNavClass('settings-notification')}>Notifications</div>
-            </div>
-          )}
-        </div>
-
-        <div onClick={onLogout} className="pt-4 mt-4 border-t border-slate-800/40">
-          <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            <span>Sign Out</span>
-          </div>
-        </div>
+          );
+        })}
       </nav>
+
+      <div className="p-3 border-t border-white/15 shrink-0">
+        <button type="button" onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer">
+          <svg className="w-4.5 h-4.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></svg>
+          Sign out
+        </button>
+      </div>
     </aside>
   );
 }

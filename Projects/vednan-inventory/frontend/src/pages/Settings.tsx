@@ -13,13 +13,14 @@ import { WebAddressPanel } from '../components/WebAddress.tsx';
 import { PageHeader, Panel, TableSkeleton, useListParams } from '../components/ui/list.tsx';
 import { api, isApiError } from '../lib/api.ts';
 import { capitalise, formatDateTime } from '../lib/format.ts';
+import { allUsers } from '../lib/lists.ts';
 import { useCan, useSession } from '../lib/session.tsx';
 
 /* ---------- Staff ---------- */
 
 function UsersTab() {
   const { data: session } = useSession();
-  const users = useQuery({ queryKey: ['users', 'all'], queryFn: () => api('listUsers', { query: { limit: 100 } }) });
+  const users = useQuery({ queryKey: ['users', 'all'], queryFn: allUsers });
   const [open, setOpen] = useState<{ user?: User } | null>(null);
   const [done, setDone] = useState<string | null>(null);
   useEffect(() => {

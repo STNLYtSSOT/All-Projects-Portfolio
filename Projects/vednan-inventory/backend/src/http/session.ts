@@ -1,5 +1,5 @@
 /**
- * Sessions and devices.
+ * Sessions and devices. On the real servers each cookie name starts with __Host-.
  *
  * - vd_session: random token in an httpOnly cookie; only its SHA-256 is stored.
  *   A session ends after the clinic's idle time (settings) or SESSION_MAX_HOURS,
@@ -17,8 +17,14 @@ import { schema as s, type Db } from '../db/client.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { loadSettings } from '../modules/settings-store.ts';
 
-export const SESSION_COOKIE = 'vd_session';
-export const DEVICE_COOKIE = 'vd_device';
+/**
+ * The __Host- in front makes the browser refuse a cookie of this name from any other address,
+ * so not even another site under the clinic's own domain can put its own session in someone's
+ * browser. Browsers only take it over HTTPS, so not on a developer's computer.
+ */
+const cookieName = (name: string) => (config: Config) => (config.cookieSecure ? `__Host-${name}` : name);
+export const sessionCookie = cookieName('vd_session');
+export const deviceCookie = cookieName('vd_device');
 /** Write last_seen_at at most once a minute per session. */
 const TOUCH_EVERY_MS = 60_000;
 
@@ -31,6 +37,7 @@ export interface Auth {
   deviceId: string | null;
   deviceApproved: boolean;
   idleExpiresAt: Date;
+  idleMinutes: number;
   setupNeeded: SetupStep[];
 }
 
@@ -47,14 +54,14 @@ export function setupNeeded(u: UserRow): SetupStep[] {
   return steps;
 }
 
-const cookieBase = (config: Config) => ({ httpOnly: true, secure: config.cookieSecure, sameSite: 'lax' as const, path: '/' });
+export const cookieBase = (config: Config) => ({ httpOnly: true, secure: config.cookieSecure, sameSite: 'lax' as const, path: '/' });
 
 /** The browser's device id, creating one (and setting the cookie) if it has none. */
 export function deviceToken(req: FastifyRequest, reply: FastifyReply, config: Config): string {
-  const existing = req.cookies[DEVICE_COOKIE];
+  const existing = req.cookies[deviceCookie(config)];
   if (existing && /^[A-Za-z0-9_-]{30,64}$/.test(existing)) return existing;
   const token = randomToken();
-  reply.setCookie(DEVICE_COOKIE, token, { ...cookieBase(config), maxAge: 400 * 24 * 3600 });
+  reply.setCookie(deviceCookie(config), token, { ...cookieBase(config), maxAge: 400 * 24 * 3600 });
   return token;
 }
 
@@ -87,12 +94,12 @@ export async function startSession(
       lastSeenAt: ctx.now.toISOString(),
     })
     .returning({ id: s.sessions.id });
-  ctx.reply.setCookie(SESSION_COOKIE, token, { ...cookieBase(ctx.config), maxAge: ctx.config.sessionMaxHours * 3600 });
+  ctx.reply.setCookie(sessionCookie(ctx.config), token, { ...cookieBase(ctx.config), maxAge: ctx.config.sessionMaxHours * 3600 });
   return row!.id;
 }
 
 export function clearSessionCookie(reply: FastifyReply, config: Config) {
-  reply.clearCookie(SESSION_COOKIE, cookieBase(config));
+  reply.clearCookie(sessionCookie(config), cookieBase(config));
 }
 
 /** End every open session of a user (disable, secret reset, PIN change), optionally keeping the current one. */
@@ -104,7 +111,7 @@ export async function revokeUserSessions(db: Db, userId: string, now: Date, keep
 }
 
 export function sessionView(auth: Auth): Session {
-  return { user: userView(auth.user), idleExpiresAt: auth.idleExpiresAt.toISOString(), deviceApproved: auth.deviceApproved, setupNeeded: auth.setupNeeded };
+  return { user: userView(auth.user), idleExpiresAt: auth.idleExpiresAt.toISOString(), idleMinutes: auth.idleMinutes, deviceApproved: auth.deviceApproved, setupNeeded: auth.setupNeeded };
 }
 
 /** The user as the API sends it: never a hash or secret. */
@@ -133,7 +140,7 @@ export function sessionPlugin(app: FastifyInstance, deps: { db: Db; config: Conf
   app.decorateRequest('auth', null);
   app.addHook('preHandler', async (req, reply) => {
     req.auth = null;
-    const token = req.cookies[SESSION_COOKIE];
+    const token = req.cookies[sessionCookie(deps.config)];
     if (!token) return;
     const tokenHash = sha256(token);
     const [row] = await deps.db
@@ -160,13 +167,14 @@ export function sessionPlugin(app: FastifyInstance, deps: { db: Db; config: Conf
     if (liveSessions.size > 5000) liveSessions.clear();
     liveSessions.add(tokenHash);
     if (now.getTime() - lastSeen > TOUCH_EVERY_MS) await deps.db.update(s.sessions).set({ lastSeenAt: now.toISOString() }).where(eq(s.sessions.id, row.session.id));
-    const device = await findApprovedDevice(deps.db, row.user.id, req.cookies[DEVICE_COOKIE]);
+    const device = await findApprovedDevice(deps.db, row.user.id, req.cookies[deviceCookie(deps.config)]);
     req.auth = {
       user: row.user,
       sessionId: row.session.id,
       deviceId: row.session.deviceId,
       deviceApproved: !!device?.approvedAt && !device.revokedAt,
       idleExpiresAt: new Date(Math.min(now.getTime() + idleMs, new Date(row.session.expiresAt).getTime())),
+      idleMinutes: settings.sessionIdleMinutes,
       setupNeeded: setupNeeded(row.user),
     };
   });

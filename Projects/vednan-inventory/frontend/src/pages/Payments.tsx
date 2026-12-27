@@ -16,6 +16,7 @@ import { PageHeader, Pager, Panel, SearchField, Segmented, TableSkeleton, useLis
 import { PaymentStatusBadge } from '../components/ui/StatusBadge.tsx';
 import { api } from '../lib/api.ts';
 import { formatDate, METHOD_LABEL, REGISTER_LABEL, todayIso } from '../lib/format.ts';
+import { allPendingCheques } from '../lib/lists.ts';
 
 const LIMIT = 25;
 type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'all' | 'voided';
@@ -138,7 +139,7 @@ function PaymentsScreen() {
   const chequeList = useQuery({ queryKey: ['cheques', chequeQuery], queryFn: () => api('listCheques', { query: chequeQuery }), enabled: cheques, placeholderData: keepPreviousData });
   const payList = useQuery({ queryKey: ['payments', payQuery], queryFn: () => api('listPayments', { query: payQuery }), enabled: !cheques, placeholderData: keepPreviousData });
   // Headline: everything still pending, whatever page or filter is showing.
-  const pendingAll = useQuery({ queryKey: ['cheques', 'pending-all'], queryFn: () => api('listCheques', { query: { status: 'pending', limit: 100 } }) });
+  const pendingAll = useQuery({ queryKey: ['cheques', 'pending-all'], queryFn: allPendingCheques });
   const list = cheques ? chequeList : payList;
   const rows = list.data?.data ?? [];
   const pendingTotal = pendingAll.data ? addMoney('0', ...pendingAll.data.data.map((p) => p.amount)) : null;

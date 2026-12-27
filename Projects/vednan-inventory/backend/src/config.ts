@@ -77,6 +77,8 @@ export type Config = {
   trustProxy: number | false;
   sessionMaxHours: number;
   loginLimitPerMinute: number;
+  /** A refused sign-in is never answered sooner than this, so the time it takes tells nothing about the username. */
+  signInRefusalMs: number;
   requestLimitPerMinute: number;
   sharedAnswerSeconds: number;
   databaseConnections: number;
@@ -122,6 +124,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     trustProxy: e.TRUST_PROXY,
     sessionMaxHours: e.SESSION_MAX_HOURS,
     loginLimitPerMinute: e.LOGIN_LIMIT_PER_MINUTE,
+    signInRefusalMs: e.NODE_ENV === 'production' ? 400 : 0,
     requestLimitPerMinute: e.REQUEST_LIMIT_PER_MINUTE,
     sharedAnswerSeconds: e.SHARED_ANSWER_SECONDS,
     databaseConnections: e.DATABASE_CONNECTIONS,

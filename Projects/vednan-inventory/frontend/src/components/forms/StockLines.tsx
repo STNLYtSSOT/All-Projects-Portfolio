@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.ts';
 import { formatDate, formatInt, unitLabel } from '../../lib/format.ts';
+import { allProducts } from '../../lib/lists.ts';
 import { ease } from '../../lib/motion.ts';
 import { Field } from '../ui/form.tsx';
 import { ExpiryBadge } from '../ui/StatusBadge.tsx';
@@ -32,7 +33,7 @@ export function useStockLines(locationId: string, firstProductId?: string) {
   // What this place holds, so the list never offers stock that is somewhere else.
   const products = useQuery({
     queryKey: ['products', 'picker', locationId],
-    queryFn: () => api('listProducts', { query: { limit: 100, active: 'true', locationId } }),
+    queryFn: () => allProducts({ active: 'true', locationId }),
     enabled: !!locationId,
   });
   const valid = lines.filter((l) => products.data?.data.some((p) => p.id === l.productId) && Number(l.qty) > 0 && Number.isInteger(Number(l.qty)));
