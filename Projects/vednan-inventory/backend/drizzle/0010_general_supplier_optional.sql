@@ -1,0 +1,2 @@
+ALTER TABLE "invoices" DROP CONSTRAINT "invoices_supplier_required";--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_supplier_required" CHECK ("invoices"."register" <> 'medication' OR "invoices"."supplier_id" IS NOT NULL);

@@ -20,7 +20,7 @@ import { schema as s, type Db, type Tx } from '../db/client.ts';
 
 type Row = Record<string, string | number | null>;
 const MARKER = 'prototypeImport';
-/** General purchases need a supplier here; the old app allowed none. */
+/** Old general purchases with no supplier are filed under this name. */
 export const UNKNOWN_SUPPLIER = 'Unknown supplier (old register)';
 
 export interface ImportSummary {

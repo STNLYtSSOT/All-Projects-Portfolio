@@ -32,6 +32,26 @@ test.describe('accounts', () => {
     for (const text of ['Ernest Chemists Ltd', '780.00', 'Cheque', '770155', 'Pending', 'Yaw Mensah']) await expect(row).toContainText(text);
   });
 
+  test('saves a general item without a supplier', async ({ page }) => {
+    await page.goto('/app/registers?register=general');
+    const popUp = page.getByRole('dialog', { name: 'New entry' });
+    await page.getByRole('button', { name: 'New entry' }).click();
+    await expect(popUp.getByLabel('Supplier (optional)')).toHaveValue('');
+    await popUp.locator('input[name="lines.0.description"]').fill('Electricity');
+    await popUp.locator('input[name="lines.0.unitCost"]').fill('2500.00');
+    await popUp.getByRole('radio', { name: 'Cash' }).click();
+    await popUp.getByRole('button', { name: 'Save to register' }).click();
+    await expect(popUp).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved Electricity' })).toContainText('2,500.00');
+    const row = page.locator('tbody tr').filter({ hasText: 'Electricity' });
+    await expect(row).toContainText('No supplier');
+    await row.click();
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await page.fill('input[name=notes]', 'December bill');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
+  });
+
   test('adds an entry in a pop-up over the register', async ({ page }) => {
     await page.goto('/app/registers?register=general');
     const popUp = page.getByRole('dialog', { name: 'New entry' });

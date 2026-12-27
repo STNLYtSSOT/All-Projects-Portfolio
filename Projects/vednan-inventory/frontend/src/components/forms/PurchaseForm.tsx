@@ -45,7 +45,7 @@ const linesOf = (v: FormValues) => (isAmountOnly(v) ? [amountLine(v.amount)] : v
 
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** An entry already saved with the same supplier, date and total. Services have no supplier, so there the first description must match. */
+/** An entry already saved with the same supplier, date and total. Without a supplier, the first description must match. */
 async function findSame(body: CreateInvoiceParsed): Promise<InvoiceListItem | null> {
   const total = body.lines.reduce((s, l) => s + toPesewas(lineCosts(l).lineTotal), 0);
   const first = body.lines[0]!.description;
@@ -243,9 +243,9 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
         <Panel title="Invoice">
           <div className={`grid grid-cols-2 gap-4 max-sm:gap-3 ${reg === 'service' ? '[&>:last-child]:col-span-2' : 'max-sm:[&>:first-child]:col-span-2 max-sm:[&>:last-child]:col-span-2'}`}>
             {reg !== 'service' && (
-              <Field label="Supplier" hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
+              <Field label={reg === 'general' ? 'Supplier (optional)' : 'Supplier'} hint={SUPPLIER_LIST_HINT[reg]} error={e.supplierId?.message}>
                 <select className="select w-full" {...register('supplierId')}>
-                  <option value="">Choose…</option>
+                  <option value="">{reg === 'general' ? 'No supplier' : 'Choose…'}</option>
                   {suppliers.data?.data.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -366,10 +366,12 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
                 {same.entry.supplierName ?? same.entry.summary}, {formatGHS(same.entry.total)}
               </span>
               <span className="text-muted">
-                {(same.entry.supplierName
-                  ? [formatDate(same.entry.invoiceDate), same.entry.invoiceNo ? `Invoice ${same.entry.invoiceNo}` : 'No invoice number', same.entry.summary]
+                {(same.entry.register !== 'service'
+                  ? [formatDate(same.entry.invoiceDate), same.entry.invoiceNo ? `Invoice ${same.entry.invoiceNo}` : 'No invoice number', same.entry.supplierName && same.entry.summary]
                   : [formatDate(same.entry.invoiceDate), same.entry.invoiceNo ? `Reference ${same.entry.invoiceNo}` : 'No reference']
-                ).join(' · ')}
+                )
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
             </p>
           </>

@@ -142,9 +142,9 @@ function EditForm({ d: latest, suppliers, products }: { d: InvoiceDetail; suppli
             <input className="input w-full" type="date" max={todayIso()} {...register('invoiceDate')} />
           </Field>
           {d.register !== 'service' && (
-            <Field label="Supplier" error={e.supplierId?.message} className="max-sm:-order-1 max-sm:col-span-2">
+            <Field label="Supplier" hint={d.register === 'general' ? 'Optional' : undefined} error={e.supplierId?.message} className="max-sm:-order-1 max-sm:col-span-2">
               <select className="select w-full" {...register('supplierId')}>
-                <option value="">Choose…</option>
+                <option value="">{d.register === 'general' ? 'No supplier' : 'Choose…'}</option>
                 {/* The one already on the entry stays, even if it is on another list. */}
                 {d.supplierId && !suppliers.some((s) => s.id === d.supplierId) && <option value={d.supplierId}>{d.supplierName}</option>}
                 {suppliers.map((s) => (
