@@ -19,7 +19,6 @@ export interface MemberEmail {
   buttonUrl?: string;
   /** Used in "Hello Ama,". Blank gives a plain "Hello,". */
   recipientName?: string | null;
-  senderName: string;
   /** Where the logo is loaded from. The app's preview passes its own address. */
   siteUrl?: string;
 }
@@ -145,7 +144,7 @@ export function renderMemberEmail(email: MemberEmail): string {
       ${formatMessage(email.message)}
       ${button}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;"><tr><td style="border-top:1px solid #dce1ea;padding-top:22px;font-family:${FONT};font-size:15px;line-height:23px;color:#55617c;">
-        <strong style="color:#0a1f5c;">${escapeHtml(email.senderName)}</strong><br>Quadra Assets Corp
+        <strong style="color:#0a1f5c;">Quadra Assets Corp</strong>
       </td></tr></table>
     </td></tr>
   </table>
@@ -168,6 +167,6 @@ export function renderMemberEmailText(email: MemberEmail): string {
     `Hello${name ? ` ${name}` : ''},`,
     email.message.replace(/\r\n?/g, '\n').replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1').trim(),
     ...(label ? [`${label}: ${email.buttonUrl?.trim()}`] : []),
-    `${email.senderName}\nQuadra Assets Corp`,
+    'Quadra Assets Corp',
   ].join('\n\n');
 }

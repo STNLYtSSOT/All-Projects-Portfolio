@@ -143,13 +143,11 @@ export default function MemberEmailView({ isDarkMode }: { isDarkMode: boolean })
   };
 
   const previewName = (recipients[0] ?? sender)?.full_name;
-  const previewSender = sender?.full_name;
   const previewHtml = renderMemberEmail({
     ...draft,
     subject: draft.subject.trim() || 'Your subject appears here',
     message: draft.message.trim() || 'Your message appears here as you write it.',
     recipientName: previewName,
-    senderName: previewSender || 'The Quadra Assets team',
   // The preview frame is sandboxed, so it carries its own copy of the logo
   // instead of requesting it. src/assets/email-logo.png is the same picture
   // as public/email-logo.png, which the sent email links to.
@@ -304,7 +302,7 @@ export default function MemberEmailView({ isDarkMode }: { isDarkMode: boolean })
                 </div>
               </div>
               <textarea id="member-email-message" ref={messageRef} rows={10} maxLength={MAX_MESSAGE} value={draft.message} onChange={(e) => updateDraft({ message: e.target.value })} placeholder="Write your message" className={`${inputStyle} resize-y leading-relaxed`} />
-              <p className="mt-1.5 text-xs text-soft">The greeting with each member's first name and your name at the end are added for you.</p>
+              <p className="mt-1.5 text-xs text-soft">The greeting with each member's first name and the Quadra Assets Corp sign-off are added for you.</p>
             </div>
 
             {showButtonFields ? (
