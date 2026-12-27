@@ -49,13 +49,13 @@ export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
             </p>
             <div className="pt-4 flex items-center gap-6">
               <div>
-                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>$2.1M+</p>
-                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Assets Controlled</p>
+                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>5</p>
+                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Founders</p>
               </div>
               <div className={`w-px h-8 ${isDarkMode ? 'bg-slate-800' : 'bg-slate-300'}`} />
               <div>
-                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>95%+</p>
-                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Compliance Assurance</p>
+                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>4</p>
+                <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Investment Sectors</p>
               </div>
             </div>
           </div>
