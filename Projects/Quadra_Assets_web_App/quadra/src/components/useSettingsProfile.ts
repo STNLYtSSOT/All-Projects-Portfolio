@@ -117,7 +117,7 @@ export function useSettingsProfile(
   }, [subTab]);
 
   return {
-    isLoading, setIsLoading,
+    isLoading,
     avatarUrl, setAvatarUrl,
     profileData, setProfileData,
     notifConfig, setNotifConfig,

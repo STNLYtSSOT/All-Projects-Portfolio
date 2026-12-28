@@ -14,7 +14,7 @@ import StatsView from '../components/StatsView';
 import MessagesView from '../components/MessagesView';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
-import TwoFactorModal from '../components/TwoFactorModal';
+import StaffWaitingRoom from '../components/StaffWaitingRoom';
 import NotificationBell from '../components/NotificationBell';
 import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
@@ -26,7 +26,6 @@ import { type CurrencyCode, formatCurrency, useExchangeRates } from '../lib/curr
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 import { resolveNotificationDestination, type NavDestination } from '../lib/notificationRouting';
 
-const MFA_REQUIRED_TIERS = ['Admin', 'Financial Analyst', 'Venture Capitalist'];
 const IDLE_LIMIT_MS = 15 * 60 * 1000;
 
 const TAB_TITLES: Record<string, string> = {
@@ -106,8 +105,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // reach this component at all without having already stepped up if
   // it was enrolled). This check exists for the case where the tier
   // requires 2FA but no factor has ever been enrolled yet.
-  const [mfaCheckStatus, setMfaCheckStatus] = useState<'checking' | 'required' | 'satisfied' | 'not-applicable'>('checking');
-  const { showToast: showMfaToast, toastMessage: mfaToastMessage, triggerToast: triggerMfaToast } = useToast();
+  const [access, setAccess] = useState<'checking' | 'allowed' | 'two-factor' | 'confirmation' | 'error'>('checking');
 
   // General-purpose toast for the dashboard itself (e.g. "no access").
   const { showToast, toastMessage, triggerToast } = useToast();
@@ -197,36 +195,32 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     initSession();
   }, [onLogout]);
 
-  // Checks whether an Admin/Financial Analyst has a verified TOTP
-  // factor enrolled yet. Runs once profile.permissionTier is known.
-  // Tiers not in MFA_REQUIRED_TIERS skip this entirely.
+  // Asks the database whether this account may enter. Staff wait until they
+  // have two-factor and an Admin has confirmed it. A failed check never lets
+  // anyone in; the database applies the same rule to the data itself.
+  const checkStaffAccess = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc('check_staff_access');
+      if (error) throw error;
+      if (data === 'allowed' || data === 'not_required') setAccess('allowed');
+      else if (data === 'needs_two_factor') setAccess('two-factor');
+      else if (data === 'needs_confirmation') setAccess('confirmation');
+      else setAccess('error');
+    } catch (err) {
+      console.error('Staff access check failed:', err);
+      setAccess('error');
+    }
+  }, []);
+
+  const needsAccessCheck = profile?.operationalStatus === 'Active' && profile.permissionTier !== 'General Member';
   useEffect(() => {
-    if (!profile) return;
+    if (!needsAccessCheck) return;
+    // Deferred so no state is set while the effect itself is running.
+    const timer = setTimeout(checkStaffAccess, 0);
+    return () => clearTimeout(timer);
+  }, [needsAccessCheck, checkStaffAccess]);
 
-    const checkMfaEnrollment = async () => {
-      // Yield to the microtask queue to prevent React from flagging this as a synchronous cascading render
-      await Promise.resolve();
-
-      if (!profile.permissionTier || !MFA_REQUIRED_TIERS.includes(profile.permissionTier)) {
-        setMfaCheckStatus('not-applicable');
-        return;
-      }
-
-      try {
-        const { data, error } = await supabase.auth.mfa.listFactors();
-        if (error) throw error;
-        const hasVerifiedFactor = data?.totp?.some(f => f.status === 'verified');
-        setMfaCheckStatus(hasVerifiedFactor ? 'satisfied' : 'required');
-      } catch (err) {
-        console.error('MFA enrollment check failed:', err);
-        // Fail closed for these tiers rather than silently granting
-        // access if the check itself errors — matches "mandatory."
-        setMfaCheckStatus('required');
-      }
-    };
-
-    checkMfaEnrollment();
-  }, [profile]);
+  const canEnter = profile?.operationalStatus === 'Active' && (!needsAccessCheck || access === 'allowed');
 
   const formatGlobalValue = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
 
@@ -234,7 +228,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // fully through the gates. sessionStorage keeps this to once per
   // login rather than re-firing on every tab switch or re-render.
   useEffect(() => {
-    if (mfaCheckStatus !== 'satisfied' && mfaCheckStatus !== 'not-applicable') return;
+    if (!canEnter) return;
     if (sessionStorage.getItem('quadra_message_popup_shown')) return;
 
     const checkUnreadMessages = async () => {
@@ -259,7 +253,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       }
     };
     checkUnreadMessages();
-  }, [mfaCheckStatus]);
+  }, [canEnter]);
 
   const handleProfileSync = (updatedFields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => {
     setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
@@ -422,10 +416,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     );
   }
 
-  // Still checking whether this tier needs 2FA and, if so, whether a
-  // factor is already enrolled — brief gate to avoid a flash of the
-  // full dashboard before the check resolves.
-  if (mfaCheckStatus === 'checking') {
+  // Hold the page back until the check answers, so the workspace never flashes.
+  if (!canEnter && access === 'checking') {
     return (
       <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-page' : 'bg-slate-50'}`}>
         <LoadingSpinner isDarkMode={isDarkMode} message="Verifying account security requirements..." />
@@ -433,30 +425,14 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     );
   }
 
-  // Mandatory 2FA enforcement: Admin/Financial Analyst tiers cannot
-  // proceed into the dashboard at all without a verified TOTP factor.
-  // Reuses TwoFactorModal's existing enroll/verify logic (autoOpen +
-  // hideTrigger render it as a standalone full-page flow rather than a
-  // clickable row + floating modal), with the Cancel button removed via
-  // `mandatory` since this can't be dismissed.
-  if (mfaCheckStatus === 'required') {
+  if (!canEnter) {
     return (
-      <div className={`min-h-screen flex flex-col items-center justify-center p-4 gap-6 ${isDarkMode ? 'bg-page text-white' : 'bg-slate-50 text-slate-900'}`}>
-        <div className="text-center max-w-md">
-          <h2 className="text-xl font-bold mb-2">Two-Factor Authentication Required</h2>
-          <p className="text-sm text-slate-400">Your role requires two-factor authentication to be enabled before you can access the workspace.</p>
-        </div>
-        <TwoFactorModal
-          isDarkMode={isDarkMode}
-          triggerToast={triggerMfaToast}
-          mandatory
-          autoOpen
-          hideTrigger
-          onEnrolled={() => setMfaCheckStatus('satisfied')}
-        />
-        <button onClick={handleSecureLogout} className="text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
-        {showMfaToast && <Toast message={mfaToastMessage} isDarkMode={isDarkMode} />}
-      </div>
+      <StaffWaitingRoom
+        isDarkMode={isDarkMode}
+        step={access === 'two-factor' || access === 'confirmation' ? access : 'error'}
+        onRecheck={checkStaffAccess}
+        onLogout={handleSecureLogout}
+      />
     );
   }
 
@@ -506,11 +482,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} 
         isDarkMode={isDarkMode} 
         onProfileUpdate={(updatedFields) => handleProfileSync(updatedFields)}  
-        onTwoFactorRemoved={() => {
-          if (profile?.permissionTier && MFA_REQUIRED_TIERS.includes(profile.permissionTier)) {
-          setMfaCheckStatus('required');
-        }
-      }}
+        isStaff={isStaff}
     />}
 
         {profile?.permissionTier !== 'General Member' && (

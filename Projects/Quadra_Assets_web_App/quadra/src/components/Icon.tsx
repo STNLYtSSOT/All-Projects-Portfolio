@@ -18,6 +18,7 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   up: 'M7 17L17 7M9 7h8v8',
   down: 'M7 7l10 10M17 9v8H9',
+  lock: 'M6 11h12v10H6zM8 11V8a4 4 0 018 0v3M12 15v2',
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
 };
 

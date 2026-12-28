@@ -89,6 +89,7 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
       }
 
       case 'member_removed':
+      case 'staff_two_factor':
         return { tab: 'users' };
 
       default:

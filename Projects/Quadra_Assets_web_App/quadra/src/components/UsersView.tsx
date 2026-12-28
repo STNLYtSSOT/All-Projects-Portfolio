@@ -6,6 +6,7 @@ import { PLATFORM_LAUNCH_MONTH_KEY, addMonthsToKey, currentMonthKey, formatMonth
 import Toast from './Toast';
 import { useToast } from './useToast';
 import FlaggedEmailsPanel from './FlaggedEmailsPanel';
+import WaitingRoomPanel, { type WaitingStaff } from './WaitingRoomPanel';
 
 interface UsersViewProps { isDarkMode: boolean; }
 interface DBProfileMember { id: string; full_name: string | null; username: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; dues_start_month: string | null; }
@@ -139,6 +140,26 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
     setClear2faVerified(false);
   };
 
+  // Opens the Clear 2FA step for someone in the waiting room whose
+  // authenticator was not set up by them.
+  const handleNotThem = async (waiting: WaitingStaff) => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, username, permission_tier, operational_status, avatar_initials, avatar_url, dues_start_month')
+      .eq('id', waiting.user_id)
+      .single();
+    if (error || !data) {
+      triggerToast('Could not open this member. Please try again.', 4000);
+      return;
+    }
+    setEditingUser(data);
+    setEditStatus(data.operational_status || 'Under Review');
+    setEditTier(data.permission_tier || 'General Member');
+    setEditDuesStart(data.dues_start_month || '');
+    setClear2faReason('Set up by someone else');
+    setShowClear2faConfirm(true);
+  };
+
   // Removes every authenticator from a member who has lost their device.
   // The real enforcement lives in the clear-member-2fa Edge Function
   // (Admin-only, requires a fully verified 2FA session, refuses to target
@@ -169,6 +190,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
 
       closeClear2faModal();
       setEditingUser(null);
+      setRefresh(p => p + 1);
     } catch (err) {
       console.error('Clear 2FA failed:', err);
       triggerToast(`Failed to clear 2FA: ${err instanceof Error ? err.message : 'Unknown error'}`, 5000);
@@ -212,6 +234,10 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
       </div>
 
       {activeSection === 'flagged' && <FlaggedEmailsPanel isDarkMode={isDarkMode} />}
+
+      {activeSection === 'members' && (
+        <WaitingRoomPanel isDarkMode={isDarkMode} refresh={refresh} triggerToast={triggerToast} onNotThem={handleNotThem} />
+      )}
 
       {activeSection === 'members' && (
         <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
@@ -509,7 +535,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
               <div className="w-full border-t border-line mb-6" />
 
               <p className="text-xs text-ink leading-relaxed text-left w-full mb-5">
-                They are emailed straight away. Until they turn 2FA on again, the account is protected by its password and email alone. Admin and Financial Analyst accounts are asked to set it up again at their next sign-in.
+                They are emailed straight away. Until they turn 2FA on again, the account is protected by its password and email alone. Staff accounts go back to the waiting room until they set it up again and you confirm it. If someone else got in, ask the member to reset their password too.
               </p>
 
               <label className="w-full flex items-start gap-3 text-left cursor-pointer mb-5">

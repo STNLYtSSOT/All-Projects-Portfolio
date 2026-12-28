@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { getContainerBg } from '../lib/theme';
 import { getDeviceFingerprint } from '../lib/deviceFingerprint';
 import TwoFactorModal from './TwoFactorModal';
+import DeleteAccountModal from './DeleteAccountModal';
 
 interface KnownDevice {
   id: string;
@@ -16,20 +17,17 @@ interface KnownDevice {
 interface AccountSettingsPanelProps {
   isDarkMode: boolean;
   triggerToast: (message: string, durationMs?: number) => void;
-  setIsLoading: (loading: boolean) => void;
-  onTwoFactorRemoved?: () => void;
+  isStaff: boolean;
 }
 
-export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLoading, onTwoFactorRemoved }: AccountSettingsPanelProps) {
+export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff }: AccountSettingsPanelProps) {
   const [showPass, setShowPass] = useState(false);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const [knownDevices, setKnownDevices] = useState<KnownDevice[]>([]);
   const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
@@ -245,48 +243,6 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, setIsLo
     }
   };
 
-  const confirmPermanentDeleteAccount = async () => {
-    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
-
-    try {
-      setIsDeleting(true);
-      setIsLoading(true);
-
-      // Removing the login itself needs the service role, so it happens on
-      // the server. The browser used to delete only the profile row, which
-      // the database refused silently, leaving the account fully intact.
-      const { data, error } = await supabase.functions.invoke('delete-my-account', {
-        body: { confirm: 'DELETE' },
-      });
-
-      if (error) {
-        // functions.invoke hides the real reason of non-2xx replies; pull it back out.
-        const response = (error as { context?: Response }).context;
-        let reason = (error as Error).message;
-        if (response && typeof response.json === 'function') {
-          try {
-            const body = await response.json();
-            if (body?.error) reason = String(body.error);
-          } catch {
-            // keep the generic message
-          }
-        }
-        throw new Error(reason);
-      }
-      if (data?.error) throw new Error(data.error);
-
-      await supabase.auth.signOut();
-      window.location.reload();
-    } catch (err: unknown) {
-      console.error('Critical account erasure failure:', (err as Error).message);
-      triggerToast('Account deletion process aborted: ' + (err as Error).message, 4000);
-      setIsLoading(false);
-      setIsDeleting(false);
-      setShowDeleteModal(false);
-      setDeleteConfirmText('');
-    }
-  };
-
   const confirmConfigs = {
   'signout-others': {
     title: 'Sign Out Other Devices',
@@ -400,7 +356,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
         )}
       </div>
 
-      <TwoFactorModal isDarkMode={isDarkMode} triggerToast={triggerToast} onRemoved={onTwoFactorRemoved} />
+      <TwoFactorModal isDarkMode={isDarkMode} triggerToast={triggerToast} keepOne={isStaff} />
 
       <div className={`p-4 rounded-2xl border flex items-center justify-between ${containerBg}`}>
         <div className="flex items-center gap-3">
@@ -440,7 +396,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
           <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
         </div>
 
-        <div onClick={() => { setDeleteConfirmText(''); setShowDeleteModal(true); }} className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-rose-500/10 transition-colors cursor-pointer group ${containerBg}`}>
+        <div onClick={() => { setShowDeleteModal(true); }} className={`p-4 rounded-2xl border flex items-center justify-between hover:bg-rose-500/10 transition-colors cursor-pointer group ${containerBg}`}>
           <div className="flex items-center gap-3">
             <svg className="w-5 h-5 text-[#E11D48]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
             <div>
@@ -452,10 +408,6 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
         </div>
       </div>
 
-      {/* Custom delete-confirmation modal, styled to match the auth
-          modals on the homepage and the reject-member modal in
-          UsersView.tsx — replaces the native window.confirm() dialog. */}
-      
       {activeConfirm && (
   <div
     className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
@@ -505,81 +457,12 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
 )}
       
       {showDeleteModal && (
-        <div
-          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
-          onClick={() => !isDeleting && setShowDeleteModal(false)}
-        >
-          <div
-            className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl bg-surface border border-line text-ink p-8 flex flex-col items-center text-center animate-fade-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setShowDeleteModal(false)}
-              disabled={isDeleting}
-              className="absolute top-4 right-4 p-2 rounded-full bg-raised hover:bg-line text-soft hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-
-            <div className="w-20 h-20 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-6 relative">
-              <svg className="w-9 h-9 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-            </div>
-
-            <h2 className="text-2xl font-extrabold tracking-tight mb-2">Permanently Delete Account</h2>
-            <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-6">
-              This is completely irreversible. Your profile, dues history, and messages will be permanently erased.
-            </p>
-
-            <p className="text-xs text-ink leading-relaxed text-left w-full mb-4">
-              Once deleted, there is no way to recover this account or its data. If you're unsure, consider using "Deactivate Account" instead, which can be reversed.
-            </p>
-            <div className="w-full text-left mb-4">
-              <label className="text-xs font-medium text-ink block mb-1.5">
-                Type <span className="font-bold text-rose-400">DELETE</span> to confirm
-              </label>
-              <input
-                type="text"
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
-                disabled={isDeleting}
-                autoComplete="off"
-                placeholder="DELETE"
-                className="w-full px-4 py-2.5 border rounded-xl text-sm bg-raised border-line text-ink placeholder-slate-600 focus:outline-hidden focus:border-rose-500/80"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleExportData}
-              disabled={isExporting}
-              className={`w-full flex items-center justify-center gap-2 py-2.5 mb-8 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${isDarkMode ? 'border-indigo-500/30 bg-indigo-500/5 text-indigo-300 hover:bg-indigo-500/10' : 'border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100'}`}
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-              {isExporting ? 'Exporting...' : 'Download My Data First'}
-            </button>
-
-            <div className="w-full flex gap-3">
-              <button
-                onClick={() => setShowDeleteModal(false)}
-                disabled={isDeleting}
-                className="flex-1 py-3 rounded-xl border border-line hover:bg-raised text-ink font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmPermanentDeleteAccount}
-                disabled={isDeleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
-                className="flex-1 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-rose-500/20 active:scale-95"
-              >
-                {isDeleting ? 'Deleting...' : 'Delete Forever'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteAccountModal
+          isDarkMode={isDarkMode}
+          isExporting={isExporting}
+          onExport={handleExportData}
+          onClose={() => setShowDeleteModal(false)}
+        />
       )}
     </div>
   );

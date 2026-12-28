@@ -5,16 +5,16 @@ import { getModalOverlayBg, getModalBoxBg } from '../lib/theme';
 interface TwoFactorModalProps {
   isDarkMode: boolean;
   triggerToast: (message: string, durationMs?: number) => void;
-  /** Hides the Cancel button and prevents dismissing without enrolling. */
-  mandatory?: boolean;
   /** Skips the clickable trigger row and opens the enrollment flow immediately on mount. */
   autoOpen?: boolean;
   /** Hides the trigger row entirely (used alongside autoOpen for a full-page gate). */
   hideTrigger?: boolean;
   /** Called after a successful verification, in addition to the normal toast/close behavior. */
   onEnrolled?: () => void;
-  /** Called after the LAST enrolled authenticator is removed (not while others remain). */
-  onRemoved?: () => void;
+  /** Called when an auto-opened setup is cancelled, finished or fails to start. */
+  onClose?: () => void;
+  /** Staff accounts always need an authenticator, so the last one cannot be removed. */
+  keepOne?: boolean;
 }
 
 interface EnrolledDevice {
@@ -33,7 +33,7 @@ const SHIELD_PATH =
 // placeholder name — show something readable instead.
 const displayName = (name: string) => (/^Authenticator-\d+$/.test(name) ? 'Original device' : name);
 
-export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, autoOpen, hideTrigger, onEnrolled, onRemoved }: TwoFactorModalProps) {
+export default function TwoFactorModal({ isDarkMode, triggerToast, autoOpen, hideTrigger, onEnrolled, onClose, keepOne }: TwoFactorModalProps) {
   const [showMfaModal, setShowMfaModal] = useState(false);
   const [mfaSecret, setMfaSecret] = useState('');
   const [mfaQrSvg, setMfaQrSvg] = useState('');
@@ -57,8 +57,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
     isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'
   }`;
 
-  // Returns the fresh list so callers can react to how many remain.
-  const refreshFactorStatus = async (): Promise<EnrolledDevice[]> => {
+  const refreshFactorStatus = async () => {
     try {
       const { data } = await supabase.auth.mfa.listFactors();
       // `.totp` only contains VERIFIED factors
@@ -66,7 +65,6 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
         .map((f) => ({ id: f.id, name: f.friendly_name || 'Authenticator', createdAt: f.created_at }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       setDevices(list);
-      return list;
     } finally {
       setIsCheckingFactors(false);
     }
@@ -80,17 +78,19 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
     if (!deviceToRemove) return;
     try {
       setIsMfaProcessing(true);
+      if (keepOne) {
+        // The authenticator that stays must be a trusted one, or removing
+        // this one would send the member back to the waiting room.
+        const { data: trusted, error: trustError } = await supabase.rpc('trust_my_two_factor_devices');
+        if (trustError || !trusted) throw new Error('Your other device could not be checked. Nothing was removed.');
+      }
       const { error } = await supabase.auth.mfa.unenroll({ factorId: deviceToRemove.id });
       if (error) throw error;
 
       triggerToast(`"${displayName(deviceToRemove.name)}" removed.`);
       setDeviceToRemove(null);
 
-      const remaining = await refreshFactorStatus();
-      // Only signal removal when no authenticator is left — otherwise a
-      // mandatory-tier user would be bounced to the enrollment gate while
-      // still fully protected by their other device.
-      if (remaining.length === 0) onRemoved?.();
+      await refreshFactorStatus();
     } catch (err: unknown) {
       triggerToast((err as Error).message || 'Failed to remove device.');
     } finally {
@@ -132,6 +132,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
     } catch (err: unknown) {
       console.error('2FA initialization failed:', (err as Error).message);
       triggerToast((err as Error).message || 'Failed to start 2FA enrollment.');
+      onClose?.();
     } finally {
       setIsMfaProcessing(false);
       isEnrollingRef.current = false;
@@ -187,11 +188,18 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
 
       if (error) throw error;
 
+      if (keepOne) {
+        // Also done before a removal, so a failure here is not the last chance.
+        const { error: trustError } = await supabase.rpc('trust_my_two_factor_devices');
+        if (trustError) console.error('Trusting the new device failed (non-fatal):', trustError);
+      }
+
       triggerToast(wasAddingAnother ? 'New authenticator added successfully!' : 'Two-Factor Authentication activated successfully!');
       setShowMfaModal(false);
       setMfaTokenCode('');
       await refreshFactorStatus();
       onEnrolled?.();
+      onClose?.();
     } catch (err: unknown) {
       console.error('2FA verification challenge rejected:', (err as Error).message);
       triggerToast('Invalid token code. Please try again.');
@@ -217,7 +225,9 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                 </h4>
                 <p className="text-2xs text-slate-400 mt-0.5">
                   {devices.length === 1
-                    ? 'Add a second device so a lost phone cannot lock you out.'
+                    ? keepOne
+                      ? 'Your role needs an authenticator at all times. Add a second device so a lost phone cannot lock you out.'
+                      : 'Add a second device so a lost phone cannot lock you out.'
                     : `${devices.length} authenticator devices registered.`}
                 </p>
               </div>
@@ -232,14 +242,16 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                       Added {new Date(device.createdAt).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' })}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setDeviceToRemove(device)}
-                    disabled={isMfaProcessing}
-                    className="text-2xs font-bold text-rose-500 hover:text-rose-400 cursor-pointer transition-colors disabled:opacity-50 shrink-0 ml-3"
-                  >
-                    Remove
-                  </button>
+                  {!(keepOne && devices.length === 1) && (
+                    <button
+                      type="button"
+                      onClick={() => setDeviceToRemove(device)}
+                      disabled={isMfaProcessing}
+                      className="text-2xs font-bold text-rose-500 hover:text-rose-400 cursor-pointer transition-colors disabled:opacity-50 shrink-0 ml-3"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -325,9 +337,6 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
               <div className="text-center space-y-2">
                 <h3 className="text-sm font-bold tracking-tight">Configure Authenticator App</h3>
                 <p className="text-2xs text-slate-400">Scan this code using an app like Google Authenticator or 1Password.</p>
-                {mandatory && (
-                  <p className="text-2xs text-amber-400 font-medium pt-1">Two-factor authentication is required for your account tier before you can continue.</p>
-                )}
               </div>
 
               {/* qr_code is a data URI (data:image/svg+xml;base64,...), not
@@ -363,10 +372,8 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                 </div>
 
                 <div className="flex gap-2 pt-1">
-                  {!mandatory && (
-                    <button type="button" onClick={() => { setShowMfaModal(false); setMfaTokenCode(''); }} className={cancelBtnClass}>Cancel</button>
-                  )}
-                  <button type="submit" disabled={isMfaProcessing || mfaTokenCode.length !== 6} className={`${mandatory ? 'w-full' : 'w-1/2'} py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer transition-colors`}>
+                  <button type="button" onClick={() => { setShowMfaModal(false); setMfaTokenCode(''); onClose?.(); }} className={cancelBtnClass}>Cancel</button>
+                  <button type="submit" disabled={isMfaProcessing || mfaTokenCode.length !== 6} className={`w-1/2 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer transition-colors`}>
                     {isMfaProcessing ? 'Verifying...' : 'Verify & Enable'}
                   </button>
                 </div>
@@ -384,7 +391,7 @@ export default function TwoFactorModal({ isDarkMode, triggerToast, mandatory, au
                 <h3 className="text-sm font-bold tracking-tight">Remove "{displayName(deviceToRemove.name)}"?</h3>
                 <p className="text-2xs text-slate-400">
                   {isRemovingLast
-                    ? "This is your only authenticator. Your account will be less secure, and if your role requires 2FA you'll be asked to set it up again on your next visit."
+                    ? "This is your only authenticator. Your account will be less secure."
                     : "That device will stop working for sign-in and password resets. You can still use your other authenticator."}
                 </p>
               </div>

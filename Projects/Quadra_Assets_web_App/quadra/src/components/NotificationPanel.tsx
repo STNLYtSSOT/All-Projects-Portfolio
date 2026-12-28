@@ -21,6 +21,7 @@ const CATEGORY_META: Record<string, { icon: IconName; color: string; action: str
   document_deleted: { icon: 'trash', color: 'text-rose-400', action: 'View archive' },
   ledger_updated: { icon: 'bars', color: 'text-sky-400', action: 'View ledger' },
   member_removed: { icon: 'remove', color: 'text-rose-400', action: 'View members' },
+  staff_two_factor: { icon: 'lock', color: 'text-amber-400', action: 'Open waiting room' },
   new_message: { icon: 'message', color: 'text-cyan-400', action: 'Open conversation' },
 };
 
