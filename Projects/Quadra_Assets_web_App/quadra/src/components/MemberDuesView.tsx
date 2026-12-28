@@ -8,6 +8,7 @@ import {
   PLATFORM_LAUNCH_MONTH_KEY,
   addMonthsToKey,
   currentMonthKey,
+  formatDateKey,
   formatMonthKey,
   latestDueMonthKey,
   monthKeysBetween,
@@ -37,6 +38,9 @@ interface AggregatedMemberRow {
   duesStartMonth: string | null;
   creditGhs: number;
   outstandingGhs: number;
+  /** Part of outstandingGhs that may be paid later, by topUpPayBy. */
+  topUpLeftGhs: number;
+  topUpPayBy: string | null;
 }
 
 interface SummaryRpcRow {
@@ -52,13 +56,17 @@ interface SummaryRpcRow {
   dues_start_month: string | null;
   credit_ghs: number;
   outstanding_ghs: number;
+  top_up_left_ghs?: number;
+  top_up_pay_by?: string | null;
 }
 
 interface BreakdownMonth {
   month: string;
   required: number;
   allocated: number;
-  status: 'Paid' | 'Partial' | 'Missing';
+  /** Set when this month is part of a member's top-up. */
+  top_up_pay_by?: string | null;
+  status: 'Paid' | 'Partial' | 'Missing' | 'Cleared';
 }
 
 interface BreakdownPayment {
@@ -89,7 +97,7 @@ interface RatePoint {
 }
 
 interface PaymentPreview {
-  months: { month: string; required: number; already: number; covered: number }[];
+  months: { month: string; required: number; already: number; covered: number; top_up_pay_by?: string | null }[];
   covered_total: number;
   credit: number;
 }
@@ -201,6 +209,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
             duesStartMonth: row.dues_start_month,
             creditGhs: Number(row.credit_ghs),
             outstandingGhs: Number(row.outstanding_ghs),
+            topUpLeftGhs: Number(row.top_up_left_ghs ?? 0),
+            topUpPayBy: row.top_up_pay_by ?? null,
           }));
           setMembersList(processed);
         }
@@ -275,7 +285,8 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         user_id: selectedUserId,
         amount_paid_ghs: parsedAmount,
         // The month the payment was made. It labels the entry; it does not
-        // decide which months the money covers (that is always oldest-first).
+        // decide which months the money covers (monthly dues oldest first, then
+        // any top-up).
         due_month: payMonth || null,
         created_at: new Date().toISOString(),
         logged_by: user?.id || null,
@@ -403,9 +414,17 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   const totalCollectedPoolGhs = groupTotals?.collected ?? membersList.reduce((acc, m) => acc + m.amountPaidGhs, 0);
   const totalOutstandingPoolGhs = groupTotals?.outstanding ?? membersList.reduce((acc, m) => acc + m.outstandingGhs, 0);
   const totalCreditGhs = groupTotals?.credit ?? membersList.reduce((acc, m) => acc + m.creditGhs, 0);
+  // Only the finance team's list holds everyone, so only they get the group figure.
+  const totalTopUpLeftGhs = canLogPayments || !isStaff ? membersList.reduce((acc, m) => acc + m.topUpLeftGhs, 0) : 0;
   const filteredMembers = membersList.filter(m =>
     m.name.toLowerCase().includes(searchFilter.toLowerCase()) || m.email.toLowerCase().includes(searchFilter.toLowerCase())
   );
+
+  /** Monthly dues are up to date and only the top-up is left. */
+  const onlyTopUpLeft = (m: AggregatedMemberRow) => m.topUpLeftGhs > 0 && m.missedMonthsCount === 0;
+
+  const topUpText = (m: AggregatedMemberRow) =>
+    `Top-up: ${formatCurrencyValue(m.topUpLeftGhs)} left${m.topUpPayBy ? `, by ${formatDateKey(m.topUpPayBy)}` : ''}`;
 
   const statusBadgeClass = (status: DuesStatus) =>
     status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500'
@@ -416,13 +435,13 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   const statusLabel = (m: AggregatedMemberRow) =>
     m.status === 'Not started'
       ? (m.duesStartMonth ? `Starts ${formatMonthKey(m.duesStartMonth)}` : 'Not started')
-      : m.status;
+      : onlyTopUpLeft(m) ? 'Top-up left' : m.status;
 
   const paidTextClass = (m: AggregatedMemberRow) =>
     m.status === 'Paid' ? 'text-emerald-500' : m.status === 'Partial' ? 'text-amber-500' : 'text-slate-500';
 
   const monthsButtonLabel = (m: AggregatedMemberRow) =>
-    m.status === 'Not started' ? 'No dues yet' : m.missedMonthsCount > 0 ? `${m.missedMonthsCount} missed` : 'All caught up';
+    m.status === 'Not started' ? 'No dues yet' : m.missedMonthsCount > 0 ? `${m.missedMonthsCount} missed` : onlyTopUpLeft(m) ? 'Monthly dues paid' : 'All caught up';
 
   const monthsButtonClass = (m: AggregatedMemberRow) =>
     m.status === 'Not started'
@@ -533,6 +552,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Outstanding</p>
           <p className={`font-display text-2xl font-bold mt-2 tracking-tight ${strongText}`}>{formatCurrencyValue(totalOutstandingPoolGhs)}</p>
+          {totalTopUpLeftGhs > 0 && <p className="text-2xs text-slate-500 mt-1">Includes {formatCurrencyValue(totalTopUpLeftGhs)} of top-ups still to pay</p>}
         </div>
         <div className={`p-5 rounded-2xl border ${containerBg}`}>
           <p className="text-xs font-medium text-slate-400">Expected so far</p>
@@ -588,6 +608,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   </td>
                   <td className="py-3.5">
                     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold ${statusBadgeClass(member.status)}`}>{statusLabel(member)}</span>
+                    {member.topUpLeftGhs > 0 && <div className="text-2xs text-slate-500 mt-1">{topUpText(member)}</div>}
                   </td>
                   <td className="py-3.5 pr-2 text-right">
                     <button
@@ -635,6 +656,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   {member.creditGhs > 0 && <p className="text-2xs font-semibold text-emerald-500">+{formatCurrencyValue(member.creditGhs)} credit</p>}
                 </div>
               </div>
+              {member.topUpLeftGhs > 0 && <p className="text-2xs text-slate-500">{topUpText(member)}</p>}
               <button
                 type="button"
                 disabled={isLoadingDetail}
@@ -694,10 +716,10 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                     return (
                       <div key={mo.month} className={`rounded-lg px-3 py-2 ${rowBg}`}>
                         <div className="flex items-center justify-between text-xs">
-                          <span className={bodyText}>{formatMonthKey(mo.month)}</span>
+                          <span className={bodyText}>{formatMonthKey(mo.month)}{mo.top_up_pay_by && <span className="text-slate-500"> · top-up</span>}</span>
                           <div className="flex items-center gap-2">
-                            <span className="text-slate-500">{formatCurrencyValue(mo.allocated)} / {formatCurrencyValue(mo.required)}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-2xs font-bold ${mo.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mo.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : 'bg-rose-500/10 text-rose-500'}`}>{mo.status}</span>
+                            {mo.status !== 'Cleared' && <span className="text-slate-500">{formatCurrencyValue(mo.allocated)} / {formatCurrencyValue(mo.required)}</span>}
+                            <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold ${mo.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-500' : mo.status === 'Partial' ? 'bg-amber-500/10 text-amber-500' : mo.status === 'Cleared' || mo.top_up_pay_by ? 'bg-slate-500/10 text-slate-400' : 'bg-rose-500/10 text-rose-500'}`}>{mo.status === 'Missing' && mo.top_up_pay_by ? 'To pay' : mo.status}</span>
                           </div>
                         </div>
                         {coveredBy.length > 0 && (
@@ -789,7 +811,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   <select value={payMonth} onChange={e => setPayMonth(e.target.value)} className={`${inputBgStyle} w-full py-2`} required>
                     {payMonthOptions.map(key => <option key={key} value={key}>{formatMonthKey(key, 'long')}</option>)}
                   </select>
-                  <p className="text-2xs text-slate-500">This labels the entry. The money always settles the oldest unpaid months first.</p>
+                  <p className="text-2xs text-slate-500">This labels the entry. The money settles unpaid monthly dues first, oldest first, then any top-up.</p>
                 </div>
 
                 <input type="number" step="any" placeholder="Amount Paid in GHS" value={payAmountGhs} onChange={e => setPayAmountGhs(e.target.value)} className={`${inputBgStyle} w-full py-2`} required />
@@ -803,7 +825,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                           m.already + m.covered >= m.required
                             ? formatMonthKey(m.month)
                             : `${formatMonthKey(m.month)} (${formatGhs(m.covered)} of ${formatGhs(m.required)})`
-                        )).join(', ')}
+                        ) + (m.top_up_pay_by ? ' top-up' : '')).join(', ')}
                       </p>
                     ) : (
                       <p className="text-slate-500">Nothing is due yet for this member.</p>

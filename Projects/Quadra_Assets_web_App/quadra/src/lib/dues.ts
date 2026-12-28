@@ -35,6 +35,12 @@ export function formatMonthKey(key: string | null | undefined, style: 'short' | 
   return new Date(parsed.year, parsed.month - 1, 1).toLocaleDateString(undefined, { month: style, year: 'numeric' });
 }
 
+/** "30 Jun 2027" for a full date key (YYYY-MM-DD), read without time zones. */
+export function formatDateKey(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** The calendar month containing `now`, as a month key. */
 export function currentMonthKey(now: Date = new Date()): string {
   return toMonthKey(now.getFullYear(), now.getMonth() + 1);
