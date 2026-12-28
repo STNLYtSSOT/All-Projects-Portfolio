@@ -154,6 +154,8 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   // Dynamic risk-level classification based on real exposure percentage,
   // replacing the previously hardcoded per-category level/color strings.
   const getRiskLevel = (pct: number): { level: string; statusColor: string } => {
+    // With no investments there is nothing to be low on, so no warning.
+    if (portfolioWorthGhs <= 0) return { level: 'No investments yet', statusColor: 'text-slate-500' };
     if (pct >= 40) return { level: 'High Allocation', statusColor: 'text-indigo-400' };
     if (pct >= 20) return { level: 'Moderate Safe', statusColor: 'text-sky-400' };
     if (pct >= 10) return { level: 'Stable Low', statusColor: 'text-emerald-400' };
