@@ -184,6 +184,15 @@ describe('payments and cheques', () => {
     expect((await admin.call('restorePayment', { params: { id: again.json.id } })).json.error.code).toBe('CONFLICT');
   });
 
+  it('takes a MoMo payment with or without its reference', async () => {
+    const id = await invoice('50.00');
+    const without = await admin.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'momo', paidOn: TODAY, momoRef: '' } });
+    expect(without.status).toBe(201);
+    expect(without.json).toMatchObject({ method: 'momo', momoRef: null, status: 'cleared' });
+    const withRef = await admin.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'momo', paidOn: TODAY, momoRef: 'MM9' } });
+    expect(withRef.json.momoRef).toBe('MM9');
+  });
+
   it('keeps payments to the right roles', async () => {
     const id = await invoice('50.00');
     expect((await store.call('createPayment', { body: { invoiceId: id, amount: '10.00', method: 'cash', paidOn: TODAY } })).status).toBe(201);

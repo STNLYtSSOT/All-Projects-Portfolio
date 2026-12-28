@@ -31,7 +31,7 @@ The API shapes are in `shared/src/` and listed in [api-contract.md](api-contract
 | Invoice total equals its lines when received | Trigger → `INVALID_STATE` |
 | Received invoices can be corrected, but at commit the total must equal the lines and cover the payments; deleted ones (status `voided`) are frozen, and a restore may only undo the deletion | Triggers (deferred) |
 | A correction changes stock with a new `adjust` movement for the difference, never by editing the ledger, and cannot take back stock already issued | API, then triggers → `INSUFFICIENT_STOCK` |
-| Cheques need bank + number; MoMo needs a reference; transfers need a bank | Check constraints |
+| Cheques need bank + number; transfers need a bank; a MoMo reference is optional | Check constraints |
 | Live payments never exceed the invoice total; payments are never deleted | Deferred trigger; delete trigger |
 | Nobody approves their own adjustment or stock count | Check constraints |
 | Admin and Manager accounts must have a password | Check constraint |

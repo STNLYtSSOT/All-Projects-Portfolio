@@ -56,10 +56,9 @@ type PaymentShape = {
   method: z.infer<typeof PaymentMethod>;
   bankId?: string | null;
   chequeNo?: string | null;
-  momoRef?: string | null;
 };
 
-/** The prototype's rules: cheques need bank + number; MoMo needs a reference. */
+/** Cheques need a bank and number, bank transfers a bank. A MoMo or transfer reference is optional. */
 function checkPaymentDetails(v: PaymentShape, ctx: z.RefinementCtx, prefix: (string | number)[] = []) {
   if (v.method === 'cheque') {
     if (!v.bankId) ctx.addIssue({ code: 'custom', path: [...prefix, 'bankId'], message: 'Choose the bank' });
@@ -70,8 +69,6 @@ function checkPaymentDetails(v: PaymentShape, ctx: z.RefinementCtx, prefix: (str
     else if (v.clearedOn && v.chequeDate && v.clearedOn < v.chequeDate)
       ctx.addIssue({ code: 'custom', path: [...prefix, 'clearedOn'], message: 'This is before the date on the cheque' });
   }
-  if (v.method === 'momo' && !v.momoRef)
-    ctx.addIssue({ code: 'custom', path: [...prefix, 'momoRef'], message: 'Enter the MoMo reference' });
   if (v.method === 'bank_transfer' && !v.bankId)
     ctx.addIssue({ code: 'custom', path: [...prefix, 'bankId'], message: 'Choose the bank' });
 }
