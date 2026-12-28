@@ -82,7 +82,8 @@ test.describe('accounts', () => {
     await popUp.getByRole('radio', { name: 'MoMo' }).click();
     await expect(popUp.getByRole('radio', { name: 'Full payment' })).toBeChecked();
     await popUp.getByRole('radio', { name: 'Part payment' }).click();
-    await popUp.locator('input[name="payment.momoRef"]').fill('MM-PART');
+    // The MoMo reference is optional, so it is left empty here.
+    await expect(popUp.locator('input[name="payment.momoRef"]')).toHaveValue('');
     await popUp.getByLabel('Amount paid now (GH₵)').fill('47.10');
     await popUp.getByRole('button', { name: 'Save to register' }).click();
     await expect(popUp.getByText('This is not less than the total.')).toBeVisible();

@@ -407,7 +407,6 @@ export const payments = pgTable(
       'payments_cheque_details',
       sql`${t.method} <> 'cheque' OR (${t.bankId} IS NOT NULL AND ${t.chequeNo} IS NOT NULL)`,
     ),
-    check('payments_momo_ref', sql`${t.method} <> 'momo' OR ${t.momoRef} IS NOT NULL`),
     check('payments_transfer_bank', sql`${t.method} <> 'bank_transfer' OR ${t.bankId} IS NOT NULL`),
     check('payments_cleared_on', sql`${t.status} <> 'cleared' OR ${t.clearedOn} IS NOT NULL`),
     check('payments_void_reason', sql`${t.status} NOT IN ('voided','bounced') OR ${t.voidReason} IS NOT NULL`),

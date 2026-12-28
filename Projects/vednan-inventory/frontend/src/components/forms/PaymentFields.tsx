@@ -3,7 +3,7 @@
  * amount and date; `ModeOfPayment` is the short one on Purchases, where the total and the
  * invoice date are used.
  * Asks only for what the chosen method needs: cheques need a bank and number,
- * MoMo needs its reference, bank transfers need the bank.
+ * bank transfers need the bank. A MoMo or transfer reference is optional.
  */
 import { useQuery } from '@tanstack/react-query';
 import { formatGHS, fromPesewas, PAYMENT_METHODS, toPesewas, type Payment, type PaymentMethod } from '@vednan/shared';
@@ -135,7 +135,7 @@ function ReferenceField({ form, prefix, method }: PartProps & { method: string }
   const e = paymentErrors({ form, prefix });
   if (method === 'momo')
     return (
-      <Field label="MoMo reference" error={e?.momoRef?.message}>
+      <Field label="MoMo reference" hint="Optional" error={e?.momoRef?.message}>
         <input className="input w-full font-mono" {...form.register(`${prefix}.momoRef`)} placeholder="Transaction ID" />
       </Field>
     );
