@@ -96,13 +96,13 @@ describe('business rules in schemas', () => {
     bank: '8b1c2b1e-8d4a-4c3b-9f2e-1a2b3c4d5e6f',
     inv: '9c1c2b1e-8d4a-4c3b-9f2e-1a2b3c4d5e6f',
   };
-  it('cheques need a bank and number; MoMo needs a reference', () => {
+  it('cheques need a bank and number; a MoMo reference is optional', () => {
     const base = { invoiceId: ids.inv, amount: '100.00', paidOn: '2026-12-12' };
     expect(CreatePaymentRequest.safeParse({ ...base, method: 'cheque' }).success).toBe(false);
     expect(
       CreatePaymentRequest.safeParse({ ...base, method: 'cheque', bankId: ids.bank, chequeNo: '001234' }).success,
     ).toBe(true);
-    expect(CreatePaymentRequest.safeParse({ ...base, method: 'momo' }).success).toBe(false);
+    expect(CreatePaymentRequest.safeParse({ ...base, method: 'momo' }).success).toBe(true);
     expect(CreatePaymentRequest.safeParse({ ...base, method: 'cash' }).success).toBe(true);
   });
   it('medication lines need product, batch and expiry; payments cannot exceed total', () => {
