@@ -78,7 +78,7 @@ async function deleteInvoice(ctx: TxCtx, id: string, reason: string) {
 async function restoreInvoice(ctx: TxCtx, id: string) {
   const inv = await lockInvoice(ctx, id);
   if (inv.status !== 'voided') throw invalidState('This entry is not deleted');
-  if (inv.invoiceNo && (await numberTaken(ctx, inv.supplierId, inv.invoiceNo))) throw conflict(`Invoice ${inv.invoiceNo} has been entered again for this supplier, so this one cannot be restored`);
+  if (inv.invoiceNo && (await numberTaken(ctx, inv.register, inv.supplierId, inv.invoiceNo))) throw conflict(`Invoice ${inv.invoiceNo} has been entered again for this supplier, so this one cannot be restored`);
   // Only what was received has a received time, and nothing else about the entry changes.
   const [after] = await ctx.db
     .update(s.invoices)

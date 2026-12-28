@@ -260,7 +260,7 @@ function checkInvoice(
     total = addMoney(total, lineCosts(line).lineTotal);
     if (toPesewas(total) > MOST_MONEY * 100) ctx.addIssue({ code: 'custom', path: ['lines', i, 'lineTotal'], message: TOO_MUCH_MONEY });
   });
-  if (v.register !== 'service' && supplierGiven && !v.supplierId)
+  if (v.register === 'medication' && supplierGiven && !v.supplierId)
     ctx.addIssue({ code: 'custom', path: ['supplierId'], message: 'Choose the supplier' });
   if (v.lumpSum) {
     if (v.register !== 'medication')
