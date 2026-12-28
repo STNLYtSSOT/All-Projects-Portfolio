@@ -26,7 +26,7 @@ const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
     title: 'Money',
     items: [
       { tab: 'trans-dues', label: 'Dues', access: 'everyone', icon: 'M3 7h18v11H3zM3 11h18M7 15h3' },
-      { tab: 'trans-portfolio', label: 'Portfolio', access: 'everyone', icon: 'M4 17l5-6 4 3 7-8M15 6h5v5' },
+      { tab: 'trans-portfolio', label: 'Portfolio', access: 'staff', icon: 'M4 17l5-6 4 3 7-8M15 6h5v5' },
       { tab: 'assets-capital', label: 'Capital', access: 'staff', icon: 'M4 9l8-5 8 5zM6 9v8M10 9v8M14 9v8M18 9v8M4 20h16' },
       { tab: 'assets-liabilities', label: 'Liabilities', access: 'staff', icon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' },
       { tab: 'assets-calculator', label: 'Interest calculator', access: 'staff', icon: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01' },
