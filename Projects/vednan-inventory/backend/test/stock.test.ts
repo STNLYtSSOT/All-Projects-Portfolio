@@ -193,6 +193,24 @@ describe('the other registers and roles', () => {
     expect(search.data[0].summary).toBe('A4 paper (box)');
   });
 
+  it('general items can go without a supplier, medication cannot', async () => {
+    const body = { register: 'general', invoiceNo: 'ECG-1', invoiceDate: '2026-12-11', lines: [{ description: 'Electricity', qty: 1, unitCost: '2500.00' }] };
+    const saved = await admin.call('createInvoice', { body });
+    expect(saved.status).toBe(201);
+    expect(saved.json).toMatchObject({ supplierId: null, supplierName: null, total: '2500.00' });
+    // Two unnamed shops can use the same number, and a service can too.
+    const second = await admin.call('createInvoice', { body });
+    expect(second.status).toBe(201);
+    expect((await admin.call('createInvoice', { body: { ...body, register: 'service' } })).status).toBe(201);
+    // A supplier can be added later, and taken off again.
+    const edit = (id: string, to: string | null) => admin.call('updateInvoice', { params: { id }, body: { register: 'general', supplierId: to } });
+    expect((await edit(saved.json.id, supplierId)).json.supplierId).toBe(supplierId);
+    expect((await edit(second.json.id, supplierId)).status).toBe(409);
+    expect((await edit(saved.json.id, null)).json.supplierId).toBe(null);
+    const med = await admin.call('createInvoice', { body: medInvoice([{ batchNo: 'NS1', qty: 1, unitCost: '1.00' }], { supplierId: null }) });
+    expect(med.json.error.fields).toMatchObject({ supplierId: ['Choose the supplier'] });
+  });
+
   it('services have no supplier, and two cannot share a reference', async () => {
     const body = { register: 'service', invoiceNo: 'V-1', invoiceDate: '2026-12-11', lines: [{ description: 'Cleaning', qty: 1, unitCost: '50.00' }] };
     expect((await admin.call('createInvoice', { body: { ...body, supplierId } })).status).toBe(400);

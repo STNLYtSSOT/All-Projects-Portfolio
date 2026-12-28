@@ -335,7 +335,7 @@ export const invoices = pgTable(
     // In the order the registers list them, newest first.
     index('invoices_register_newest_idx').on(t.register, sql`${t.invoiceDate} DESC NULLS LAST`, sql`${t.createdAt} DESC`, t.id),
     index('invoices_supplier_idx').on(t.supplierId),
-    check('invoices_supplier_required', sql`${t.register} = 'service' OR ${t.supplierId} IS NOT NULL`),
+    check('invoices_supplier_required', sql`${t.register} <> 'medication' OR ${t.supplierId} IS NOT NULL`),
     check('invoices_totals_non_negative', sql`${t.subtotal} >= 0 AND ${t.total} >= 0`),
     check('invoices_void_reason', sql`${t.status} <> 'voided' OR ${t.voidReason} IS NOT NULL`),
     check('invoices_received_fields', sql`${t.status} <> 'received' OR ${t.receivedAt} IS NOT NULL`),

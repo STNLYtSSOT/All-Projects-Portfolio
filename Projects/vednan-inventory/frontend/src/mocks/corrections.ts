@@ -4,7 +4,7 @@
  * check runs before anything is changed.
  */
 import { addMoney, can, describeEntry, entryChanged, formatGHS, lineCosts, toPesewas, unitCostOf, type PaymentCorrection, type Role, type UpdateInvoiceRequest } from '@vednan/shared';
-import { audit, find, invalidState, MockApiError, newId, onHand, postMovement, stockFields, type Ctx } from './ops.ts';
+import { audit, find, invalidState, MockApiError, newId, numberTaken, onHand, postMovement, stockFields, type Ctx } from './ops.ts';
 import type { BatchRow, InvoiceLineRow, InvoiceRow, PaymentRow } from './store.ts';
 import { invoiceDetail } from './views.ts';
 
@@ -32,7 +32,7 @@ export function correctInvoice(ctx: Ctx, role: Role, id: string, body: UpdateInv
   const supplierId = 'supplierId' in body ? (body.supplierId ?? null) : inv.supplierId;
   if (supplierId) find(db.suppliers, supplierId, 'Supplier');
   const invoiceNo = 'invoiceNo' in body ? (body.invoiceNo ?? null) : inv.invoiceNo;
-  if (invoiceNo && db.invoices.some((i) => i.id !== id && i.supplierId === supplierId && i.invoiceNo?.toLowerCase() === invoiceNo.toLowerCase() && i.status !== 'voided'))
+  if (invoiceNo && numberTaken(db, inv.register, supplierId, invoiceNo, id))
     throw new MockApiError('CONFLICT', 409, 'This supplier already has an invoice with that number', { invoiceNo: ['Already recorded'] });
 
   const lines: InvoiceLineRow[] = body.lines

@@ -87,7 +87,7 @@ function WideTable({ rows }: { rows: InvoiceListItem[] }) {
               </td>
               <td className="max-w-52">
                 <span className="block truncate font-medium">{i.supplierName ?? i.summary}</span>
-                {i.supplierName && <span className="text-muted block truncate text-xs">{i.summary}</span>}
+                {i.register !== 'service' && <span className="text-muted block truncate text-xs">{i.supplierName ? i.summary : 'No supplier'}</span>}
               </td>
               <td className="text-right font-medium whitespace-nowrap tabular-nums">{formatGHS(i.total)}</td>
               <td>

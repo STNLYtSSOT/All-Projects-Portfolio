@@ -251,20 +251,22 @@ function explained(err: unknown) {
 }
 
 /**
- * Is another live entry of this supplier (or, for services, any other) using this number?
+ * Is another live entry of this supplier (or, for services, any other service) using this number?
+ * General items with no supplier may share one: two shops can both have an invoice 001.
  *
  * The database itself keeps numbers unique per supplier, but services have no supplier, so there
  * nothing would stop the same reference saved twice in the same second. Whoever comes first
  * holds the reference until they are done; the next one then sees it is taken.
  */
-export async function numberTaken(ctx: TxCtx, supplierId: string | null, invoiceNo: string, exceptId?: string) {
+export async function numberTaken(ctx: TxCtx, register: Register, supplierId: string | null, invoiceNo: string, exceptId?: string) {
+  if (!supplierId && register !== 'service') return false;
   if (!supplierId) await ctx.db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`reference:${invoiceNo.toLowerCase()}`}, 0))`);
   const [other] = await ctx.db
     .select({ id: s.invoices.id })
     .from(s.invoices)
     .where(
       and(
-        supplierId ? eq(s.invoices.supplierId, supplierId) : sql`${s.invoices.supplierId} IS NULL`,
+        supplierId ? eq(s.invoices.supplierId, supplierId) : eq(s.invoices.register, 'service'),
         sql`lower(${s.invoices.invoiceNo}) = lower(${invoiceNo})`,
         ne(s.invoices.status, 'voided'),
         exceptId ? ne(s.invoices.id, exceptId) : undefined,
@@ -419,7 +421,7 @@ async function createInvoice(ctx: TxCtx, input: CreateInvoiceParsed) {
     const [sup] = await ctx.db.select({ id: s.suppliers.id }).from(s.suppliers).where(eq(s.suppliers.id, input.supplierId));
     if (!sup) throw new AppError('VALIDATION_FAILED', 400, 'That supplier was not found', { supplierId: ['Unknown supplier'] });
   }
-  if (input.invoiceNo && (await numberTaken(ctx, input.supplierId ?? null, input.invoiceNo))) throw numberTakenError(input.register);
+  if (input.invoiceNo && (await numberTaken(ctx, input.register, input.supplierId ?? null, input.invoiceNo))) throw numberTakenError(input.register);
   await checkProducts(ctx.db, input.lines);
   // Lines can only be written while the invoice is a draft, so every invoice starts as one.
   const [draft] = await ctx.db

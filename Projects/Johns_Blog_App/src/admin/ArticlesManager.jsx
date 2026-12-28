@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import ReorderList from './ReorderList';
 import ConfirmDialog from './ConfirmDialog';
-import { missingForPublish } from './editor/articleDraft';
+import { clearBackup, missingForPublish } from './editor/articleDraft';
+import { cleanUpImages } from './editor/imageCleanup';
 import { clearOtherSpotlights } from './editor/saveArticle';
 
 const MODES = [
@@ -20,6 +21,20 @@ export default function ArticlesManager() {
   const [busyId, setBusyId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [cleaned, setCleaned] = useState(null);
+
+  async function tidyImages(deletedArticle) {
+    const { removed, bytes } = await cleanUpImages(supabase, { deletedArticle });
+    if (!removed) return;
+    const size = bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    setCleaned(`${removed} unused ${removed === 1 ? 'image' : 'images'} deleted from storage, freeing ${size}.`);
+  }
+
+  // Images that were replaced, taken out of an article or never used.
+  useEffect(() => {
+    const timer = setTimeout(() => { tidyImages(); }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   async function fetchArticles() {
     setLoading(true);
@@ -95,10 +110,12 @@ export default function ArticlesManager() {
     if (!deleteTarget) return;
     setDeleting(true);
     setBusyId(deleteTarget.id);
-    const { error } = await supabase.from('articles').delete().eq('id', deleteTarget.id);
-    if (error) {
-      alert('Could not delete this article. Please try again.');
+    const { data, error } = await supabase.from('articles').delete().eq('id', deleteTarget.id).select();
+    if (error || !data?.length) {
+      alert('Could not delete this article. Please try again, or sign in again.');
     } else {
+      clearBackup(deleteTarget.id);
+      tidyImages(data[0]);
       setArticles(prev => prev.filter(a => a.id !== deleteTarget.id));
     }
     setBusyId(null);
@@ -145,6 +162,13 @@ export default function ArticlesManager() {
           + New Article
         </Link>
       </div>
+
+      {cleaned && (
+        <div role="status" className="flex items-start justify-between gap-4 mb-6 p-4 bg-green-50 border-2 border-green-700 text-sm font-bold text-green-900">
+          <span>{cleaned}</span>
+          <button type="button" className="underline shrink-0" onClick={() => setCleaned(null)}>Close</button>
+        </div>
+      )}
 
       {/* MODE TABS */}
       <div className="flex gap-2 mb-8 border-b-2 border-black overflow-x-auto">
@@ -277,7 +301,7 @@ export default function ArticlesManager() {
       <ConfirmDialog
         open={!!deleteTarget}
         title="Delete article?"
-        message={`Delete "${deleteTarget?.title}"? This can't be undone.`}
+        message={`Delete "${deleteTarget?.title}"? Its images are deleted too, unless they are used elsewhere on the site. This can't be undone.`}
         confirmLabel="Delete"
         danger
         loading={deleting}

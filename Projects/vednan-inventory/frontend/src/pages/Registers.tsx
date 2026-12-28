@@ -190,7 +190,7 @@ function RegistersScreen() {
                       </td>
                       <td className="max-w-48">
                         <span className="block truncate">{i.supplierName ?? i.summary}</span>
-                        {i.supplierName && <span className="text-muted block truncate text-xs">{i.summary}</span>}
+                        {i.register !== 'service' && <span className="text-muted block truncate text-xs">{i.supplierName ? i.summary : 'No supplier'}</span>}
                       </td>
                       <td className="text-right whitespace-nowrap tabular-nums">
                         {formatGHS(i.total)}

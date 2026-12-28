@@ -39,4 +39,5 @@
 .article-title {
   field-sizing: content;
   resize: none;
+  overflow: hidden; /* some fonts are a pixel taller than the line, which showed a scrollbar */
 }

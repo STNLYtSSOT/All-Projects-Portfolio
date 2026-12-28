@@ -62,7 +62,7 @@ export async function correctInvoice(ctx: TxCtx, id: string, body: UpdateInvoice
     if (!sup) throw new AppError('VALIDATION_FAILED', 400, 'That supplier was not found', { supplierId: ['Unknown supplier'] });
   }
 
-  if (invoiceNo && (invoiceNo !== inv.invoiceNo || supplierId !== inv.supplierId) && (await numberTaken(ctx, supplierId, invoiceNo, id))) throw numberTakenError(inv.register);
+  if (invoiceNo && (invoiceNo !== inv.invoiceNo || supplierId !== inv.supplierId) && (await numberTaken(ctx, inv.register, supplierId, invoiceNo, id))) throw numberTakenError(inv.register);
 
   let total = inv.total;
   let now = old;
