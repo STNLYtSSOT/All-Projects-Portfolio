@@ -102,7 +102,12 @@ interface FinancialStatementLine {
 
       const [injectionsGhs, retainedEarningsGhs, paidInCapitalGhs, otherCapitalGhs] = sumByKeyword('capital', ['shareholder', 'earnings', 'capital']);
 
+      // Dues paid, plus dues still owed, belong to the members. Anything paid in
+      // advance is left out here because it is listed as a liability above.
+      const memberDuesEquityGhs = totalCollectedDuesGhs + duesOutstandingGhs - duesAdvanceGhs;
+
       setEquity([
+        { name: 'Member Dues Contributions', amount: memberDuesEquityGhs },
         { name: 'Total Paid-in Capital Shares', amount: paidInCapitalGhs },
         { name: 'Retained Earnings Pool Allocation', amount: retainedEarningsGhs },
         { name: 'Shareholder Funding Injections', amount: injectionsGhs },
