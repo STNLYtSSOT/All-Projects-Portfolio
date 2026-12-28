@@ -11,7 +11,6 @@ interface DashboardViewProps {
   activeCurrency: CurrencyCode;
   setActiveCurrency: (curr: CurrencyCode) => void;
   formatGlobalValue: (ghsAmount: number) => string;
-  permissionTier: string;
   onNavigateToStats: () => void;
 }
 
@@ -28,7 +27,8 @@ const ACTIVITY_LABELS: Record<RecentActivity['type'], string> = { capital: 'Capi
 const newestFirst = <T,>(rows: T[], dateOf: (row: T) => string): T[] =>
   [...rows].sort((a, b) => new Date(dateOf(b)).getTime() - new Date(dateOf(a)).getTime());
 
-export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, permissionTier, onNavigateToStats }: DashboardViewProps) {
+/** The overview for staff tiers. General Members get MemberOverview instead. */
+export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, onNavigateToStats }: DashboardViewProps) {
   const [metrics, setMetrics] = useState({ totalAssets: 0, cash: 0, liabilities: 0, dues: 0, portfolioWorth: 0 });
   const [holdings, setHoldings] = useState<{ assetClass: string; ghs: number }[]>([]);
   const [activities, setActivities] = useState<RecentActivity[]>([]);
@@ -47,14 +47,11 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         setLoading(true);
         setHasLoadError(false);
         // 1. Fetch data concurrently across all relevant operational tables
-        // Staff see the dues total for the whole group; a General Member
-        // sees only what they have paid themselves.
-        const seesGroupTotals = permissionTier !== 'General Member';
         const [ledgerRes, duesRes, portfolioRes, duesTotalsRes] = await Promise.all([
           supabase.from('company_ledgers').select('*'),
           supabase.from('member_dues_ledgers').select('*'),
           supabase.from('investment_portfolios').select('*'),
-          seesGroupTotals ? supabase.rpc('get_dues_totals') : Promise.resolve({ data: null, error: null })
+          supabase.rpc('get_dues_totals')
         ]);
         const loadError = ledgerRes.error || duesRes.error || portfolioRes.error || duesTotalsRes.error;
         if (loadError) throw loadError;
@@ -66,26 +63,13 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         // 2. Perform aggregate math using the consistent GHS base numbers
         const duesTotals = Array.isArray(duesTotalsRes.data) ? duesTotalsRes.data[0] : duesTotalsRes.data;
         const position = getFinancialPosition(ledgers, portfolios, duesTotals);
-        if (seesGroupTotals) {
-          setMetrics({
-            totalAssets: position.totalAssets,
-            cash: position.cash,
-            liabilities: position.totalLiabilities,
-            dues: position.duesReceivable,
-            portfolioWorth: position.investmentsValue
-          });
-        } else {
-          // Members cannot read the company's cash or debts, so they see the
-          // portfolio and what they have paid themselves.
-          const ownDuesGhs = dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
-          setMetrics({
-            totalAssets: ownDuesGhs + position.investmentsValue,
-            cash: 0,
-            liabilities: 0,
-            dues: ownDuesGhs,
-            portfolioWorth: position.investmentsValue
-          });
-        }
+        setMetrics({
+          totalAssets: position.totalAssets,
+          cash: position.cash,
+          liabilities: position.totalLiabilities,
+          dues: position.duesReceivable,
+          portfolioWorth: position.investmentsValue
+        });
 
         const byClass = new Map<string, number>();
         portfolios.forEach(p => {
@@ -114,9 +98,8 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
     };
 
     aggregateRealtimeDatabaseMetrics();
-  }, [triggerToast, permissionTier]);
+  }, [triggerToast]);
 
-  const isStaff = permissionTier !== 'General Member';
   const netPosition = metrics.totalAssets - metrics.liabilities;
   const shareOf = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
@@ -126,7 +109,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   const assetParts = [
     { label: 'Cash', ghs: metrics.cash, fill: 'bg-indigo-500' },
     { label: 'Investments', ghs: metrics.portfolioWorth, fill: 'bg-cyan-500' },
-    { label: isStaff ? 'Dues owed by members' : 'Dues you have paid', ghs: metrics.dues, fill: 'bg-slate-400' },
+    { label: 'Dues owed by members', ghs: metrics.dues, fill: 'bg-slate-400' },
   ];
 
   return (
@@ -232,9 +215,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
                 ))}
               </ul>
             )}
-            {isStaff && (
-              <button type="button" onClick={onNavigateToStats} className="mt-6 lg:mt-auto lg:pt-6 self-start text-sm font-semibold text-sky-400 hover:underline cursor-pointer">See all stats</button>
-            )}
+            <button type="button" onClick={onNavigateToStats} className="mt-6 lg:mt-auto lg:pt-6 self-start text-sm font-semibold text-sky-400 hover:underline cursor-pointer">See all stats</button>
           </section>
         </div>
       )}

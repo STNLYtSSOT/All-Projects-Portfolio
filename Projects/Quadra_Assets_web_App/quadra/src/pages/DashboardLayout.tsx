@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import DashboardView from '../components/DashboardView';
+import MemberOverview from '../components/MemberOverview';
 import SettingsView from '../components/SettingsView';
 import CapitalLiabilitiesView from '../components/CapitalLiabilitiesView';
 import InterestCalculatorView from '../components/InterestCalculatorView';
@@ -25,7 +26,7 @@ import { type CurrencyCode, formatCurrency, useExchangeRates } from '../lib/curr
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 import { resolveNotificationDestination, type NavDestination } from '../lib/notificationRouting';
 
-const MFA_REQUIRED_TIERS = ['Admin', 'Financial Analyst'];
+const MFA_REQUIRED_TIERS = ['Admin', 'Financial Analyst', 'Venture Capitalist'];
 const IDLE_LIMIT_MS = 15 * 60 * 1000;
 
 const TAB_TITLES: Record<string, string> = {
@@ -53,7 +54,7 @@ const TAB_TITLES: Record<string, string> = {
  * member to a page they aren't allowed to open.
  */
 function canAccessTab(tab: string, tier: string): boolean {
-  if (tab === 'dashboard' || tab === 'trans-dues' || tab === 'trans-portfolio' || tab.startsWith('settings')) return true;
+  if (tab === 'dashboard' || tab === 'trans-dues' || tab.startsWith('settings')) return true;
   if (tier === 'General Member') return false;
   if (tab === 'users' || tab === 'member-email' || tab === 'audit-log') return tier === 'Admin';
   return true;
@@ -98,7 +99,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     operationalStatus?: string; permissionTier?: string; canReactivate?: boolean
   } | null>(null);
 
-  // Mandatory 2FA enforcement for Admin/Financial Analyst tiers. Note
+  // Mandatory 2FA enforcement for every tier except General Member. Note
   // this is enrollment enforcement only — whether the CURRENT session
   // has actually completed the login-time challenge is handled
   // separately and earlier, by App.tsx's AAL check (a session can't
@@ -265,6 +266,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   };
 
   const permissionTier = profile?.permissionTier || 'General Member';
+  const isStaff = permissionTier !== 'General Member';
 
   // ---- Navigation -------------------------------------------------
   // Single place that changes the visible page, so the sidebar, the
@@ -495,9 +497,10 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} permissionTier={permissionTier} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
+        {activeTab === 'dashboard' && !isStaff && <MemberOverview isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToDues={() => navigateTo({ tab: 'trans-dues' })} />}
+        {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
-        {activeTab === 'trans-portfolio' && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
+        {activeTab === 'trans-portfolio' && isStaff && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         
         {activeTab.startsWith('settings') && <SettingsView 
         subTab={activeTab.split('-')[1] as 'profile' | 'account' | 'notification'} 
