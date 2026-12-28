@@ -137,7 +137,8 @@ export default function ProfileSettingsPanel({
       triggerToast('Workspace metadata details configuration updated successfully!');
     } catch (err: unknown) {
       console.error('Database configuration upsert processing error caught:', (err as Error).message);
-      triggerToast('Error updates failed profiles processing.');
+      // 23514 is the database refusing a name or username, with the reason.
+      triggerToast((err as { code?: string }).code === '23514' ? (err as Error).message : 'Your profile could not be saved. Please try again.', 5000);
     }
   };
 

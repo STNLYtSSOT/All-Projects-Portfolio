@@ -29,6 +29,7 @@ const ACTION_LABELS: Record<string, string> = {
   ledger_updated: 'Ledger Updated',
   member_role_changed: 'Role Changed',
   member_status_changed: 'Status Changed',
+  member_name_changed: 'Name Changed',
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
   staff_two_factor_confirmed: 'Staff Two-Factor Confirmed',
@@ -125,6 +126,7 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
 
     case 'member_role_changed':
     case 'member_status_changed':
+    case 'member_name_changed':
       return {
         summary: `${humanizeValue(details.from)} → ${humanizeValue(details.to)}`,
         fields: [['Previously', humanizeValue(details.from)], ['Now', humanizeValue(details.to)]],
