@@ -13,6 +13,7 @@ import {
   latestDueMonthKey,
   monthKeysBetween,
 } from '../lib/dues';
+import AdjustMonthsModal from './AdjustMonthsModal';
 import Toast from './Toast';
 import { useToast } from './useToast';
 
@@ -138,6 +139,9 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
   const [payAmountGhs, setPayAmountGhs] = useState('');
   const [preview, setPreview] = useState<PaymentPreview | null>(null);
   const [isSubmittingPay, setIsSubmittingPay] = useState(false);
+
+  // Clearing past months or turning them into a top-up (Admin only)
+  const [showAdjustModal, setShowAdjustModal] = useState(false);
 
   // Monthly-amount (rate) panel
   const [isEditingRate, setIsEditingRate] = useState(false);
@@ -489,7 +493,10 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>Currently: <span className="text-indigo-400 font-bold">{formatCurrencyValue(currentRateGhs)} / month</span></span>
             </div>
             {isAdmin && !isEditingRate && (
-              <button onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer self-start sm:self-center">Change amount</button>
+              <div className="flex flex-wrap gap-2 self-start sm:self-center">
+                <button type="button" onClick={() => setShowAdjustModal(true)} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer">Adjust past months</button>
+                <button type="button" onClick={openRateForm} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer">Change amount</button>
+              </div>
             )}
           </div>
 
@@ -843,6 +850,19 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
             </form>
           </div>
         </div>
+      )}
+      {isAdmin && showAdjustModal && (
+        <AdjustMonthsModal
+          isDarkMode={isDarkMode}
+          members={membersList.filter(m => m.duesStartMonth).map(m => ({ id: m.id, name: m.name }))}
+          monthOptions={monthKeysBetween(launchKey, dueKey)}
+          onClose={() => setShowAdjustModal(false)}
+          onSaved={() => {
+            setShowAdjustModal(false);
+            triggerToast('Past months adjusted.');
+            setRefreshTrigger(prev => prev + 1);
+          }}
+        />
       )}
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
