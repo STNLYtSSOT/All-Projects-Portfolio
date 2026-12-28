@@ -10,7 +10,7 @@ interface SettingsViewProps {
   subTab: 'profile' | 'account' | 'notification';
   isDarkMode: boolean;
   onProfileUpdate: (updatedFields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => void;
-  onTwoFactorRemoved?: () => void;
+  isStaff: boolean;
 }
 
 /**
@@ -19,9 +19,9 @@ interface SettingsViewProps {
  * useSettingsProfile (shared data hook) + one panel component per
  * sub-tab, each under ~250 lines.
  */
-export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, onTwoFactorRemoved }: SettingsViewProps) {
+export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, isStaff }: SettingsViewProps) {
   const {
-    isLoading, setIsLoading,
+    isLoading,
     avatarUrl, setAvatarUrl,
     profileData, setProfileData,
     notifConfig, setNotifConfig,
@@ -39,7 +39,7 @@ export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, onTw
   return (
     <>
       {subTab === 'account' && (
-        <AccountSettingsPanel isDarkMode={isDarkMode} triggerToast={triggerToast} setIsLoading={setIsLoading} onTwoFactorRemoved={onTwoFactorRemoved} />
+        <AccountSettingsPanel isDarkMode={isDarkMode} triggerToast={triggerToast} isStaff={isStaff} />
       )}
 
       {subTab === 'notification' && (

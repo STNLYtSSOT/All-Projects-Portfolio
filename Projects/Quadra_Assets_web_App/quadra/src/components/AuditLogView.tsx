@@ -31,6 +31,7 @@ const ACTION_LABELS: Record<string, string> = {
   member_status_changed: 'Status Changed',
   member_rejected: 'Member Rejected',
   member_2fa_cleared: '2FA Cleared',
+  staff_two_factor_confirmed: 'Staff Two-Factor Confirmed',
   member_email_sent: 'Members Emailed',
   account_deleted: 'Account Deleted',
   dues_rate_changed: 'Dues Amount Changed',
@@ -192,6 +193,9 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
       const type = details.doc_type === 'minutes' ? 'Board Minutes' : details.doc_type === 'records' ? 'Corporate Records' : humanizeValue(details.doc_type);
       return { summary: `Uploaded to ${type}`, fields: [['Filed under', type]] };
     }
+
+    case 'staff_two_factor_confirmed':
+      return { summary: `Let in as ${humanizeValue(details.tier)}`, fields: [['Permission tier', humanizeValue(details.tier)]] };
 
     case 'member_2fa_cleared': {
       const removed = Number(details.factors_removed) || 0;
