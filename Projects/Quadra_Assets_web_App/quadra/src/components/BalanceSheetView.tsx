@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg } from '../lib/theme';
+import { getFinancialPosition } from '../lib/financialPosition';
 
 interface BalanceSheetViewProps {
   isDarkMode: boolean;
@@ -25,6 +26,7 @@ interface FinancialStatementLine {
   const [nonCurrentAssets, setNonCurrentAssets] = useState<FinancialStatementLine[]>([]);
   const [liabilities, setLiabilities] = useState<FinancialStatementLine[]>([]);
   const [equity, setEquity] = useState<FinancialStatementLine[]>([]);
+  const [overdraftGhs, setOverdraftGhs] = useState(0);
 
   const containerBg = getContainerBg(isDarkMode);
   const rowBorder = isDarkMode ? 'border-slate-800/60' : 'border-slate-100';
@@ -41,14 +43,6 @@ interface FinancialStatementLine {
       const { data: duesTotalsData, error: duesError } = await supabase.rpc('get_dues_totals');
       if (duesError) throw duesError;
       const duesTotals = Array.isArray(duesTotalsData) ? duesTotalsData[0] : duesTotalsData;
-      const totalCollectedDuesGhs = Number(duesTotals?.collected_ghs ?? 0);
-      const duesOutstandingGhs = Number(duesTotals?.outstanding_ghs ?? 0);
-      const duesAdvanceGhs = Number(duesTotals?.credit_ghs ?? 0);
-
-      setCurrentAssets([
-        { name: 'Cash Liquidity Reserve (Dues Pools)', amount: totalCollectedDuesGhs },
-        { name: 'Member Dues Receivable Accounts', amount: duesOutstandingGhs }
-      ]);
 
       // 2. Fetch live investments positions allocations
       const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('asset_class, invested_amount_ghs, current_valuation_ghs');
@@ -58,12 +52,10 @@ interface FinancialStatementLine {
       const equitiesWorthGhs = activePortfolio.filter(p => p.asset_class === 'Equities').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const treasuriesWorthGhs = activePortfolio.filter(p => p.asset_class === 'Fixed Income').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const propertyWorthGhs = activePortfolio.filter(p => p.asset_class === 'Real Estate').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
-      const netPortfolioInvestedGhs = activePortfolio.reduce((s, p) => s + Number(p.invested_amount_ghs), 0);
       const netPortfolioValuationGhs = activePortfolio.reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const cashReserveGhs = activePortfolio.filter(p => p.asset_class === 'Cash Reserve').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       // Anything in a class not listed here still belongs in the total.
       const otherInvestmentsGhs = netPortfolioValuationGhs - equitiesWorthGhs - treasuriesWorthGhs - propertyWorthGhs - cashReserveGhs;
-      const portfolioYieldSurplusGhs = netPortfolioValuationGhs - netPortfolioInvestedGhs;
 
       setNonCurrentAssets([
         { name: 'Venture & Growth Equities', amount: equitiesWorthGhs },
@@ -76,43 +68,32 @@ interface FinancialStatementLine {
             // 3. Fetch live records entries from company corporate ledgers
       const { data: corporateLedgers, error: ledgerError } = await supabase.from('company_ledgers').select('entry_type, category, amount_in_ghs');
       if (ledgerError) throw ledgerError;
-      const activeLedgers = corporateLedgers || [];
+      const position = getFinancialPosition(corporateLedgers || [], activePortfolio, duesTotals);
+      const { capital, owed } = position;
 
-      // Categories are typed by hand. Each entry goes to the first line whose
-      // keyword it contains, and to "Other" when none match, so every entry is
-      // counted exactly once.
-      const sumByKeyword = (entryType: string, keywords: string[]) => {
-        const totals = [...keywords.map(() => 0), 0];
-        activeLedgers.filter(l => l.entry_type === entryType).forEach(l => {
-          const category = (l.category || '').toLowerCase();
-          const match = keywords.findIndex(k => category.includes(k));
-          totals[match === -1 ? keywords.length : match] += Number(l.amount_in_ghs);
-        });
-        return totals;
-      };
-      const [bankLoansGhs, accountsPayableGhs, accruedExpensesGhs, otherLiabilitiesGhs] = sumByKeyword('liabilities', ['debt', 'payable', 'accrued']);
-
-      setLiabilities([
-        { name: 'Long-term Bank Loans / Notes', amount: bankLoansGhs },
-        { name: 'Accounts Payable (AWS, Leases)', amount: accountsPayableGhs },
-        { name: 'Accrued Operational Expenses', amount: accruedExpensesGhs },
-        ...(otherLiabilitiesGhs !== 0 ? [{ name: 'Other Liabilities', amount: otherLiabilitiesGhs }] : []),
-        { name: 'Member Dues Received in Advance', amount: duesAdvanceGhs }
+      setCurrentAssets([
+        { name: 'Cash', amount: position.cash },
+        { name: 'Member Dues Receivable', amount: position.duesReceivable }
       ]);
 
-      const [injectionsGhs, retainedEarningsGhs, paidInCapitalGhs, otherCapitalGhs] = sumByKeyword('capital', ['shareholder', 'earnings', 'capital']);
-
-      // Dues paid, plus dues still owed, belong to the members. Anything paid in
-      // advance is left out here because it is listed as a liability above.
-      const memberDuesEquityGhs = totalCollectedDuesGhs + duesOutstandingGhs - duesAdvanceGhs;
+      setLiabilities([
+        { name: 'Bank Loans / Notes', amount: owed.loans },
+        { name: 'Accounts Payable', amount: owed.payables },
+        { name: 'Accrued Operational Expenses', amount: owed.accrued },
+        ...(owed.other !== 0 ? [{ name: 'Other Liabilities', amount: owed.other }] : []),
+        { name: 'Member Dues Received in Advance', amount: position.duesInAdvance },
+        ...(position.overdraft > 0 ? [{ name: 'Cash Overdrawn', amount: position.overdraft }] : [])
+      ]);
+      setOverdraftGhs(position.overdraft);
 
       setEquity([
-        { name: 'Member Dues Contributions', amount: memberDuesEquityGhs },
-        { name: 'Total Paid-in Capital Shares', amount: paidInCapitalGhs },
-        { name: 'Retained Earnings Pool Allocation', amount: retainedEarningsGhs },
-        { name: 'Shareholder Funding Injections', amount: injectionsGhs },
-        ...(otherCapitalGhs !== 0 ? [{ name: 'Other Capital', amount: otherCapitalGhs }] : []),
-        { name: 'Unrealised Portfolio Gain or Loss', amount: portfolioYieldSurplusGhs }
+        { name: 'Member Dues Contributions', amount: position.memberDues },
+        { name: 'Paid-in Capital', amount: capital.paidIn },
+        { name: 'Retained Earnings', amount: capital.retained },
+        { name: 'Shareholder Funding', amount: capital.shareholder },
+        ...(capital.other !== 0 ? [{ name: 'Other Capital', amount: capital.other }] : []),
+        { name: 'Unrealised Investment Gain or Loss', amount: position.unrealisedGain },
+        ...(position.unpaidCosts !== 0 ? [{ name: 'Costs Not Yet Paid', amount: -position.unpaidCosts }] : [])
       ]);
       return true;
     } catch (err) {
@@ -239,6 +220,12 @@ interface FinancialStatementLine {
               </div>
 
             </div>
+
+            {overdraftGhs > 0 && (
+              <p role="status" className="text-center text-xs text-amber-500 font-semibold bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
+                Investments cost {formatCurrency(overdraftGhs)} more than the cash recorded. Add the capital or loan that paid for them.
+              </p>
+            )}
 
             {/* Equilibrium Verification Tag Alert */}
             {Math.abs(differenceGhs) < 1 ? (

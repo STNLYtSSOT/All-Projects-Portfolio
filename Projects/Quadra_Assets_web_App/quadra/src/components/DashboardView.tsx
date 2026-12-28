@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode } from '../lib/currency';
+import { getFinancialPosition } from '../lib/financialPosition';
 import CurrencySwitcher from './CurrencySwitcher';
 import Toast from './Toast';
 import { useToast } from './useToast';
@@ -28,7 +29,7 @@ const newestFirst = <T,>(rows: T[], dateOf: (row: T) => string): T[] =>
   [...rows].sort((a, b) => new Date(dateOf(b)).getTime() - new Date(dateOf(a)).getTime());
 
 export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, permissionTier, onNavigateToStats }: DashboardViewProps) {
-  const [metrics, setMetrics] = useState({ totalAssets: 0, capital: 0, liabilities: 0, duesCollected: 0, portfolioWorth: 0 });
+  const [metrics, setMetrics] = useState({ totalAssets: 0, cash: 0, liabilities: 0, dues: 0, portfolioWorth: 0 });
   const [holdings, setHoldings] = useState<{ assetClass: string; ghs: number }[]>([]);
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,21 +64,28 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         const portfolios = portfolioRes.data || [];
 
         // 2. Perform aggregate math using the consistent GHS base numbers
-        const capitalGhs = ledgers.filter(l => l.entry_type === 'capital').reduce((sum, item) => sum + Number(item.amount_in_ghs || 0), 0);
-        const liabilitiesGhs = ledgers.filter(l => l.entry_type === 'liabilities').reduce((sum, item) => sum + Number(item.amount_in_ghs || 0), 0);
         const duesTotals = Array.isArray(duesTotalsRes.data) ? duesTotalsRes.data[0] : duesTotalsRes.data;
-        const duesPaidGhs = seesGroupTotals
-          ? Number(duesTotals?.collected_ghs ?? 0)
-          : dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
-        const portfolioValuationGhs = portfolios.reduce((sum, item) => sum + Number(item.current_valuation_ghs || 0), 0);
-
-        setMetrics({
-          totalAssets: capitalGhs + duesPaidGhs + portfolioValuationGhs,
-          capital: capitalGhs,
-          liabilities: liabilitiesGhs,
-          duesCollected: duesPaidGhs,
-          portfolioWorth: portfolioValuationGhs
-        });
+        const position = getFinancialPosition(ledgers, portfolios, duesTotals);
+        if (seesGroupTotals) {
+          setMetrics({
+            totalAssets: position.totalAssets,
+            cash: position.cash,
+            liabilities: position.totalLiabilities,
+            dues: position.duesReceivable,
+            portfolioWorth: position.investmentsValue
+          });
+        } else {
+          // Members cannot read the company's cash or debts, so they see the
+          // portfolio and what they have paid themselves.
+          const ownDuesGhs = dues.reduce((sum, item) => sum + Number(item.amount_paid_ghs || 0), 0);
+          setMetrics({
+            totalAssets: ownDuesGhs + position.investmentsValue,
+            cash: 0,
+            liabilities: 0,
+            dues: ownDuesGhs,
+            portfolioWorth: position.investmentsValue
+          });
+        }
 
         const byClass = new Map<string, number>();
         portfolios.forEach(p => {
@@ -116,9 +124,9 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   const showValue = (ghs: number) => (hasLoadError ? '—' : formatGlobalValue(ghs));
 
   const assetParts = [
-    { label: 'Capital', ghs: metrics.capital, fill: 'bg-indigo-500' },
-    { label: 'Portfolio', ghs: metrics.portfolioWorth, fill: 'bg-cyan-500' },
-    { label: isStaff ? 'Member dues' : 'Dues you have paid', ghs: metrics.duesCollected, fill: 'bg-slate-400' },
+    { label: 'Cash', ghs: metrics.cash, fill: 'bg-indigo-500' },
+    { label: 'Investments', ghs: metrics.portfolioWorth, fill: 'bg-cyan-500' },
+    { label: isStaff ? 'Dues owed by members' : 'Dues you have paid', ghs: metrics.dues, fill: 'bg-slate-400' },
   ];
 
   return (
