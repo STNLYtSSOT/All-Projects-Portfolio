@@ -5,6 +5,7 @@ import CurrencySwitcher from './CurrencySwitcher';
 import MonthlyBarChart, { type ChartSeries } from './MonthlyBarChart';
 import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg, getInnerBg } from '../lib/theme';
+import { getFinancialPosition } from '../lib/financialPosition';
 import { type MonthlyRow, monthOfTimestamp, sumByMonth } from '../lib/monthlySeries';
 
 const DUES_SERIES: ChartSeries[] = [{ key: 'dues', label: 'Dues', fill: 'bg-indigo-500' }];
@@ -22,10 +23,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const [hasLoadError, setHasLoadError] = useState(false);
 
   // Core accumulated financial states tracking normalized Ghana Cedis (GHS)
-  const [collectedGhs, setCollectedGhs] = useState(0);
-  const [totalCapitalGhs, setTotalCapitalGhs] = useState(0);
-  const [totalDebtGhs, setTotalDebtGhs] = useState(0);
-  const [portfolioWorthGhs, setPortfolioWorthGhs] = useState(0);
+  const [position, setPosition] = useState(() => getFinancialPosition([], [], null));
   const [duesCompliance, setDuesCompliance] = useState(100); // Share of dues owed so far that has been paid
 
   interface AssetAllocationSlice { category: string; assetClass: string; exposurePercent: number; valuationGhs: number }
@@ -44,23 +42,15 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       try {
         setIsLoading(true);
         // A. Pull metrics from your dynamic capital and liabilities ledgers
-        const { data: ledgers, error: ledgerError } = await supabase.from('company_ledgers').select('entry_type, amount_in_ghs, status');
+        const { data: ledgers, error: ledgerError } = await supabase.from('company_ledgers').select('entry_type, category, amount_in_ghs');
         if (ledgerError) throw ledgerError;
-        const activeLedgers = ledgers || [];
         
-        const capitalSum = activeLedgers.filter(l => l.entry_type === 'capital').reduce((s, l) => s + Number(l.amount_in_ghs), 0);
-        const debtSum = activeLedgers.filter(l => l.entry_type === 'liabilities').reduce((s, l) => s + Number(l.amount_in_ghs), 0);
-
-        setTotalCapitalGhs(capitalSum);
-        setTotalDebtGhs(debtSum);
-
         // B. Dues figures come from the database: the same calculation the Dues
         // page uses, so they follow each member's own start month and the real
         // monthly amount instead of a fixed 200 and a count of every profile.
         const { data: duesTotalsData, error: duesError } = await supabase.rpc('get_dues_totals');
         if (duesError) throw duesError;
         const duesTotals = Array.isArray(duesTotalsData) ? duesTotalsData[0] : duesTotalsData;
-        const collectedDuesGhs = Number(duesTotals?.collected_ghs ?? 0);
         const expectedDuesGhs = Number(duesTotals?.expected_ghs ?? 0);
         const appliedDuesGhs = Number(duesTotals?.applied_ghs ?? 0);
         setDuesCompliance(expectedDuesGhs > 0 ? Math.min(100, Math.round((appliedDuesGhs / expectedDuesGhs) * 100)) : 100);
@@ -76,8 +66,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         
         const valuationGhs = activePortfolio.reduce((s, i) => s + Number(i.current_valuation_ghs), 0);
 
-        setPortfolioWorthGhs(valuationGhs);
-        setCollectedGhs(collectedDuesGhs);
+        setPosition(getFinancialPosition(ledgers || [], activePortfolio, duesTotals));
 
         // Real per-asset-class allocation breakdown, replacing what were
         // previously 3 hardcoded percentages (Treasury Bonds, Real
@@ -128,13 +117,14 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
     formatCurrency(ghsAmount, activeCurrency, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
   // Everything the company holds, against what it owes.
-  const totalHeldGhs = totalCapitalGhs + collectedGhs + portfolioWorthGhs;
+  const totalHeldGhs = position.totalAssets;
+  const totalDebtGhs = position.totalLiabilities;
   const netPositionGhs = totalHeldGhs - totalDebtGhs;
   const debtSharePct = totalHeldGhs > 0 ? Math.round((totalDebtGhs / totalHeldGhs) * 100) : null;
   const holdings = [
-    { label: 'Capital', val: totalCapitalGhs, bar: 'bg-indigo-500' },
-    { label: 'Portfolio value', val: portfolioWorthGhs, bar: 'bg-cyan-500' },
-    { label: 'Dues collected', val: collectedGhs, bar: 'bg-slate-400' },
+    { label: 'Cash', val: position.cash, bar: 'bg-indigo-500' },
+    { label: 'Investments', val: position.investmentsValue, bar: 'bg-cyan-500' },
+    { label: 'Dues owed by members', val: position.duesReceivable, bar: 'bg-slate-400' },
     { label: 'Liabilities', val: totalDebtGhs, bar: 'bg-rose-500' },
   ];
   const largestHolding = Math.max(...holdings.map(h => h.val), 1);
@@ -155,7 +145,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   // replacing the previously hardcoded per-category level/color strings.
   const getRiskLevel = (pct: number): { level: string; statusColor: string } => {
     // With no investments there is nothing to be low on, so no warning.
-    if (portfolioWorthGhs <= 0) return { level: 'No investments yet', statusColor: 'text-slate-500' };
+    if (position.investmentsValue <= 0) return { level: 'No investments yet', statusColor: 'text-slate-500' };
     if (pct >= 40) return { level: 'High Allocation', statusColor: 'text-indigo-400' };
     if (pct >= 20) return { level: 'Moderate Safe', statusColor: 'text-sky-400' };
     if (pct >= 10) return { level: 'Stable Low', statusColor: 'text-emerald-400' };
