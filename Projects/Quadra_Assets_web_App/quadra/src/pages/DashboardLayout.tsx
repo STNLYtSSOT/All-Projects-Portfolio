@@ -55,7 +55,7 @@ const TAB_TITLES: Record<string, string> = {
  * member to a page they aren't allowed to open.
  */
 function canAccessTab(tab: string, tier: string): boolean {
-  if (tab === 'dashboard' || tab === 'trans-dues' || tab.startsWith('settings')) return true;
+  if (tab === 'dashboard' || tab === 'messages' || tab === 'trans-dues' || tab.startsWith('settings')) return true;
   if (tier === 'General Member') return false;
   if (tab === 'users' || tab === 'member-email' || tab === 'audit-log') return tier === 'Admin';
   return true;
@@ -239,8 +239,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // fully through the gates. sessionStorage keeps this to once per
   // login rather than re-firing on every tab switch or re-render.
   useEffect(() => {
-    // General Members have no Messages page for the popup to open.
-    if (!canEnter || !needsAccessCheck) return;
+    if (!canEnter) return;
     if (sessionStorage.getItem('quadra_message_popup_shown')) return;
 
     const checkUnreadMessages = async () => {
@@ -265,7 +264,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       }
     };
     checkUnreadMessages();
-  }, [canEnter, needsAccessCheck]);
+  }, [canEnter]);
 
   const handleProfileSync = (updatedFields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => {
     setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
@@ -522,6 +521,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         {activeTab === 'dashboard' && <PushPrompt triggerToast={triggerToast} />}
         {activeTab === 'dashboard' && !isStaff && <MemberOverview isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToDues={() => navigateTo({ tab: 'trans-dues' })} />}
         {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
+        {/* key remounts the view when a notification opens a specific conversation */}
+        {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         {activeTab === 'trans-portfolio' && isStaff && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         
@@ -544,8 +545,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'logs-minutes' && <LogsView key={`minutes-${openArchive}`} type="minutes" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
             {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} permissionTier={permissionTier} />}
             {activeTab === 'logs-records' && <LogsView key={`records-${openArchive}`} type="records" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
-            {/* key remounts the view when a notification opens a specific conversation */}
-            {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
           </>
         )}
       </main>

@@ -103,7 +103,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
   const messages = openThread?.messages ?? [];
   const textReply = selectedUserId ? drafts[selectedUserId] ?? '' : '';
   const visibleUsers = users.filter(u =>
-    (u.full_name || 'Anonymous Staff').toLowerCase().includes(searchTerm.trim().toLowerCase())
+    (u.full_name || 'Unnamed member').toLowerCase().includes(searchTerm.trim().toLowerCase())
   );
 
   // Contact list. Goes through get_messageable_members(), which returns only
@@ -222,7 +222,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
     <div className="space-y-6 text-left animate-fade-in">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Messages</h2>
-        <p className="text-sm text-soft mt-1">Private messages between staff.</p>
+        <p className="text-sm text-soft mt-1">Private messages between members.</p>
       </div>
 
       {/* Phones show the contact list OR the open conversation (with a back
@@ -258,7 +258,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                   {member.avatar_url ? <img src={member.avatar_url} className="w-full h-full object-cover" /> : <span>{member.avatar_initials || '??'}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h4 className={`text-xs font-bold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Anonymous Staff'}</h4>
+                  <h4 className={`text-xs font-bold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.full_name || 'Unnamed member'}</h4>
                 </div>
               </div>
             ))}

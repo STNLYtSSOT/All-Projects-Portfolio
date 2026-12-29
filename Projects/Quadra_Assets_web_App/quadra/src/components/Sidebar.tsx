@@ -19,7 +19,7 @@ const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
     items: [
       { tab: 'dashboard', label: 'Dashboard', access: 'everyone', icon: 'M4 5h6v6H4zM14 5h6v4h-6zM14 13h6v6h-6zM4 15h6v4H4z' },
       { tab: 'stats', label: 'Stats', access: 'staff', icon: 'M5 20V11M12 20V4M19 20v-6' },
-      { tab: 'messages', label: 'Messages', access: 'staff', icon: 'M4 5h16v11H9l-5 4z' },
+      { tab: 'messages', label: 'Messages', access: 'everyone', icon: 'M4 5h16v11H9l-5 4z' },
     ],
   },
   {
