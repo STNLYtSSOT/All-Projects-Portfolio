@@ -26,6 +26,11 @@ const ACTION_LABELS: Record<string, string> = {
   dues_corrected: 'Dues Corrected',
   portfolio_logged: 'Portfolio Logged',
   portfolio_valued: 'Investment Value Updated',
+  investment_sold: 'Investment Sold',
+  investment_lost: 'Investment Lost',
+  investment_sale_undone: 'Investment Sale Undone',
+  investment_corrected: 'Investment Corrected',
+  investment_removed: 'Investment Removed',
   document_uploaded: 'Document Uploaded',
   ledger_added: 'Ledger Entry Added',
   ledger_updated: 'Ledger Entry Corrected',
@@ -235,6 +240,54 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
             ['Exchange rate', `1 ${currency} = ${ghs(details.fx_rate)}`],
           ] as [string, string][]) : []),
           ['Where it comes from', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'investment_sold':
+    case 'investment_lost':
+    case 'investment_sale_undone': {
+      const result = Number(details.received_ghs) - Number(details.cost_ghs);
+      const resultText = `${result < 0 ? 'Loss' : 'Gain'} of ${ghs(Math.abs(result))}`;
+      return {
+        summary: action === 'investment_sale_undone' ? `Taken back: ${resultText.toLowerCase()}` : resultText,
+        fields: [
+          ['Date', formatDateKey(String(details.date))],
+          ...(details.units != null ? ([['Shares', Number(details.units).toLocaleString()]] as [string, string][]) : []),
+          ['Received', ghs(details.received_ghs)],
+          ['Cost', ghs(details.cost_ghs)],
+          ['Note', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'investment_removed':
+      return {
+        summary: `Removed ${ghs(details.invested_amount_ghs)}`,
+        fields: [
+          ['Asset class', humanizeValue(details.asset_class)],
+          ['Cost', ghs(details.invested_amount_ghs)],
+          ['Value', ghs(details.current_valuation_ghs)],
+          ...(details.units != null ? ([['Shares', Number(details.units).toLocaleString()]] as [string, string][]) : []),
+          ...(details.purchased_on ? ([['Bought on', formatDateKey(String(details.purchased_on))]] as [string, string][]) : []),
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+
+    case 'investment_corrected': {
+      const changes = (details.changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>;
+      const labels: Record<string, string> = {
+        vehicle_name: 'Name', asset_class: 'Class', purchased_on: 'Purchase date', units: 'Shares', invested_base_currency: 'Currency',
+        input_invested_amount: 'Cost as entered', invested_amount_ghs: 'Cost in GHS', current_valuation_ghs: 'Value in GHS',
+      };
+      const show = (key: string, value: unknown) =>
+        key.endsWith('_ghs') ? ghs(value) : key === 'purchased_on' && value ? formatDateKey(String(value)) : typeof value === 'number' ? value.toLocaleString() : humanizeValue(value);
+      const keys = Object.keys(labels).filter(key => changes[key]);
+      return {
+        summary: `Changed: ${keys.map(key => labels[key].charAt(0).toLowerCase() + labels[key].slice(1)).join(', ')}`,
+        fields: [
+          ...keys.map(key => [labels[key], `${show(key, changes[key].from)} → ${show(key, changes[key].to)}`] as [string, string]),
+          ['Reason', humanizeValue(details.reason)],
         ],
       };
     }

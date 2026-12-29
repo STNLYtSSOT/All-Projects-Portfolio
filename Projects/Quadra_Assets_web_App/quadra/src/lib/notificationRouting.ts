@@ -77,6 +77,7 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
       }
 
       case 'ledger_updated': {
+        if (n.message.startsWith('An investment ')) return { tab: 'trans-portfolio' };
         if (n.related_id) {
           const { data } = await supabase
             .from('company_ledgers')

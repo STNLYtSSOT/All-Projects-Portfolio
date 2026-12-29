@@ -47,13 +47,14 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         setLoading(true);
         setHasLoadError(false);
         // 1. Fetch data concurrently across all relevant operational tables
-        const [ledgerRes, duesRes, portfolioRes, duesTotalsRes] = await Promise.all([
+        const [ledgerRes, duesRes, portfolioRes, duesTotalsRes, salesRes] = await Promise.all([
           supabase.from('company_ledgers').select('*'),
           supabase.from('member_dues_ledgers').select('*'),
           supabase.from('investment_portfolios').select('*'),
-          supabase.rpc('get_dues_totals')
+          supabase.rpc('get_dues_totals'),
+          supabase.from('investment_sales').select('proceeds_ghs, cost_ghs')
         ]);
-        const loadError = ledgerRes.error || duesRes.error || portfolioRes.error || duesTotalsRes.error;
+        const loadError = ledgerRes.error || duesRes.error || portfolioRes.error || duesTotalsRes.error || salesRes.error;
         if (loadError) throw loadError;
 
         const ledgers = ledgerRes.data || [];
@@ -62,7 +63,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
 
         // 2. Perform aggregate math using the consistent GHS base numbers
         const duesTotals = Array.isArray(duesTotalsRes.data) ? duesTotalsRes.data[0] : duesTotalsRes.data;
-        const position = getFinancialPosition(ledgers, portfolios, duesTotals);
+        const position = getFinancialPosition(ledgers, portfolios, duesTotals, salesRes.data || []);
         setMetrics({
           totalAssets: position.totalAssets,
           cash: position.cash,
@@ -72,7 +73,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         });
 
         const byClass = new Map<string, number>();
-        portfolios.forEach(p => {
+        portfolios.filter(p => !p.closed_on).forEach(p => {
           const assetClass = p.asset_class || 'Unclassified';
           byClass.set(assetClass, (byClass.get(assetClass) ?? 0) + Number(p.current_valuation_ghs || 0));
         });
