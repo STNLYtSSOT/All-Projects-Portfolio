@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { type CurrencyCode, formatCurrency as formatCurrencyShared, getRate, getRatesFetchedAt } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg } from '../lib/theme';
 import { getFinancialPosition } from '../lib/financialPosition';
 
 interface BalanceSheetViewProps {
   isDarkMode: boolean;
+  permissionTier: string;
 }
 
 interface FinancialStatementLine {
@@ -14,11 +15,13 @@ interface FinancialStatementLine {
   amount: number;
 }
 
-  export default function BalanceSheetView({ isDarkMode }: BalanceSheetViewProps) {
+  export default function BalanceSheetView({ isDarkMode, permissionTier }: BalanceSheetViewProps) {
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [generationDate, setGenerationDate] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const [generationDate, setGenerationDate] = useState<Date | null>(null);
   const [statementReference, setStatementReference] = useState<string | null>(null);
 
   // Live aggregated base structural storage arrays tracking quantities in pure base GHS
@@ -27,6 +30,9 @@ interface FinancialStatementLine {
   const [liabilities, setLiabilities] = useState<FinancialStatementLine[]>([]);
   const [equity, setEquity] = useState<FinancialStatementLine[]>([]);
   const [overdraftGhs, setOverdraftGhs] = useState(0);
+
+  // Same people who can enter finance records.
+  const canExport = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
 
   const containerBg = getContainerBg(isDarkMode);
   const rowBorder = isDarkMode ? 'border-slate-800/60' : 'border-slate-100';
@@ -105,6 +111,7 @@ interface FinancialStatementLine {
   const handleGenerate = async () => {
     setIsGenerating(true);
     setLoadFailed(false);
+    setExportFailed(false);
     const loaded = await compileInstitutionalFinancialLedgers();
     setIsGenerating(false);
     if (!loaded) {
@@ -113,8 +120,33 @@ interface FinancialStatementLine {
       setGenerationDate(null);
       return;
     }
-    setGenerationDate(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    setGenerationDate(new Date());
     setStatementReference(`BS-${Math.floor(100000 + Math.random() * 900000)}`);
+  };
+
+  const handleExportPdf = async () => {
+    if (!canExport || !generationDate || !statementReference) return;
+    setIsExporting(true);
+    setExportFailed(false);
+    try {
+      // Loaded on demand, so the PDF library costs nothing until it is used.
+      const { buildBalanceSheetPdf } = await import('../lib/balanceSheetPdf');
+      const doc = buildBalanceSheetPdf({
+        reference: statementReference,
+        preparedAt: generationDate,
+        currency: activeCurrency,
+        ghsPerUnit: getRate(activeCurrency),
+        rateDate: getRatesFetchedAt(),
+        currentAssets, nonCurrentAssets, liabilities, equity, overdraftGhs,
+      });
+      const day = [generationDate.getFullYear(), generationDate.getMonth() + 1, generationDate.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+      await doc.save(`quadra-balance-sheet-${day}-${activeCurrency}.pdf`, { returnPromise: true });
+    } catch (err) {
+      console.error('Balance sheet PDF export failed:', err);
+      setExportFailed(true);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   // Convert and format value arrays dynamically on change
@@ -137,10 +169,19 @@ interface FinancialStatementLine {
           <p className="text-sm text-soft mt-1">What the company holds, set against what it owes and its equity.</p>
         </div>
         
-        <div className="flex items-center gap-3 self-start xl:self-center">
+        <div className="flex flex-wrap items-center gap-3 self-start xl:self-center">
           {/* Active Conversion Toggle Filter Row */}
           {generationDate && (
             <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
+          )}
+          {generationDate && canExport && (
+            <button
+              type="button" onClick={handleExportPdf} disabled={isExporting || isGenerating}
+              className={`px-4 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2 ${isDarkMode ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" /></svg>
+              {isExporting ? 'Preparing PDF...' : 'Export PDF'}
+            </button>
           )}
           <button 
             onClick={handleGenerate} disabled={isGenerating}
@@ -161,13 +202,19 @@ interface FinancialStatementLine {
         </p>
       )}
 
+      {exportFailed && (
+        <p role="alert" className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-medium text-rose-500">
+          The PDF could not be created. Refresh the page and try again.
+        </p>
+      )}
+
       {generationDate ? (
         <div className="space-y-6 animate-fade-in">
           
           {/* Metadata Compliance Bar */}
           <div className={`p-4 rounded-xl border flex items-center justify-between text-xs ${containerBg}`}>
             <span className="text-slate-400">Statement Reference: <span className={`font-mono ${strongText}`}>{statementReference}</span></span>
-            <span className="text-slate-400">Compiled Status: <span className="text-emerald-400 font-medium">{generationDate}</span></span>
+            <span className="text-slate-400">Compiled Status: <span className="text-emerald-400 font-medium">{generationDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></span>
           </div>
 
           {/* Core Balance Sheet Matrix Document layout container */}

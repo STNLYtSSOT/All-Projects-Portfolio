@@ -538,7 +538,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'assets-calculator' && <InterestCalculatorView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'stats' && <StatsView isDarkMode={isDarkMode} />}
             {activeTab === 'logs-minutes' && <LogsView key={`minutes-${openArchive}`} type="minutes" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
-            {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} />}
+            {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} permissionTier={permissionTier} />}
             {activeTab === 'logs-records' && <LogsView key={`records-${openArchive}`} type="records" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
             {/* key remounts the view when a notification opens a specific conversation */}
             {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
