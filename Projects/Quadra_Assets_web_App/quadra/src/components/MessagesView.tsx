@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { announceNotificationsChanged } from './useNotifications';
+import LoadError from './LoadError';
 import { supabase } from '../supabaseClient';
 import LoadingSpinner from './LoadingSpinner';
 import { getContainerBg } from '../lib/theme';
@@ -16,6 +18,53 @@ interface MessageRecord {
   receiver_id: string | null;
   content: string;
   created_at: string;
+}
+
+/** The open conversation. Kept with its member, so one never shows under another's name. */
+interface Thread {
+  userId: string;
+  status: 'loading' | 'ready' | 'error';
+  messages: MessageRecord[];
+}
+
+const MESSAGE_COLUMNS = 'id, sender_id, receiver_id, content, created_at';
+
+const mergeMessages = (current: MessageRecord[], added: MessageRecord[]) =>
+  [...new Map([...current, ...added].map(m => [m.id, m])).values()]
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+
+const withMessages = (thread: Thread | null, userId: string, added: MessageRecord[], loaded = false): Thread => {
+  const current = thread?.userId === userId ? thread : { userId, status: 'loading' as const, messages: [] };
+  return { userId, status: loaded ? 'ready' : current.status, messages: mergeMessages(current.messages, added) };
+};
+
+/** Today's messages show the time; older ones show the date too. */
+function formatSentAt(iso: string): string {
+  const sent = new Date(iso);
+  const now = new Date();
+  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+  if (sent.toDateString() === now.toDateString()) return sent.toLocaleTimeString([], time);
+  return sent.toLocaleString([], {
+    ...time, day: 'numeric', month: 'short',
+    ...(sent.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}),
+  });
+}
+
+/** Reading a conversation also reads its alerts, so the bell stops counting them. */
+async function markThreadRead(userId: string, messages: MessageRecord[]) {
+  if (document.visibilityState !== 'visible') return;
+  const { data } = await supabase
+    .from('notifications')
+    .select('id, related_id')
+    .eq('user_id', userId)
+    .eq('category', 'new_message')
+    .eq('is_read', false)
+    .limit(100);
+  const shown = new Set(messages.map(m => m.id));
+  const ids = (data ?? []).filter(n => n.related_id && shown.has(n.related_id)).map(n => n.id);
+  if (ids.length === 0) return;
+  const { error } = await supabase.from('notifications').update({ is_read: true }).in('id', ids);
+  if (!error) announceNotificationsChanged();
 }
 
 interface MessagesViewProps {
@@ -36,12 +85,23 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
   // Starts from initialUserId; DashboardLayout remounts this view (via key)
   // whenever a notification asks for a different conversation.
   const [selectedUserId, setSelectedUserId] = useState<string | null>(initialUserId);
-  const [messages, setMessages] = useState<MessageRecord[]>([]);
-  const [textReply, setTextReply] = useState('');
+  const [thread, setThread] = useState<Thread | null>(null);
+  // One draft per member, so half-typed text never goes to someone else.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const [failedTo, setFailedTo] = useState<string | null>(null);
+  const [listError, setListError] = useState(false);
+  const [listAttempt, setListAttempt] = useState(0);
+  const [threadAttempt, setThreadAttempt] = useState(0);
+  // Set at once, unlike state, so a double press cannot send twice.
+  const isSendingRef = useRef(false);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
 
   const selectedUser = users.find(u => u.id === selectedUserId) || null;
+  const openThread = thread && thread.userId === selectedUserId ? thread : null;
+  const messages = openThread?.messages ?? [];
+  const textReply = selectedUserId ? drafts[selectedUserId] ?? '' : '';
   const visibleUsers = users.filter(u =>
     (u.full_name || 'Anonymous Staff').toLowerCase().includes(searchTerm.trim().toLowerCase())
   );
@@ -55,77 +115,98 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
       try {
         setIsLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
-        if (user) setCurrentUser(user.id);
+        if (!user) throw new Error('No active session.');
+        setCurrentUser(user.id);
 
         const { data, error } = await supabase.rpc('get_messageable_members');
-        if (error) {
-          console.error('get_messageable_members failed (has 02_messageable_members.sql been run?):', error.message);
-          // Fallback for admins while the function isn't installed yet.
-          const fallback = await supabase
-            .from('profiles')
-            .select('id, full_name, avatar_initials, avatar_url')
-            .neq('id', user?.id || '');
-          if (fallback.data) setUsers(fallback.data);
-          return;
-        }
-        if (data) setUsers(data as ProfileRecord[]);
+        if (error) throw error;
+        setUsers(data as ProfileRecord[]);
+        setListError(false);
       } catch (err) {
         console.error('Failed loading workspace members:', err);
+        setListError(true);
       } finally {
         setIsLoading(false);
       }
     };
     fetchWorkspaceMembers();
-  }, []);
+  }, [listAttempt]);
 
   useEffect(() => {
     if (!selectedUserId || !currentUser) return;
 
-    // Step A: Fetch historical direct messages between both parties
-    const loadMessageStream = async () => {
-      const { data } = await supabase
+    let cancelled = false;
+    const scrollToEnd = () => setTimeout(() => messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+
+    const loadThread = async () => {
+      const { data, error } = await supabase
         .from('messages')
-        .select('id, sender_id, receiver_id, content, created_at')
+        .select(MESSAGE_COLUMNS)
         .or(`and(sender_id.eq.${currentUser},receiver_id.eq.${selectedUserId}),and(sender_id.eq.${selectedUserId},receiver_id.eq.${currentUser})`)
         .order('created_at', { ascending: true });
-      if (data) setMessages(data);
-      setTimeout(() => messageEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+      if (cancelled) return;
+      if (error) {
+        console.error('Conversation could not be loaded:', error.message);
+        // Messages already on screen stay there.
+        setThread(prev => (prev?.userId === selectedUserId && prev.status === 'ready' ? prev : { userId: selectedUserId, status: 'error', messages: [] }));
+        return;
+      }
+      setThread(prev => withMessages(prev, selectedUserId, data, true));
+      void markThreadRead(currentUser, data);
+      scrollToEnd();
     };
-    loadMessageStream();
+    loadThread();
 
-    // Step B: Listen to real-time database insertions live
-    const realtimeChannel = supabase
+    const channel = supabase
       .channel(`dm-${selectedUserId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-        const newMsg = payload.new as MessageRecord;
-        // Append if the message belongs to this active private chat thread context
-        if ((newMsg.sender_id === currentUser && newMsg.receiver_id === selectedUserId) ||
-            (newMsg.sender_id === selectedUserId && newMsg.receiver_id === currentUser)) {
-          setMessages(prev => [...prev, newMsg]);
-          setTimeout(() => messageEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
-        }
+        const added = payload.new as MessageRecord;
+        const isIncoming = added.sender_id === selectedUserId && added.receiver_id === currentUser;
+        const isOutgoing = added.sender_id === currentUser && added.receiver_id === selectedUserId;
+        if (!isIncoming && !isOutgoing) return;
+        setThread(prev => withMessages(prev, selectedUserId, [added]));
+        if (isIncoming) void markThreadRead(currentUser, [added]);
+        scrollToEnd();
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(realtimeChannel); };
-  }, [selectedUserId, currentUser]);
+    // A phone pauses the live connection in the background, so catch up on return.
+    const onVisible = () => { if (document.visibilityState === 'visible') void loadThread(); };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      supabase.removeChannel(channel);
+    };
+  }, [selectedUserId, currentUser, threadAttempt]);
 
   const dispatchMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!textReply.trim() || !selectedUserId || !currentUser) return;
+    const content = textReply.trim();
+    if (!content || !selectedUserId || !currentUser || isSendingRef.current) return;
 
+    const receiverId = selectedUserId;
     try {
-      const { error } = await supabase
+      isSendingRef.current = true;
+      setSendingTo(receiverId);
+      setFailedTo(null);
+      const { data, error } = await supabase
         .from('messages')
-        .insert({
-          sender_id: currentUser,
-          receiver_id: selectedUserId,
-          content: textReply.trim()
-        });
+        .insert({ sender_id: currentUser, receiver_id: receiverId, content })
+        .select(MESSAGE_COLUMNS)
+        .single();
       if (error) throw error;
-      setTextReply('');
+      setDrafts(prev => ({ ...prev, [receiverId]: '' }));
+      // Shown straight away; the live connection's copy is merged into this one.
+      setThread(prev => (prev?.userId === receiverId ? withMessages(prev, receiverId, [data as MessageRecord]) : prev));
+      setTimeout(() => messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
     } catch (err) {
-      console.error('Failed sending out communication payload message block:', err);
+      console.error('Message could not be sent:', err);
+      setFailedTo(receiverId);
+    } finally {
+      isSendingRef.current = false;
+      setSendingTo(null);
     }
   };
 
@@ -160,7 +241,8 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
             />
           </div>
           <div className={`flex-1 min-h-0 overflow-y-auto space-y-0.5 p-2 border-t ${isDarkMode ? 'border-slate-800/40' : 'border-slate-200'}`}>
-            {users.length === 0 && (
+            {listError && <LoadError message="Your contacts could not be loaded." onRetry={() => setListAttempt(n => n + 1)} />}
+            {!listError && users.length === 0 && (
               <p className="text-xs text-slate-500 text-center py-8 px-4">No other active members to message yet.</p>
             )}
             {users.length > 0 && visibleUsers.length === 0 && (
@@ -202,7 +284,11 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
               </div>
 
               <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-4 text-xs">
-                {messages.length === 0 && (
+                {!openThread || openThread.status === 'loading' ? (
+                  <p className="text-xs text-slate-500 text-center py-8">Loading messages...</p>
+                ) : openThread.status === 'error' ? (
+                  <LoadError message="This conversation could not be loaded." onRetry={() => setThreadAttempt(n => n + 1)} />
+                ) : messages.length === 0 && (
                   <p className="text-xs text-slate-500 text-center py-8">No messages yet. Say hello.</p>
                 )}
                 {messages.map((msg) => {
@@ -213,7 +299,7 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                         isOutgoing ? 'bg-indigo-600 border-transparent text-white' : 'bg-surface border-line text-ink'}`}>
                         <p className="leading-relaxed whitespace-pre-wrap wrap-break-word">{msg.content}</p>
                         <span className={`text-2xs font-medium mt-1 block ${isOutgoing ? 'text-white/85 text-right' : 'text-slate-500 text-left'}`}>
-                          {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatSentAt(msg.created_at)}
                         </span>
                       </div>
                     </div>
@@ -222,15 +308,20 @@ export default function MessagesView({ isDarkMode, initialUserId = null }: Messa
                 <div ref={messageEndRef} />
               </div>
 
+              {failedTo === selectedUserId && (
+                <p role="alert" className="px-4 pt-3 text-xs font-medium text-rose-500">Your message was not sent. Check your connection and send it again.</p>
+              )}
+
               <form onSubmit={dispatchMessage} className="p-4 border-t border-line flex gap-2 items-center shrink-0">
                 <input
                   type="text"
                   value={textReply}
-                  onChange={(e) => setTextReply(e.target.value)}
+                  onChange={(e) => setDrafts(prev => ({ ...prev, [selectedUserId]: e.target.value }))}
+                  readOnly={sendingTo === selectedUserId}
                   placeholder="Type a message..."
                   className={`flex-1 min-w-0 px-4 py-2.5 rounded-xl text-xs border focus:outline-hidden ${inputTone}`}
                 />
-                <button type="submit" aria-label="Send message" className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shrink-0"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7" /></svg></button>
+                <button type="submit" aria-label="Send message" disabled={sendingTo !== null} className="disabled:opacity-50 p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shrink-0"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7" /></svg></button>
               </form>
             </>
           ) : (

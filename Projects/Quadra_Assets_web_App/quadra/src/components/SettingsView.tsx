@@ -1,5 +1,6 @@
 import LoadingSpinner from './LoadingSpinner';
 import Toast from './Toast';
+import LoadError from './LoadError';
 import ProfileSettingsPanel from './ProfileSettingsPanel';
 import AccountSettingsPanel from './AccountSettingsPanel';
 import NotificationSettingsPanel from './NotificationSettingsPanel';
@@ -21,7 +22,8 @@ interface SettingsViewProps {
  */
 export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, isStaff }: SettingsViewProps) {
   const {
-    isLoading,
+    isLoading, hasLoadError, retryLoad,
+    savedProfile, setSavedProfile,
     avatarUrl, setAvatarUrl,
     profileData, setProfileData,
     notifConfig, setNotifConfig,
@@ -32,6 +34,14 @@ export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, isSt
     return (
       <div className={`p-12 rounded-2xl border text-center ${getContainerBg(isDarkMode)}`}>
         <LoadingSpinner isDarkMode={isDarkMode} message="Loading your settings..." />
+      </div>
+    );
+  }
+
+  if (hasLoadError && subTab !== 'account') {
+    return (
+      <div className={`p-6 rounded-2xl border ${getContainerBg(isDarkMode)}`}>
+        <LoadError message="Your settings could not be loaded." onRetry={retryLoad} />
       </div>
     );
   }
@@ -53,6 +63,8 @@ export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, isSt
           setAvatarUrl={setAvatarUrl}
           profileData={profileData}
           setProfileData={setProfileData}
+          savedProfile={savedProfile}
+          setSavedProfile={setSavedProfile}
           triggerToast={triggerToast}
           onProfileUpdate={onProfileUpdate}
         />

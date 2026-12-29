@@ -22,7 +22,7 @@ import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
-import type { NotificationRow } from '../components/useNotifications';
+import { announceNotificationsChanged, type NotificationRow } from '../components/useNotifications';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency, useExchangeRates } from '../lib/currency';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
@@ -239,7 +239,8 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   // fully through the gates. sessionStorage keeps this to once per
   // login rather than re-firing on every tab switch or re-render.
   useEffect(() => {
-    if (!canEnter) return;
+    // General Members have no Messages page for the popup to open.
+    if (!canEnter || !needsAccessCheck) return;
     if (sessionStorage.getItem('quadra_message_popup_shown')) return;
 
     const checkUnreadMessages = async () => {
@@ -264,7 +265,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       }
     };
     checkUnreadMessages();
-  }, [canEnter]);
+  }, [canEnter, needsAccessCheck]);
 
   const handleProfileSync = (updatedFields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => {
     setProfile(prev => prev ? { ...prev, ...updatedFields } : null);
@@ -306,7 +307,10 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       .eq('id', id)
       .maybeSingle();
     if (!data) return;
-    if (!data.is_read) await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+    if (!data.is_read) {
+      await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+      announceNotificationsChanged();
+    }
     await handleNotificationNavigate(data as NotificationRow);
   });
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { useToast } from './useToast';
 
 export interface NotificationPreferences {
   // Email: maps to send-account-email (password change + new device)
@@ -79,6 +80,13 @@ const EMPTY_PROFILE_DATA: ProfileFormData = {
   state: '', country: '', postal_code: '', tax_id: '', department: ''
 };
 
+/** The form as the profiles table stores it, with the initials worked out. */
+export const toProfileRow = (form: ProfileFormData) => ({
+  ...form,
+  avatar_initials: form.full_name.trim().split(/\s+/).map(part => part[0]).join('').toUpperCase().slice(0, 3) || '??',
+  updated_at: new Date().toISOString(),
+});
+
 type ProfileUpdateFields = { name: string; initials: string; avatarUrl: string | null; username: string };
 
 /**
@@ -92,28 +100,27 @@ export function useSettingsProfile(
   onProfileUpdate: (fields: ProfileUpdateFields) => void
 ) {
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [profileData, setProfileData] = useState<ProfileFormData>(EMPTY_PROFILE_DATA);
+  // What the database holds, for "Undo changes".
+  const [savedProfile, setSavedProfile] = useState<ProfileFormData>(EMPTY_PROFILE_DATA);
   const [notifConfig, setNotifConfig] = useState<NotificationPreferences>(DEFAULT_NOTIF_CONFIG);
-  const [showToast, setShowToast] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-
-  const triggerToast = (message: string, durationMs = 3000) => {
-    setToastMessage(message);
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), durationMs);
-  };
+  const { showToast, toastMessage, triggerToast } = useToast();
 
   useEffect(() => {
     const initializeSettingsData = async () => {
       try {
         setIsLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        if (!user) throw new Error('No active session.');
 
         const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+        if (error) throw error;
 
-        if (data && !error) {
+        if (data) {
+          setHasLoadError(false);
           setAvatarUrl(data.avatar_url);
 
           if (data.notification_settings) {
@@ -122,11 +129,14 @@ export function useSettingsProfile(
             setNotifConfig({ ...DEFAULT_NOTIF_CONFIG, ...(data.notification_settings as Partial<NotificationPreferences>) });
           }
 
-          setProfileData({
-            full_name: data.full_name || '', username: data.username || '', email: data.email || '',
+          const loaded: ProfileFormData = {
+            // The sign-in address, which is where every email goes.
+            full_name: data.full_name || '', username: data.username || '', email: user.email || data.email || '',
             phone_number: data.phone_number || '', state: data.state || '', country: data.country || '',
             postal_code: data.postal_code || '', tax_id: data.tax_id || '', department: data.department || ''
-          });
+          };
+          setProfileData(loaded);
+          setSavedProfile(loaded);
 
           if (subTab === 'profile') {
             onProfileUpdate({
@@ -137,6 +147,8 @@ export function useSettingsProfile(
         }
       } catch (err) {
         console.error('Settings hydration failed:', err);
+        // Never fall through to an empty form: saving it would wipe real details.
+        setHasLoadError(true);
       } finally {
         setIsLoading(false);
       }
@@ -144,10 +156,12 @@ export function useSettingsProfile(
 
     initializeSettingsData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subTab]);
+  }, [subTab, loadAttempt]);
 
   return {
-    isLoading,
+    isLoading, hasLoadError,
+    retryLoad: () => setLoadAttempt(n => n + 1),
+    savedProfile, setSavedProfile,
     avatarUrl, setAvatarUrl,
     profileData, setProfileData,
     notifConfig, setNotifConfig,

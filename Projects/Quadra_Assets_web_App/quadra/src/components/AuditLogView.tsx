@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { formatDateKey } from '../lib/dues';
 import { formatCurrency } from '../lib/currency';
 import { getContainerBg } from '../lib/theme';
+import LoadError from './LoadError';
 
 interface AuditLogViewProps {
   isDarkMode: boolean;
@@ -329,6 +330,8 @@ const sanitizeSearch = (value: string) => value.replace(/[,()"\\]/g, ' ').trim()
 export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [actionFilter, setActionFilter] = useState('');
@@ -365,17 +368,19 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
         if (error) throw error;
         setRows(data || []);
         setTotalCount(count || 0);
+        setHasLoadError(false);
       } catch (err) {
         console.error('Failed loading audit log:', err);
+        setHasLoadError(true);
       } finally {
         setIsLoading(false);
       }
     };
     loadAuditLog();
-  }, [page, actionFilter, searchFilter]);
+  }, [page, actionFilter, searchFilter, reload]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 
   /** Readable detail panel shared by the table and the mobile cards. */
   const renderDetails = (row: AuditLogRow) => {
@@ -421,6 +426,8 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
 
         {isLoading ? (
           <p className="text-xs text-slate-500 text-center py-8">Loading audit trail...</p>
+        ) : hasLoadError ? (
+          <LoadError message="The audit log could not be loaded." onRetry={() => setReload(n => n + 1)} />
         ) : rows.length === 0 ? (
           <p className="text-xs text-slate-500 text-center py-8">No audit entries found.</p>
         ) : (
@@ -490,7 +497,7 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
 
         <div className={`flex items-center justify-between gap-3 pt-4 mt-4 border-t text-xs ${isDarkMode ? 'border-slate-800/40' : 'border-slate-200'}`}>
           <span className="text-slate-500">
-            {totalCount === 0 ? 'No entries' : `Page ${page + 1} of ${totalPages} · ${totalCount} entries`}
+            {hasLoadError ? '' : totalCount === 0 ? 'No entries' : `Page ${page + 1} of ${totalPages} · ${totalCount} entries`}
           </span>
           <div className="flex gap-2">
             <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0 || isLoading} className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>Previous</button>
