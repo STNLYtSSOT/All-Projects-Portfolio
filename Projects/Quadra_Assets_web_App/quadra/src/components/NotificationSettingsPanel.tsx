@@ -19,7 +19,7 @@ const ALERTS: { mute: Key | null; email: Key; label: string; description: string
   { mute: 'mute_portfolio_logged', email: 'email_portfolio_logged', label: 'Portfolio Positions', description: 'When a new investment position is logged.' },
   { mute: 'mute_document_uploaded', email: 'email_document_uploaded', label: 'Document Uploads', description: 'When minutes or corporate records are uploaded.' },
   { mute: 'mute_document_deleted', email: 'email_document_deleted', label: 'Document Removals', description: 'When a document is archived, restored or permanently deleted.' },
-  { mute: 'mute_ledger_updated', email: 'email_ledger_updated', label: 'Ledger Updates', description: 'When a capital or liabilities entry is added or updated.' },
+  { mute: 'mute_ledger_updated', email: 'email_ledger_updated', label: 'Ledger Updates', description: 'When a capital or liabilities entry is added, corrected or removed.' },
   { mute: 'mute_member_applied', email: 'email_member_applied', label: 'New Applications', description: 'When someone applies to join. Admins only.' },
   { mute: 'mute_member_removed', email: 'email_member_removed', label: 'Member Removed', description: 'When an applicant is rejected or a member is removed. Admins only.' },
 ];

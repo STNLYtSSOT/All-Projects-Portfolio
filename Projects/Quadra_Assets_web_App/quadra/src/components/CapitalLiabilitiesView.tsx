@@ -4,6 +4,7 @@ import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } fr
 import { capitalKind, liabilityKind } from '../lib/financialPosition';
 import CurrencySwitcher from './CurrencySwitcher';
 import LoadError from './LoadError';
+import LedgerEntryModal from './LedgerEntryModal';
 import ViewSkeleton from './ViewSkeleton';
 import Toast from './Toast';
 import { useToast } from './useToast';
@@ -25,15 +26,17 @@ interface LedgerItem {
   base_currency: CurrencyCode;
   input_amount: number;
   amount_in_ghs: number;
+  fx_rate_used: number | null;
   status: 'Completed' | 'Pending';
 }
 
 export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: CapitalLiabilitiesProps) {
-  // Only the finance team adds entries; the database enforces the same rule.
-  const canAddEntries = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
+  // Only the finance team adds, corrects or removes entries; the database enforces the same rule.
+  const canManageEntries = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
   const [ledgerEntries, setLedgerEntries] = useState<LedgerItem[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [editing, setEditing] = useState<{ mode: 'correct' | 'remove'; entry: LedgerItem } | null>(null);
   const [refreshCounter, setRefreshCounter] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -184,6 +187,13 @@ export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrenc
 
     
 
+  const renderActions = (entry: LedgerItem) => (
+    <>
+      <button type="button" onClick={() => setEditing({ mode: 'correct', entry })} aria-label={`Correct ${entry.description}`} className="text-2xs font-bold text-indigo-500 hover:underline cursor-pointer">Correct</button>
+      <button type="button" onClick={() => setEditing({ mode: 'remove', entry })} aria-label={`Remove ${entry.description}`} className="text-2xs font-bold text-rose-400 hover:underline cursor-pointer">Remove</button>
+    </>
+  );
+
   if (isLoading) return <ViewSkeleton label={`Loading ${type}`} />;
 
   return (
@@ -199,12 +209,12 @@ export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrenc
         <div className="flex items-center gap-2 self-start xl:self-center">
           {/* Currency Toggle Buttons Grid Row */}
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
-          {canAddEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel' : '+ Add entry'}</button>}
+          {canManageEntries && <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">{showAddForm ? 'Cancel' : '+ Add entry'}</button>}
         </div>
       </div>
 
       {/* Conditionally rendered Data Collection Entry Deck Panel */}
-      {showAddForm && canAddEntries && (
+      {showAddForm && canManageEntries && (
         <form onSubmit={handleLogTransaction} className={`p-5 rounded-2xl border space-y-4 max-w-2xl ${containerBg}`}>
           <h3 className="text-base font-bold">Add an entry</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -264,6 +274,7 @@ export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrenc
                 <th className="pb-3">Category</th>
                 <th className="pb-3">Amount</th>
                 <th className="pb-3 pr-2 text-right">Status</th>
+                {canManageEntries && <th className="pb-3 pr-2"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
@@ -283,6 +294,7 @@ export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrenc
                       {row.status}
                     </span>
                   </td>
+                  {canManageEntries && <td className="py-3.5 pr-2"><div className="flex justify-end gap-3">{renderActions(row)}</div></td>}
                 </tr>
               ))}
             </tbody>
@@ -306,11 +318,19 @@ export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrenc
                   {type === 'capital' ? '+' : '-'}{formatValue(row.amount_in_ghs)}
                 </span>
               </div>
+              {canManageEntries && <div className="flex justify-end gap-4 pt-1">{renderActions(row)}</div>}
             </div>
           ))}
         </div>
 
       </div>
+      {editing && (
+        <LedgerEntryModal
+          mode={editing.mode} entry={editing.entry} isDarkMode={isDarkMode}
+          onClose={() => setEditing(null)}
+          onSaved={message => { setEditing(null); triggerToast(message); setRefreshCounter(prev => prev + 1); }}
+        />
+      )}
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );

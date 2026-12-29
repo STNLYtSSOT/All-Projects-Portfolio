@@ -25,9 +25,11 @@ const ACTION_LABELS: Record<string, string> = {
   dues_removed: 'Dues Removed',
   dues_corrected: 'Dues Corrected',
   portfolio_logged: 'Portfolio Logged',
+  portfolio_valued: 'Investment Value Updated',
   document_uploaded: 'Document Uploaded',
   ledger_added: 'Ledger Entry Added',
-  ledger_updated: 'Ledger Updated',
+  ledger_updated: 'Ledger Entry Corrected',
+  ledger_removed: 'Ledger Entry Removed',
   member_role_changed: 'Role Changed',
   member_status_changed: 'Status Changed',
   member_name_changed: 'Name Changed',
@@ -221,7 +223,54 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
         ],
       };
 
+    case 'portfolio_valued': {
+      const currency = String(details.currency ?? 'GHS');
+      const inCurrency = (value: unknown) => `${currency} ${(Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      return {
+        summary: `Value changed from ${ghs(details.old_value_ghs)} to ${ghs(details.new_value_ghs)}`,
+        fields: [
+          ['Current value', `${ghs(details.old_value_ghs)} → ${ghs(details.new_value_ghs)}`],
+          ...(currency !== 'GHS' ? ([
+            [`In ${currency}`, `${inCurrency(details.old_value)} → ${inCurrency(details.new_value)}`],
+            ['Exchange rate', `1 ${currency} = ${ghs(details.fx_rate)}`],
+          ] as [string, string][]) : []),
+          ['Where it comes from', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'ledger_removed':
+      return {
+        summary: `Removed ${ghs(details.amount_in_ghs)}`,
+        fields: [
+          ['Ledger', humanizeKey(String(details.entry_type ?? '—'))],
+          ['Category', humanizeValue(details.category)],
+          ['Amount removed', ghs(details.amount_in_ghs)],
+          ...(details.base_currency !== 'GHS' ? ([['Entered as', `${details.base_currency} ${Number(details.input_amount).toLocaleString()}`]] as [string, string][]) : []),
+          ['Status', humanizeValue(details.status)],
+          ...(typeof details.created_at === 'string' ? ([['Entered on', new Date(details.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })]] as [string, string][]) : []),
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+
     case 'ledger_updated': {
+      if (details.changes) {
+        const changes = details.changes as Record<string, { from?: unknown; to?: unknown }>;
+        const labels: Record<string, string> = {
+          description: 'Description', category: 'Category', base_currency: 'Currency', input_amount: 'Amount as entered',
+          amount_in_ghs: 'Amount in GHS', fx_rate_used: 'Exchange rate', status: 'Status',
+        };
+        const show = (key: string, value: unknown) =>
+          key === 'amount_in_ghs' ? ghs(value) : typeof value === 'number' ? value.toLocaleString() : humanizeValue(value);
+        const keys = Object.keys(labels).filter(key => changes[key]);
+        return {
+          summary: `${details.entry_type === 'liabilities' ? 'Liability' : 'Capital'} entry corrected: ${keys.map(key => labels[key].replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())).join(', ')}`,
+          fields: [
+            ...keys.map(key => [labels[key], `${show(key, changes[key].from)} → ${show(key, changes[key].to)}`] as [string, string]),
+            ['Reason', humanizeValue(details.reason)],
+          ],
+        };
+      }
       const statusChanged = details.old_status && details.new_status && details.old_status !== details.new_status;
       return {
         summary: `${humanizeKey(String(details.entry_type ?? 'ledger'))} entry, ${ghs(details.amount_in_ghs)}${statusChanged ? `: ${details.old_status} → ${details.new_status}` : ''}`,
