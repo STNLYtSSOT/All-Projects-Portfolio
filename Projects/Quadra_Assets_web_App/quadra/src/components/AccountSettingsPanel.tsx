@@ -2,13 +2,14 @@ import { useState, useEffect } from 'react';
 import { supabase, isCorrectPassword } from '../supabaseClient';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import { getContainerBg } from '../lib/theme';
-import { getDeviceFingerprint } from '../lib/deviceFingerprint';
+import { findThisDevice } from '../lib/deviceFingerprint';
 import TwoFactorModal from './TwoFactorModal';
 import DeleteAccountModal from './DeleteAccountModal';
 
 interface KnownDevice {
   id: string;
   fingerprint: string;
+  user_agent: string | null;
   browser_label: string | null;
   last_ip_address: string | null;
   last_seen: string;
@@ -31,7 +32,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
   const [isExporting, setIsExporting] = useState(false);
 
   const [knownDevices, setKnownDevices] = useState<KnownDevice[]>([]);
-  const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
+  const [thisDeviceIds, setThisDeviceIds] = useState<string[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(true);
   const [isSigningOutOthers, setIsSigningOutOthers] = useState(false);
   const [forgettingId, setForgettingId] = useState<string | null>(null);
@@ -51,20 +52,18 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
     const loadDevices = async () => {
       try {
         setIsLoadingDevices(true);
-        const fp = await getDeviceFingerprint();
-        setCurrentFingerprint(fp);
-
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
 
         const { data, error } = await supabase
           .from('known_devices')
-          .select('id, fingerprint, browser_label, last_ip_address, last_seen, first_seen')
+          .select('id, fingerprint, user_agent, browser_label, last_ip_address, last_seen, first_seen')
           .eq('user_id', user.id)
           .order('last_seen', { ascending: false });
 
         if (error) throw error;
-        setKnownDevices(data || []);
+        setThisDeviceIds((await findThisDevice(data)).map(d => d.id));
+        setKnownDevices(data);
       } catch (err) {
         console.error('Failed loading known devices:', err);
       } finally {
@@ -322,7 +321,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
         ) : (
           <div className="space-y-2">
             {knownDevices.map((device) => {
-              const isThisDevice = device.fingerprint === currentFingerprint;
+              const isThisDevice = thisDeviceIds.includes(device.id);
               return (
                 <div key={device.id} className={`flex items-center justify-between p-3 rounded-xl ${isDarkMode ? 'bg-raised' : 'bg-slate-50'}`}>
                   <div>

@@ -26,6 +26,7 @@ export default function App() {
   const [mfaCheckFailed, setMfaCheckFailed] = useState(false);
   const [isRecovering, setIsRecoveringState] = useState(STARTED_AS_RECOVERY);
   const isRecoveringRef = useRef(STARTED_AS_RECOVERY);
+  const isCheckingDeviceRef = useRef(false);
   const setIsRecovering = (value: boolean) => {
   isRecoveringRef.current = value;
   setIsRecoveringState(value);
@@ -78,16 +79,20 @@ export default function App() {
 
     // Only record on an actual fresh sign-in event, not on every
     // session restore/refresh — avoids redundant known_devices writes.
-    if (isFreshSignIn) {
+    // Supabase also reports SIGNED_IN when the tab regains focus, so one
+    // check runs at a time or a new device could be emailed about twice.
+    if (isFreshSignIn && !isCheckingDeviceRef.current) {
+      isCheckingDeviceRef.current = true;
       checkAndRecordDevice(session.user.id)
-        .then(({ isNewDevice, isNewIp, browserLabel, ip }) => {
-          if (isNewDevice || isNewIp) {
+        .then(({ isNewDevice, browserLabel, ip }) => {
+          if (isNewDevice) {
             supabase.functions.invoke('send-account-email', {
               body: { type: 'new_device', details: { browserLabel, ip: ip || 'Unknown' } },
             }).catch(err => console.error('New-device email failed (non-fatal):', err));
           }
         })
-        .catch(err => console.error('Device check/record failed (non-fatal):', err));
+        .catch(err => console.error('Device check/record failed (non-fatal):', err))
+        .finally(() => { isCheckingDeviceRef.current = false; });
     }
   };
 

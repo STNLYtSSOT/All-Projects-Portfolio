@@ -2,31 +2,45 @@ import { supabase } from '../supabaseClient';
 
 const DEVICE_ID_STORAGE_KEY = 'quadra_device_id';
 
-/**
- * Fingerprint = hash of (user-agent + a random ID persisted in
- * localStorage). Imperfect — clearing browser storage resets it — but
- * reasonable without a paid fingerprinting service. Combined with IP
- * (checked independently, see checkAndRecordDevice below) per the
- * agreed "check both" requirement.
- */
-export async function getDeviceFingerprint(): Promise<string> {
+async function sha256Hex(text: string): Promise<string> {
+  const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getDeviceId(): string {
   let deviceId = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
   if (!deviceId) {
     deviceId = crypto.randomUUID();
     window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId);
   }
+  return deviceId;
+}
 
-  const raw = `${navigator.userAgent}::${deviceId}`;
-  const encoded = new TextEncoder().encode(raw);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
-  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+/**
+ * Tells which saved devices are this browser. A browser is known by the hash
+ * of a random ID kept in its localStorage, so browser updates and a changing
+ * internet address don't matter. Clearing browser data does reset it.
+ *
+ * Rows saved before this rule hashed the user agent as well, which made every
+ * browser update look like a new device. They still match here through the
+ * user agent stored with them.
+ */
+export async function findThisDevice<T extends { fingerprint: string; user_agent: string | null }>(rows: T[]): Promise<T[]> {
+  const deviceId = getDeviceId();
+  const fingerprint = await sha256Hex(deviceId);
+  const isMatch = await Promise.all(rows.map(async row =>
+    row.fingerprint === fingerprint ||
+    row.fingerprint === await sha256Hex(`${row.user_agent ?? ''}::${deviceId}`)
+  ));
+  return rows.filter((_, i) => isMatch[i]);
 }
 
 /**
  * Public IP lookup via a free third-party service. This is a new
  * external network dependency the app didn't have before — if ipify is
  * unreachable, this fails gracefully (returns null) rather than
- * blocking login; the fingerprint check alone still applies.
+ * blocking login. The address is only shown to the member; it plays no
+ * part in deciding whether a device is new.
  */
 export async function getPublicIpAddress(): Promise<string | null> {
   try {
@@ -65,60 +79,51 @@ export function getBrowserLabel(): string {
 
 export interface DeviceCheckResult {
   isNewDevice: boolean;
-  isNewIp: boolean;
   browserLabel: string;
   ip: string | null;
 }
 
 /**
- * Called after every successful login. Checks fingerprint and IP
- * independently against this user's history, then records/updates
- * this device's row. Returns which checks were "new" so Section K's
- * email trigger can act on it — the actual email send is NOT built
- * here, this section only handles detection and storage.
+ * Called after every successful login. Looks for this browser among the
+ * member's saved devices, then adds or updates its row. The caller sends the
+ * security email when isNewDevice is true.
  */
 export async function checkAndRecordDevice(userId: string): Promise<DeviceCheckResult> {
-  const fingerprint = await getDeviceFingerprint();
-  const ip = await getPublicIpAddress();
   const browserLabel = getBrowserLabel();
-
-  const { data: fingerprintMatch } = await supabase
-    .from('known_devices')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('fingerprint', fingerprint)
-    .limit(1);
-  const isNewDevice = !fingerprintMatch || fingerprintMatch.length === 0;
-
-  // IP history checked across ALL of this user's devices, independent
-  // of which specific device/fingerprint is logging in right now.
-  let isNewIp = false;
-  if (ip) {
-    const { data: ipMatch } = await supabase
+  const [fingerprint, ip, { data: rows, error }] = await Promise.all([
+    sha256Hex(getDeviceId()),
+    getPublicIpAddress(),
+    supabase
       .from('known_devices')
-      .select('id')
+      .select('id, fingerprint, user_agent')
       .eq('user_id', userId)
-      .eq('last_ip_address', ip)
-      .limit(1);
-    isNewIp = !ipMatch || ipMatch.length === 0;
+      .order('last_seen', { ascending: false }),
+  ]);
+  // A failed lookup says nothing about the device. Nothing is saved, so a
+  // device that really is new is still reported at its next sign-in.
+  if (error) throw error;
+
+  const matches = await findThisDevice(rows);
+  const known = matches.find(row => row.fingerprint === fingerprint) ?? matches[0];
+  const details = {
+    fingerprint,
+    browser_label: browserLabel,
+    user_agent: navigator.userAgent,
+    last_ip_address: ip,
+    last_seen: new Date().toISOString(),
+  };
+
+  const { error: saveError } = known
+    ? await supabase.from('known_devices').update(details).eq('id', known.id)
+    : await supabase.from('known_devices').upsert({ user_id: userId, ...details }, { onConflict: 'user_id,fingerprint' });
+  if (saveError) console.error('Saving this device failed (non-fatal):', saveError);
+
+  // Older entries for this same browser, one per past browser update.
+  const duplicates = matches.filter(row => row !== known).map(row => row.id);
+  if (!saveError && duplicates.length > 0) {
+    const { error: cleanupError } = await supabase.from('known_devices').delete().in('id', duplicates);
+    if (cleanupError) console.error('Removing duplicate device entries failed (non-fatal):', cleanupError);
   }
 
-  // Record/update this device's row regardless of outcome.
-  await supabase.from('known_devices').upsert(
-    {
-      user_id: userId,
-      fingerprint,
-      browser_label: browserLabel,
-      user_agent: navigator.userAgent,
-      last_ip_address: ip,
-      last_seen: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,fingerprint' }
-  );
-
-  // TODO (Section K): trigger the new-device security email here when
-  // isNewDevice || isNewIp is true, via the transactional email Edge
-  // Function built in that section. Left as detection-only for now.
-
-  return { isNewDevice, isNewIp, browserLabel, ip };
+  return { isNewDevice: !known, browserLabel, ip };
 }
