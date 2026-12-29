@@ -18,6 +18,21 @@ export interface NotificationPreferences {
   mute_document_deleted: boolean;
   mute_ledger_updated: boolean;
   mute_member_removed: boolean;
+  mute_member_applied: boolean;
+
+  // Per-category emails, read by the deliver-notification function. Its
+  // defaults (rules.ts) must match EMAIL_DEFAULTS below.
+  email_dues_logged: boolean;
+  email_dues_removed: boolean;
+  email_new_message: boolean;
+  email_portfolio_logged: boolean;
+  email_document_uploaded: boolean;
+  email_document_deleted: boolean;
+  email_ledger_updated: boolean;
+  email_member_removed: boolean;
+  email_member_applied: boolean;
+  // Off: actions you take yourself still reach your bell and phone, not your inbox.
+  email_own_actions: boolean;
 }
 
 export interface ProfileFormData {
@@ -32,6 +47,19 @@ export interface ProfileFormData {
   department: string;
 }
 
+const EMAIL_DEFAULTS = {
+  email_dues_logged: true,
+  email_dues_removed: true,
+  email_new_message: true,
+  email_portfolio_logged: false,
+  email_document_uploaded: false,
+  email_document_deleted: false,
+  email_ledger_updated: false,
+  email_member_removed: true,
+  email_member_applied: true,
+  email_own_actions: false,
+};
+
 const DEFAULT_NOTIF_CONFIG: NotificationPreferences = {
   security_alerts: true,
   dues_reminders: true,
@@ -42,6 +70,8 @@ const DEFAULT_NOTIF_CONFIG: NotificationPreferences = {
   mute_document_deleted: false,
   mute_ledger_updated: false,
   mute_member_removed: false,
+  mute_member_applied: false,
+  ...EMAIL_DEFAULTS,
 };
 
 const EMPTY_PROFILE_DATA: ProfileFormData = {

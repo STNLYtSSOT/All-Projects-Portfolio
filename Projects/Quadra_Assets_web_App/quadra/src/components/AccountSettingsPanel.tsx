@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase, isCorrectPassword } from '../supabaseClient';
+import { stopPushOnOtherDevices } from '../lib/push';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import { getContainerBg } from '../lib/theme';
 import { findThisDevice } from '../lib/deviceFingerprint';
@@ -104,6 +105,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
       setIsSigningOutOthers(true);
       const { error } = await supabase.auth.signOut({ scope: 'others' });
       if (error) throw error;
+      await stopPushOnOtherDevices();
       triggerToast('Signed out of all other devices.');
     } catch (err: unknown) {
       console.error('Failed to sign out other devices:', (err as Error).message);

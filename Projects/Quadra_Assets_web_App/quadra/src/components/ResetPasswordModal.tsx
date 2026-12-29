@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { stopPushOnOtherDevices } from '../lib/push';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import LoadingSpinner from './LoadingSpinner';
 
@@ -205,6 +206,8 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
       } catch (emailErr) {
         console.error('Password-change email failed (non-fatal):', emailErr);
       }
+
+      await stopPushOnOtherDevices();
 
       // Global scope: a password reset should also end any other live sessions.
       await supabase.auth.signOut({ scope: 'global' });

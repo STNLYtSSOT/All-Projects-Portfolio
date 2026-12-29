@@ -65,8 +65,18 @@ export function useNotifications() {
     };
     init();
 
+    // A phone pauses the live connection in the background, so catch up
+    // whenever the app comes back to the front.
+    const onVisible = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user && !cancelled) await fetchNotifications(session.user.id);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
       if (channel) supabase.removeChannel(channel);
     };
   }, [fetchNotifications]);
