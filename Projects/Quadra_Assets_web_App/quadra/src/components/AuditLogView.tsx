@@ -26,6 +26,7 @@ const ACTION_LABELS: Record<string, string> = {
   dues_corrected: 'Dues Corrected',
   portfolio_logged: 'Portfolio Logged',
   portfolio_valued: 'Investment Value Updated',
+  investment_auto_price: 'Automatic Price Changed',
   investment_sold: 'Investment Sold',
   investment_lost: 'Investment Lost',
   investment_sale_undone: 'Investment Sale Undone',
@@ -243,6 +244,12 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
         ],
       };
     }
+
+    case 'investment_auto_price':
+      return {
+        summary: details.to ? `Follows the Ghana Stock Exchange price of ${humanizeValue(details.to)}` : 'Automatic price turned off',
+        fields: details.from ? [['Previous code', humanizeValue(details.from)]] : [],
+      };
 
     case 'investment_sold':
     case 'investment_lost':

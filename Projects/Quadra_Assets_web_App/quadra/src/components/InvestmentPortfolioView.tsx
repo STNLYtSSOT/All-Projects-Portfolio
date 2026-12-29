@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import UpdateValueModal from './UpdateValueModal';
+import AutoPriceModal from './AutoPriceModal';
 import RecordSaleModal from './RecordSaleModal';
 import InvestmentEntryModal, { type InvestmentEntryAction } from './InvestmentEntryModal';
 import ViewSkeleton from './ViewSkeleton';
@@ -28,6 +29,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const [selling, setSelling] = useState<Position | null>(null);
   const [entryAction, setEntryAction] = useState<InvestmentEntryAction | null>(null);
   const [valuing, setValuing] = useState<Position | null>(null);
+  const [autoPricing, setAutoPricing] = useState<Position | null>(null);
   const [refreshToggle, setRefreshToggle] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -40,6 +42,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const [currentValuation, setCurrentValuation] = useState('');
   const [purchasedOn, setPurchasedOn] = useState('');
   const [units, setUnits] = useState('');
+  const [ticker, setTicker] = useState('');
 
   // Only the finance team adds positions or updates values; the database enforces the same rule.
   const canManagePositions = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
@@ -75,6 +78,8 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
     const parsedInvested = parseFloat(investedAmount);
     const parsedValuation = parseFloat(currentValuation);
     if (!vehicleName.trim() || !(parsedInvested > 0) || !(parsedValuation >= 0)) return;
+    // An automatic price needs the number of shares and a price in cedis.
+    const canAutoPrice = assetClass === 'Equities' && inputCurrency === 'GHS' && Number(units) > 0;
     try {
       setIsSaving(true);
       const { data: { user } } = await supabase.auth.getUser();
@@ -82,10 +87,11 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
       const { error } = await supabase.from('investment_portfolios').insert({
         vehicle_name: vehicleName.trim(), asset_class: assetClass, invested_base_currency: inputCurrency, input_invested_amount: parsedInvested,
         input_current_valuation: parsedValuation, invested_amount_ghs: parsedInvested * currentRate, current_valuation_ghs: parsedValuation * currentRate,
-        fx_rate_used: currentRate, purchased_on: purchasedOn, units: units.trim() === '' ? null : Number(units), logged_by: user?.id || null
+        fx_rate_used: currentRate, purchased_on: purchasedOn, units: units.trim() === '' ? null : Number(units),
+        ticker: canAutoPrice ? ticker.trim().toUpperCase() || null : null, logged_by: user?.id || null
       });
       if (error) throw error;
-      setVehicleName(''); setInvestedAmount(''); setCurrentValuation(''); setPurchasedOn(''); setUnits(''); setShowAddForm(false); setRefreshToggle(prev => prev + 1);
+      setVehicleName(''); setInvestedAmount(''); setCurrentValuation(''); setPurchasedOn(''); setUnits(''); setTicker(''); setShowAddForm(false); setRefreshToggle(prev => prev + 1);
     } catch (err) {
       console.error('Asset position log failure:', err);
       triggerToast('This position could not be saved. Please try again.', 5000);
@@ -103,11 +109,13 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const heldItems = portfolioItems.filter(item => !item.closed_on);
   const signed = (ghsValue: number) => `${ghsValue > 0 ? '+' : ghsValue < 0 ? '-' : ''}${formatCurrency(Math.abs(ghsValue))}`;
 
-  const valuedOn = (item: Position) =>
-    `As of ${new Date(item.valued_at ?? item.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const valuedOn = (item: Position) => item.price_date
+    ? `${formatCurrencyShared(Number(item.unit_price), 'GHS')} a share, ${formatDateKey(item.price_date)}`
+    : `As of ${new Date(item.valued_at ?? item.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   const describe = (item: Position) => [
     item.units != null && `${Number(item.units).toLocaleString()} shares`,
     item.purchased_on && `bought ${formatDateKey(item.purchased_on)}`,
+    item.ticker && `automatic price (${item.ticker})`,
   ].filter(Boolean).join(', ');
   const actionStyle = 'text-2xs font-bold text-indigo-500 hover:underline cursor-pointer whitespace-nowrap';
   const renderActions = (item: Position) => {
@@ -116,6 +124,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
     return (
       <div className="flex flex-wrap justify-end gap-x-3 gap-y-1">
         <button type="button" onClick={() => setValuing(item)} aria-label={`Update the value of ${item.vehicle_name}`} className={actionStyle}>Update value</button>
+        {(item.ticker || (item.asset_class === 'Equities' && item.invested_base_currency === 'GHS')) && <button type="button" onClick={() => setAutoPricing(item)} aria-label={`Automatic price for ${item.vehicle_name}`} className={actionStyle}>Auto price</button>}
         <button type="button" onClick={() => setSelling(item)} aria-label={`Record ${item.vehicle_name} as sold or lost`} className={actionStyle}>Sold or lost</button>
         {!hasSales && <button type="button" onClick={() => setEntryAction({ mode: 'correct', position: item })} aria-label={`Correct ${item.vehicle_name}`} className={actionStyle}>Correct</button>}
         {!hasSales && <button type="button" onClick={() => setEntryAction({ mode: 'remove', position: item })} aria-label={`Remove ${item.vehicle_name}`} className={`${actionStyle} text-rose-500!`}>Remove</button>}
@@ -123,7 +132,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
     );
   };
   const closeAndRefresh = (message: string) => {
-    setValuing(null); setSelling(null); setEntryAction(null);
+    setValuing(null); setAutoPricing(null); setSelling(null); setEntryAction(null);
     triggerToast(message);
     setRefreshToggle(prev => prev + 1);
   };
@@ -169,7 +178,14 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
               <select value={inputCurrency} onChange={(e) => setInputCurrency(e.target.value as CurrencyCode)} className={inputStyle}>
                 <option value="GHS">GHS (₵)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option>
               </select></label>
+            {assetClass === 'Equities' && inputCurrency === 'GHS' && (
+              <label className="block space-y-1"><span className={labelStyle}>Ghana Stock Exchange code (optional)</span>
+                <input type="text" placeholder="e.g. MTNGH" value={ticker} onChange={(e) => setTicker(e.target.value)} maxLength={12} pattern="\s*[A-Za-z0-9\-]{2,12}\s*" title="2 to 12 letters or numbers" className={inputStyle} /></label>
+            )}
           </div>
+          {assetClass === 'Equities' && inputCurrency === 'GHS' && ticker.trim() !== '' && (
+            <p className="text-2xs text-slate-500">{Number(units) > 0 ? 'The value will follow the closing price each trading day.' : 'Enter the number of shares too, so the value can follow the closing price.'}</p>
+          )}
           <p className="text-2xs text-slate-500">
             {inputCurrency === 'GHS' ? 'If it was sold or lost since, add it first, then choose "Sold or lost" beside it.'
               : `Converted at today's rate: 1 ${inputCurrency} = ${formatCurrencyShared(getRate(inputCurrency), 'GHS')}. For an older purchase paid in cedis, enter the cedis instead.`}
@@ -290,6 +306,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
       )}
       {selling && <RecordSaleModal position={selling} isDarkMode={isDarkMode} onClose={() => setSelling(null)} onSaved={closeAndRefresh} />}
       {entryAction && <InvestmentEntryModal action={entryAction} isDarkMode={isDarkMode} onClose={() => setEntryAction(null)} onSaved={closeAndRefresh} />}
+      {autoPricing && <AutoPriceModal position={autoPricing} isDarkMode={isDarkMode} onClose={() => setAutoPricing(null)} onSaved={closeAndRefresh} />}
       {valuing && (
         <UpdateValueModal
           position={valuing} isDarkMode={isDarkMode}

@@ -19,6 +19,11 @@ export interface Position {
   closed_on?: string | null;
   created_at: string;
   valued_at?: string | null;
+  /** Ghana Stock Exchange code. Set when the price updates by itself. */
+  ticker?: string | null;
+  unit_price?: number | null;
+  price_date?: string | null;
+  price_source?: string | null;
 }
 
 export interface Sale {
