@@ -84,6 +84,8 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
             .eq('id', n.related_id)
             .maybeSingle();
           if (data?.entry_type === 'liabilities') return { tab: 'assets-liabilities' };
+          // A removed entry can no longer be looked up, but its message says which it was.
+          if (!data && n.message.startsWith('A liability ')) return { tab: 'assets-liabilities' };
         }
         return { tab: 'assets-capital' };
       }

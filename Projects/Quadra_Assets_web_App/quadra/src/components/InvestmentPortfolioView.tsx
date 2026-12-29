@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
+import UpdateValueModal from './UpdateValueModal';
 import ViewSkeleton from './ViewSkeleton';
 import LoadError from './LoadError';
 import Toast from './Toast';
@@ -25,12 +26,14 @@ interface PortfolioVehicleItem {
   invested_amount_ghs: number;
   current_valuation_ghs: number;
   created_at: string;
+  valued_at?: string | null;
 }
 
 export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: PortfolioProps) {
   const [portfolioItems, setPortfolioItems] = useState<PortfolioVehicleItem[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [valuing, setValuing] = useState<PortfolioVehicleItem | null>(null);
   const [refreshToggle, setRefreshToggle] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -42,8 +45,8 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const [investedAmount, setInvestedAmount] = useState('');
   const [currentValuation, setCurrentValuation] = useState('');
 
-  // Only the finance team adds positions; the database enforces the same rule.
-  const canAddPositions = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
+  // Only the finance team adds positions or updates values; the database enforces the same rule.
+  const canManagePositions = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
 
   // Strict Light/Dark Mode Fixes
   const containerBg = getContainerBg(isDarkMode);
@@ -98,6 +101,12 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const netYieldGhs = netWorthGhs - netInvestedGhs;
   //const growthPercentage = netInvestedGhs > 0 ? ((netWorthGhs - netInvestedGhs) / netInvestedGhs) * 100 : 0;
 
+  const valuedOn = (item: PortfolioVehicleItem) =>
+    `As of ${new Date(item.valued_at ?? item.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const renderUpdateButton = (item: PortfolioVehicleItem) => (
+    <button type="button" onClick={() => setValuing(item)} aria-label={`Update the value of ${item.vehicle_name}`} className="text-2xs font-bold text-indigo-500 hover:underline cursor-pointer">Update value</button>
+  );
+
   if (isLoading) return <ViewSkeleton label="Loading investments" />;
 
   return (
@@ -110,13 +119,13 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
         <div className="flex items-center gap-2 self-start xl:self-center">
           <CurrencySwitcher isDarkMode={isDarkMode} value={activeCurrency} onChange={setActiveCurrency} />
           
-          {canAddPositions && (
+          {canManagePositions && (
             <button onClick={() => setShowAddForm(!showAddForm)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer">{showAddForm ? 'Cancel' : '+ Add position'}</button>
           )}
         </div>
       </div>
 
-      {showAddForm && canAddPositions && (
+      {showAddForm && canManagePositions && (
         <form onSubmit={handleLogAssetPosition} className={`p-5 rounded-2xl border space-y-4 max-w-3xl ${containerBg}`}>
           <h3 className="text-base font-bold">Add a position</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
@@ -168,6 +177,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
               <th className="pb-3">Invested</th>
               <th className="pb-3">Valuation</th>
               <th className="pb-3 pr-1 text-right">Yield</th>
+              {canManagePositions && <th className="pb-3 pr-1"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
           <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-200'}`}>
@@ -179,8 +189,9 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
                   <td className={`py-3.5 pl-1 font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{row.vehicle_name}</td>
                   <td className="py-3.5"><span className={`px-2 py-0.5 rounded-md text-2xs font-medium ${itemBg} ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{row.asset_class}</span></td>
                   <td className="py-3.5 text-slate-500">{formatCurrency(row.invested_amount_ghs)}</td>
-                  <td className={`py-3.5 font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrency(row.current_valuation_ghs)}</td>
+                  <td className={`py-3.5 font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrency(row.current_valuation_ghs)}<span className="block text-2xs font-normal text-slate-500">{valuedOn(row)}</span></td>
                   <td className={`py-3.5 pr-1 text-right font-bold ${itemYieldGhs >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{itemYieldGhs >= 0 ? '+' : ''}{itemRoi.toFixed(1)}%</td>
+                  {canManagePositions && <td className="py-3.5 pr-1 text-right">{renderUpdateButton(row)}</td>}
                 </tr>
               );
             })}
@@ -210,13 +221,22 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
                   <div>
                     <p className="text-slate-500">Valuation</p>
                     <p className={`font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{formatCurrency(row.current_valuation_ghs)}</p>
+                    <p className="text-slate-500">{valuedOn(row)}</p>
                   </div>
                 </div>
+                {canManagePositions && <div className="text-right">{renderUpdateButton(row)}</div>}
               </div>
             );
           })}
         </div>
       </div>
+      {valuing && (
+        <UpdateValueModal
+          position={valuing} isDarkMode={isDarkMode}
+          onClose={() => setValuing(null)}
+          onSaved={message => { setValuing(null); triggerToast(message); setRefreshToggle(prev => prev + 1); }}
+        />
+      )}
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );
