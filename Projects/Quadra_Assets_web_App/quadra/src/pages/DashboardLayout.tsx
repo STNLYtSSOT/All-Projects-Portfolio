@@ -16,7 +16,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import StaffWaitingRoom from '../components/StaffWaitingRoom';
 import NotificationBell from '../components/NotificationBell';
-import PushPrompt from '../components/PushPrompt';
+import DashboardPrompts from '../components/DashboardPrompts';
 import { renewPush, stopPushOnThisDevice } from '../lib/push';
 import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
@@ -518,7 +518,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <PushPrompt triggerToast={triggerToast} />}
+        {activeTab === 'dashboard' && <DashboardPrompts triggerToast={triggerToast} />}
         {activeTab === 'dashboard' && !isStaff && <MemberOverview isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToDues={() => navigateTo({ tab: 'trans-dues' })} />}
         {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
         {/* key remounts the view when a notification opens a specific conversation */}
