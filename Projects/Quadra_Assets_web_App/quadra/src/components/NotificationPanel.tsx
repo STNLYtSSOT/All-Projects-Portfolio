@@ -17,6 +17,7 @@ const CATEGORY_META: Record<string, { icon: IconName; color: string; action: str
   dues_logged: { icon: 'card', color: 'text-emerald-400', action: 'View dues' },
   dues_removed: { icon: 'undo', color: 'text-amber-400', action: 'View dues' },
   portfolio_logged: { icon: 'trend', color: 'text-sky-400', action: 'View portfolio' },
+  price_alert: { icon: 'trend', color: 'text-amber-400', action: 'View portfolio' },
   document_uploaded: { icon: 'document', color: 'text-indigo-400', action: 'View document' },
   document_deleted: { icon: 'trash', color: 'text-rose-400', action: 'View archive' },
   ledger_updated: { icon: 'bars', color: 'text-sky-400', action: 'View ledger' },

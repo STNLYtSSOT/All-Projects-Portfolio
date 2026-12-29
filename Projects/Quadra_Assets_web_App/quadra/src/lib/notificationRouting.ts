@@ -42,6 +42,7 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
         return { tab: 'trans-dues' };
 
       case 'portfolio_logged':
+      case 'price_alert':
         return { tab: 'trans-portfolio' };
 
       case 'document_uploaded': {
