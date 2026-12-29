@@ -1,7 +1,12 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
+import { capitalKind, liabilityKind } from '../lib/financialPosition';
 import CurrencySwitcher from './CurrencySwitcher';
+import LoadError from './LoadError';
+import ViewSkeleton from './ViewSkeleton';
+import Toast from './Toast';
+import { useToast } from './useToast';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface CapitalLiabilitiesProps {
@@ -23,13 +28,16 @@ interface LedgerItem {
   status: 'Completed' | 'Pending';
 }
 
-    export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: CapitalLiabilitiesProps) {
+export default function CapitalLiabilitiesView({ type, isDarkMode, activeCurrency, setActiveCurrency, permissionTier }: CapitalLiabilitiesProps) {
   // Only the finance team adds entries; the database enforces the same rule.
   const canAddEntries = permissionTier === 'Admin' || permissionTier === 'Financial Analyst';
   const [ledgerEntries, setLedgerEntries] = useState<LedgerItem[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [refreshCounter, setRefreshCounter] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const { showToast, toastMessage, triggerToast } = useToast();
 
 
   // New log data collection field captures
@@ -53,9 +61,14 @@ interface LedgerItem {
           .select('*')
           .eq('entry_type', type)
           .order('created_at', { ascending: false });
-        if (data && !error) setLedgerEntries(data);
+        if (error) throw error;
+        setLedgerEntries(data);
+        setHasLoadError(false);
       } catch (err) {
         console.error('Ledger extraction procedure failed:', err);
+        setHasLoadError(true);
+      } finally {
+        setIsLoading(false);
       }
     };
 
@@ -103,7 +116,7 @@ interface LedgerItem {
       setRefreshCounter(prev => prev + 1);
     } catch (err: unknown) {
       console.error('Failed processing institutional entry logs transaction:', err instanceof Error ? err.message : 'Unknown error');
-      alert('Error updating transaction ledger records.');
+      triggerToast('This entry could not be saved. Please try again.', 5000);
     } finally {
       setIsSaving(false);
     }
@@ -138,39 +151,32 @@ interface LedgerItem {
     URL.revokeObjectURL(url);
   };
 
-  // Automated mathematical aggregation blocks running across your active database categories
-  const aggregateCategorySum = (targetCategoryKeyword: string) => {
-    const totalGhs = ledgerEntries
-      .filter(item => item.category.toLowerCase().includes(targetCategoryKeyword.toLowerCase()))
-      .reduce((sum, currentItem) => sum + Number(currentItem.amount_in_ghs), 0);
-    return totalGhs;
-  };
+  // Sorted the same way as the Balance sheet, so the two always agree.
+  const sumOfKind = (kind: string) => ledgerEntries
+    .filter(item => (type === 'capital' ? capitalKind(item.category) : liabilityKind(item.category)) === kind)
+    .reduce((sum, item) => sum + Number(item.amount_in_ghs), 0);
 
-  const getDynamicMetricSummaries = () => {
-    if (type === 'capital') {
-      const paidInGhs = aggregateCategorySum('capital');
-      const earningsGhs = aggregateCategorySum('earnings');
-      const injectionGhs = aggregateCategorySum('shareholder');
-      const grandTotalGhs = paidInGhs + earningsGhs + injectionGhs || 1; // Prevents division by zero errors
-      return [
-        { name: 'Total Paid-in Capital', value: formatValue(paidInGhs), percentage: `${Math.round((paidInGhs / grandTotalGhs) * 100)}% of pool`, progress: Math.round((paidInGhs / grandTotalGhs) * 100), color: 'bg-emerald-500' },
-        { name: 'Retained Earnings', value: formatValue(earningsGhs), percentage: `${Math.round((earningsGhs / grandTotalGhs) * 100)}% of pool`, progress: Math.round((earningsGhs / grandTotalGhs) * 100), color: 'bg-indigo-500' },
-        { name: 'Shareholder Injections', value: formatValue(injectionGhs), percentage: `${Math.round((injectionGhs / grandTotalGhs) * 100)}% of pool`, progress: Math.round((injectionGhs / grandTotalGhs) * 100), color: 'bg-sky-500' },
+  const cards = type === 'capital'
+    ? [
+        { name: 'Paid-in Capital', kind: 'paidIn', color: 'bg-emerald-500' },
+        { name: 'Retained Earnings', kind: 'retained', color: 'bg-indigo-500' },
+        { name: 'Shareholder Funding', kind: 'shareholder', color: 'bg-sky-500' },
+        { name: 'Other Capital', kind: 'other', color: 'bg-slate-400' },
+      ]
+    : [
+        { name: 'Bank Loans', kind: 'loans', color: 'bg-amber-500' },
+        { name: 'Accounts Payable', kind: 'payables', color: 'bg-rose-500' },
+        { name: 'Accrued Expenses', kind: 'accrued', color: 'bg-orange-500' },
+        { name: 'Other Liabilities', kind: 'other', color: 'bg-slate-400' },
       ];
-    } else {
-      const bankDebtGhs = aggregateCategorySum('debt');
-      const payablesGhs = aggregateCategorySum('payable');
-      const accruedGhs = aggregateCategorySum('accrued');
-      const grandTotalGhs = bankDebtGhs + payablesGhs + accruedGhs || 1;
-      return [
-        { name: 'Long-term Bank Loans', value: formatValue(bankDebtGhs), percentage: `${Math.round((bankDebtGhs / grandTotalGhs) * 100)}% of debt`, progress: Math.round((bankDebtGhs / grandTotalGhs) * 100), color: 'bg-amber-500' },
-        { name: 'Accounts Payable', value: formatValue(payablesGhs), percentage: `${Math.round((payablesGhs / grandTotalGhs) * 100)}% of debt`, progress: Math.round((payablesGhs / grandTotalGhs) * 100), color: 'bg-rose-500' },
-        { name: 'Accrued Expenses', value: formatValue(accruedGhs), percentage: `${Math.round((accruedGhs / grandTotalGhs) * 100)}% of debt`, progress: Math.round((accruedGhs / grandTotalGhs) * 100), color: 'bg-orange-500' },
-      ];
-    }
-  };
-
-  const currentStats = getDynamicMetricSummaries();
+  const totalGhs = ledgerEntries.reduce((sum, item) => sum + Number(item.amount_in_ghs), 0);
+  const currentStats = cards
+    .map(card => ({ ...card, amount: sumOfKind(card.kind) }))
+    .filter(card => card.kind !== 'other' || card.amount !== 0)
+    .map(card => {
+      const progress = totalGhs > 0 ? Math.round((card.amount / totalGhs) * 100) : 0;
+      return { name: card.name, value: formatValue(card.amount), percentage: `${progress}% of ${type === 'capital' ? 'capital' : 'liabilities'}`, progress, color: card.color };
+    });
   const pageHeaderInfo = type === 'capital' 
     ? { title: 'Capital', subtitle: 'Initial funding, retained earnings and shareholder injections.', categoryLabel: 'e.g., Paid-in Capital, Ret Earnings, Shareholder' }
     : { title: 'Liabilities', subtitle: 'Bank debt, accounts payable and accrued expenses.', categoryLabel: 'e.g., Bank Debt, Accounts Payable, Accrued Exp' };
@@ -178,7 +184,9 @@ interface LedgerItem {
 
     
 
-      return (
+  if (isLoading) return <ViewSkeleton label={`Loading ${type}`} />;
+
+  return (
     <div className="space-y-6 text-left animate-fade-in">
       
       {/* Top Header Block incorporating responsive live currency action toggles */}
@@ -218,7 +226,7 @@ interface LedgerItem {
       )}
 
       {/* Metric Summaries Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {!hasLoadError && <div className={`grid grid-cols-1 gap-4 ${currentStats.length > 3 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'}`}>
         {currentStats.map((stat, idx) => (
           <div key={idx} className={`p-5 rounded-2xl border ${containerBg}`}>
             <p className="text-xs font-medium text-slate-400">{stat.name}</p>
@@ -231,17 +239,23 @@ interface LedgerItem {
             </div>
           </div>
         ))}
-      </div>
+      </div>}
 
-            {/* Ledger History Breakdown Table Block Container */}
+      {/* Ledger History Breakdown Table Block Container */}
       <div className={`p-6 rounded-2xl border overflow-hidden ${containerBg}`}>
         <div className="flex items-center justify-between mb-4">
           <h3 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Entries</h3>
-          <button onClick={handleExportCsv} disabled={ledgerEntries.length === 0} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">Export CSV</button>
+          <button onClick={handleExportCsv} disabled={ledgerEntries.length === 0 || hasLoadError} className="text-xs font-semibold text-indigo-500 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">Export CSV</button>
         </div>
 
+        {hasLoadError ? (
+          <LoadError message="The entries could not be loaded." onRetry={() => setRefreshCounter(prev => prev + 1)} />
+        ) : ledgerEntries.length === 0 && (
+          <p className="text-xs text-slate-500 text-center py-6">No entries yet.</p>
+        )}
+
         {/* Desktop View Table Interface Layout */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className={ledgerEntries.length === 0 || hasLoadError ? 'hidden' : 'hidden md:block overflow-x-auto'}>
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -276,7 +290,7 @@ interface LedgerItem {
         </div>
         
         {/* Mobile View Stacked Blocks List Layout Container */}
-        <div className="block md:hidden space-y-3">
+        <div className={hasLoadError ? 'hidden' : 'block md:hidden space-y-3'}>
           {ledgerEntries.map((row) => (
             <div key={row.id} className={`p-4 rounded-xl border flex flex-col gap-2 ${isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
               <div className="flex items-center justify-between text-2xs">
@@ -297,6 +311,7 @@ interface LedgerItem {
         </div>
 
       </div>
+      {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );
 }

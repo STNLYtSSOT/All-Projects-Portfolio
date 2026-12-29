@@ -23,14 +23,14 @@ type CapitalKind = 'paidIn' | 'retained' | 'shareholder' | 'other';
 
 // Categories are typed by hand, so each entry goes to the first match and is
 // counted exactly once.
-const liabilityKind = (category: string): LiabilityKind => {
+export const liabilityKind = (category: string): LiabilityKind => {
   if (/accrued|interest/i.test(category)) return 'accrued';
   if (/debt|loan|borrow|notes? payable/i.test(category)) return 'loans';
   if (/payable/i.test(category)) return 'payables';
   return 'other';
 };
 
-const capitalKind = (category: string): CapitalKind => {
+export const capitalKind = (category: string): CapitalKind => {
   if (/shareholder/i.test(category)) return 'shareholder';
   if (/earnings/i.test(category)) return 'retained';
   if (/capital/i.test(category)) return 'paidIn';

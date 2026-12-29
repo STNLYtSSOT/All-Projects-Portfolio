@@ -3,6 +3,9 @@ import { supabase } from '../supabaseClient';
 import { type CurrencyCode, getRate, formatCurrency as formatCurrencyShared } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import ViewSkeleton from './ViewSkeleton';
+import LoadError from './LoadError';
+import Toast from './Toast';
+import { useToast } from './useToast';
 import { getContainerBg, getCompactInputStyle } from '../lib/theme';
 
 interface PortfolioProps {
@@ -30,6 +33,8 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   const [isSaving, setIsSaving] = useState(false);
   const [refreshToggle, setRefreshToggle] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const { showToast, toastMessage, triggerToast } = useToast();
 
   const [vehicleName, setVehicleName] = useState('');
   const [assetClass, setAssetClass] = useState<'Equities' | 'Fixed Income' | 'Real Estate' | 'Cash Reserve'>('Equities');
@@ -48,11 +53,13 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
   useEffect(() => {
     const downloadPortfolioPools = async () => {
       try {
-        setIsLoading(true);
         const { data, error } = await supabase.from('investment_portfolios').select('*').order('created_at', { ascending: false });
-        if (data && !error) setPortfolioItems(data);
+        if (error) throw error;
+        setPortfolioItems(data);
+        setHasLoadError(false);
       } catch (err) {
         console.error('Failed querying live corporate asset holdings:', err);
+        setHasLoadError(true);
       } finally {
         setIsLoading(false);
       }
@@ -78,6 +85,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
       setVehicleName(''); setInvestedAmount(''); setCurrentValuation(''); setShowAddForm(false); setRefreshToggle(prev => prev + 1);
     } catch (err) {
       console.error('Asset position log failure:', err);
+      triggerToast('This position could not be saved. Please try again.', 5000);
     } finally {
       setIsSaving(false);
     }
@@ -130,7 +138,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
       )}
 
       {/* Analytics Highlights Grid Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {!hasLoadError && <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           { title: 'Current value', value: formatCurrency(netWorthGhs) },
           { title: 'Invested', value: formatCurrency(netInvestedGhs) },
@@ -141,12 +149,17 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
             <p className={`font-display text-2xl font-bold tracking-tight mt-2 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{m.value}</p>
           </div>
         ))}
-      </div>
-      
+      </div>}
+
       {/* Table Section */}
       <div className={`p-6 rounded-2xl border overflow-x-auto ${containerBg}`}>
         <h3 className={`text-base font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Holdings</h3>
-        <div className="hidden md:block">
+        {hasLoadError ? (
+          <LoadError message="The investments could not be loaded." onRetry={() => setRefreshToggle(prev => prev + 1)} />
+        ) : portfolioItems.length === 0 && (
+          <p className="text-xs text-slate-500 text-center py-6">No positions logged yet.</p>
+        )}
+        <div className={portfolioItems.length === 0 || hasLoadError ? 'hidden' : 'hidden md:block'}>
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -176,10 +189,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
         </div>
 
         {/* Phone cards: the table above is hidden below the md breakpoint. */}
-        <div className="md:hidden space-y-3">
-          {portfolioItems.length === 0 && (
-            <p className="text-xs text-slate-500 text-center py-6">No positions logged yet.</p>
-          )}
+        <div className={hasLoadError ? 'hidden' : 'md:hidden space-y-3'}>
           {portfolioItems.map((row) => {
             const itemYieldGhs = row.current_valuation_ghs - row.invested_amount_ghs;
             const itemRoi = row.invested_amount_ghs > 0 ? (itemYieldGhs / row.invested_amount_ghs) * 100 : 0;
@@ -207,6 +217,7 @@ export default function InvestmentPortfolioView({ isDarkMode, activeCurrency, se
           })}
         </div>
       </div>
+      {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
     </div>
   );
 }

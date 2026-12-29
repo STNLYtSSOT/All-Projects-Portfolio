@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { readInvokeError } from '../lib/functionError';
 import LoadingSpinner from './LoadingSpinner';
 import Toast from './Toast';
+import LoadError from './LoadError';
 import { useToast } from './useToast';
 import { getContainerBg, getBadgeBg, getCompactInputStyle, getModalOverlayBg, getModalBoxBg } from '../lib/theme';
 
@@ -37,12 +38,20 @@ const DOCUMENT_COLUMNS =
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' });
 
+/** The document's title as a file name, with its own extension. */
+const downloadName = (item: DocumentItem) => {
+  const extension = `.${item.file_extension.toLowerCase()}`;
+  const title = item.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'document';
+  return title.toLowerCase().endsWith(extension) ? title : `${title}${extension}`;
+};
+
 export default function LogsView({ type, isDarkMode, permissionTier, initialShowArchive = false }: LogsViewProps) {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [archived, setArchived] = useState<DocumentItem[]>([]);
   const [view, setView] = useState<'live' | 'archive'>(initialShowArchive ? 'archive' : 'live');
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [showUploadForm, setShowUploadForm] = useState(false);
@@ -119,18 +128,20 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
         ]);
 
         if (liveRes.error) throw liveRes.error;
+        if (archiveRes.error) throw archiveRes.error;
         setDocuments((liveRes.data || []) as DocumentItem[]);
-        setArchived(archiveRes.error ? [] : ((archiveRes.data || []) as DocumentItem[]));
+        setArchived((archiveRes.data || []) as DocumentItem[]);
+        setHasLoadError(false);
       } catch (err) {
         console.error('Failed reading documents collection logs:', err);
-        triggerToast('Could not load documents. If this persists, confirm the documents migration (06) has been run.', 5000);
+        setHasLoadError(true);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchDocuments();
-  }, [type, refreshCounter, triggerToast]);
+  }, [type, refreshCounter]);
 
   const refresh = () => setRefreshCounter(prev => prev + 1);
 
@@ -183,7 +194,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
       triggerToast('Document uploaded successfully.');
     } catch (err: unknown) {
       console.error('Critical multi-device document processing failed:', err instanceof Error ? err.message : 'Unknown error');
-      triggerToast('Upload procedure encountered configuration errors.', 4000);
+      triggerToast('The document could not be uploaded. Please try again.', 4000);
     } finally {
       setIsUploading(false);
     }
@@ -200,10 +211,15 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
       // corporate-vault is private, so generate a short-lived signed URL (5 minutes).
       const { data, error } = await supabase.storage
         .from('corporate-vault')
-        .createSignedUrl(item.storage_path, 300);
+        .createSignedUrl(item.storage_path, 300, { download: downloadName(item) });
       if (error || !data?.signedUrl) throw error || new Error('Could not generate a download link.');
 
-      window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      // Not window.open: iPhones block a new tab that opens after a wait.
+      const link = document.createElement('a');
+      link.href = data.signedUrl;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     } catch (err) {
       console.error('Failed generating signed download URL:', err);
       triggerToast('Could not generate a download link for this document.', 4000);
@@ -462,7 +478,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
             onClick={() => { setView(inArchiveView ? 'live' : 'archive'); setShowUploadForm(false); }}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
           >
-            {inArchiveView ? '← Back to documents' : `Archive (${archived.length})`}
+            {inArchiveView ? '← Back to documents' : hasLoadError ? 'Archive' : `Archive (${archived.length})`}
           </button>
           {!inArchiveView && (
             <button
@@ -485,7 +501,7 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <input type="file" accept=".pdf,.docx,.jpeg,.jpg,.png,.zip,.xlsx,.pptx" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} className="text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-600/10 file:text-indigo-400 hover:file:bg-indigo-600/20 file:cursor-pointer min-w-0" required />
             <button type="submit" disabled={isUploading} className="sm:ml-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-xs transition-colors cursor-pointer">
-              {isUploading ? 'Transferring...' : 'Execute Upload'}
+              {isUploading ? 'Uploading...' : 'Upload'}
             </button>
           </div>
         </form>
@@ -500,13 +516,15 @@ export default function LogsView({ type, isDarkMode, permissionTier, initialShow
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {(inArchiveView ? archived : documents).length > 0
+        {hasLoadError
+          ? <div className="md:col-span-2"><LoadError message="The documents could not be loaded." onRetry={refresh} /></div>
+          : (inArchiveView ? archived : documents).length > 0
           ? (inArchiveView ? archived : documents).map((item) => renderCard(item, inArchiveView))
           : (
             <div className="md:col-span-2 text-center py-12 text-slate-500 text-xs">
               {inArchiveView
                 ? 'Nothing in the archive.'
-                : 'No dynamic workspace files uploaded inside this vault subcategory yet.'}
+                : 'No documents uploaded here yet.'}
             </div>
           )}
       </div>
