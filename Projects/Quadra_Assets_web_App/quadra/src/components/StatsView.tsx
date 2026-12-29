@@ -13,6 +13,7 @@ const INVESTMENT_SERIES: ChartSeries[] = [
   { key: 'Equities', label: 'Equities', fill: 'bg-indigo-500' },
   { key: 'Fixed Income', label: 'Fixed income', fill: 'bg-cyan-600' },
   { key: 'Real Estate', label: 'Real estate', fill: 'bg-amber-600' },
+  { key: 'Forex', label: 'Forex', fill: 'bg-rose-500' },
   { key: 'Cash Reserve', label: 'Cash reserve', fill: 'bg-slate-400' },
 ];
 const OTHER_INVESTMENTS: ChartSeries = { key: 'Other', label: 'Other', fill: 'bg-slate-500' };
@@ -23,7 +24,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   const [hasLoadError, setHasLoadError] = useState(false);
 
   // Core accumulated financial states tracking normalized Ghana Cedis (GHS)
-  const [position, setPosition] = useState(() => getFinancialPosition([], [], null));
+  const [position, setPosition] = useState(() => getFinancialPosition([], [], null, []));
   const [duesCompliance, setDuesCompliance] = useState(100); // Share of dues owed so far that has been paid
 
   interface AssetAllocationSlice { category: string; assetClass: string; exposurePercent: number; valuationGhs: number }
@@ -60,13 +61,16 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         if (monthlyError) throw monthlyError;
 
         // C. Extract investments values
-        const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('asset_class, invested_amount_ghs, current_valuation_ghs, created_at');
+        const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('id, asset_class, invested_amount_ghs, current_valuation_ghs, created_at, purchased_on');
         if (portfolioError) throw portfolioError;
         const activePortfolio = portfolio || [];
+        const { data: salesData, error: salesError } = await supabase.from('investment_sales').select('investment_id, proceeds_ghs, cost_ghs');
+        if (salesError) throw salesError;
+        const sales = salesData || [];
         
         const valuationGhs = activePortfolio.reduce((s, i) => s + Number(i.current_valuation_ghs), 0);
 
-        setPosition(getFinancialPosition(ledgers || [], activePortfolio, duesTotals));
+        setPosition(getFinancialPosition(ledgers || [], activePortfolio, duesTotals, sales));
 
         // Real per-asset-class allocation breakdown, replacing what were
         // previously 3 hardcoded percentages (Treasury Bonds, Real
@@ -76,6 +80,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           'Equities': 'Growth Equities',
           'Fixed Income': 'Treasury Bonds',
           'Real Estate': 'Real Estate / REITs',
+          'Forex': 'Forex',
           'Cash Reserve': 'Cash Liquidity',
         };
         const classTotals: Record<string, number> = {};
@@ -89,17 +94,18 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           valuationGhs: classTotals[assetClass] || 0,
           exposurePercent: valuationGhs > 0 ? Math.round(((classTotals[assetClass] || 0) / valuationGhs) * 100) : 0,
         }));
-        setAssetAllocation(allocation);
+        // Forex shows only when some is held: having none is not a warning.
+        setAssetAllocation(allocation.filter(slice => slice.assetClass !== 'Forex' || slice.valuationGhs > 0));
 
         // Dues sit in the payment month chosen when each payment was logged.
         setMonthlyDues(sumByMonth((duesPaid || []).map((d: { month: string; total_ghs: number }) => (
           { month: d.month.slice(0, 7), key: 'dues', amount: Number(d.total_ghs || 0) }
         ))));
 
-        // Investments have no purchase date, and only their latest valuation is
-        // kept, so the chart shows what was put in, by the month it was entered.
+        // Only the latest valuation is kept, so the chart shows what was put in,
+        // sold parts included, by purchase month (or the month it was entered).
         setMonthlyInvestments(sumByMonth(activePortfolio.map(p => (
-          { month: monthOfTimestamp(p.created_at), key: INVESTMENT_SERIES.some(s => s.key === p.asset_class) ? p.asset_class : OTHER_INVESTMENTS.key, amount: Number(p.invested_amount_ghs || 0) }
+          { month: p.purchased_on ? p.purchased_on.slice(0, 7) : monthOfTimestamp(p.created_at), key: INVESTMENT_SERIES.some(s => s.key === p.asset_class) ? p.asset_class : OTHER_INVESTMENTS.key, amount: Number(p.invested_amount_ghs || 0) + sales.filter(s => s.investment_id === p.id).reduce((sum, s) => sum + Number(s.cost_ghs), 0) }
         ))));
 
       } catch (err) {
@@ -223,7 +229,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         <MonthlyBarChart
           title="Money invested"
           verb="invested"
-          note="What was put in, shown by the month each position was added to the app."
+          note="What was put in, shown by the month each investment was bought."
           emptyText="Your investments will appear here once you add a position under Portfolio."
           series={monthlyInvestments.some(row => row.values[OTHER_INVESTMENTS.key]) ? [...INVESTMENT_SERIES, OTHER_INVESTMENTS] : INVESTMENT_SERIES}
           rows={monthlyInvestments}

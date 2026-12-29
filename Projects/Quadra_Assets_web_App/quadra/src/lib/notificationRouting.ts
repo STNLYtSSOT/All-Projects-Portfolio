@@ -42,6 +42,7 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
         return { tab: 'trans-dues' };
 
       case 'portfolio_logged':
+      case 'price_alert':
         return { tab: 'trans-portfolio' };
 
       case 'document_uploaded': {
@@ -77,6 +78,7 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
       }
 
       case 'ledger_updated': {
+        if (n.message.startsWith('An investment ')) return { tab: 'trans-portfolio' };
         if (n.related_id) {
           const { data } = await supabase
             .from('company_ledgers')
@@ -84,6 +86,8 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
             .eq('id', n.related_id)
             .maybeSingle();
           if (data?.entry_type === 'liabilities') return { tab: 'assets-liabilities' };
+          // A removed entry can no longer be looked up, but its message says which it was.
+          if (!data && n.message.startsWith('A liability ')) return { tab: 'assets-liabilities' };
         }
         return { tab: 'assets-capital' };
       }

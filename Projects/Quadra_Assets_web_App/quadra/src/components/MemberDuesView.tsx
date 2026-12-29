@@ -221,7 +221,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
       } catch (err) {
         console.error('Failed aggregating compliance dashboards data:', err);
         setHasLoadError(true);
-        triggerToast('Could not load dues data. If this persists, confirm the dues database migrations (04 and 05) have been run.', 5000);
+        triggerToast('The dues could not be loaded. Please refresh the page to try again.', 5000);
       } finally {
         setIsLoading(false);
       }
@@ -595,7 +595,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
               {filteredMembers.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
-                    {hasLoadError ? 'Could not load member dues data — see the notice above, or try refreshing.' : 'No members found.'}
+                    {hasLoadError ? 'The dues could not be loaded. Please refresh the page to try again.' : 'No members found.'}
                   </td>
                 </tr>
               )}
@@ -637,7 +637,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
         <div className="md:hidden space-y-3">
           {filteredMembers.length === 0 && (
             <p className="py-6 text-center text-xs text-slate-500">
-              {hasLoadError ? 'Could not load member dues data — see the notice above, or try refreshing.' : 'No members found.'}
+              {hasLoadError ? 'The dues could not be loaded. Please refresh the page to try again.' : 'No members found.'}
             </p>
           )}
           {filteredMembers.map((member) => (
@@ -713,7 +713,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                 <div className="space-y-2">
                   {breakdown.months.length === 0 && (
                     <p className="text-xs text-slate-500 text-center py-4">
-                      {breakdown.start_month ? 'No months have fallen due yet.' : 'Nothing is owed until a dues start month is set (Users → Manage Access).'}
+                      {breakdown.start_month ? 'No months have fallen due yet.' : 'Nothing is owed until a dues start month is set (Members, then Manage Access).'}
                     </p>
                   )}
                   {breakdown.months.map((mo) => {
@@ -810,7 +810,7 @@ export default function MemberDuesView({ isDarkMode, activeCurrency, setActiveCu
                   required
                 >
                   <option value="">Choose a member</option>
-                  {membersList.map(m => <option key={m.id} value={m.id}>{m.name} (@{m.email})</option>)}
+                  {membersList.map(m => <option key={m.id} value={m.id}>{m.name} ({m.email})</option>)}
                 </select>
 
                 <div className="space-y-1">

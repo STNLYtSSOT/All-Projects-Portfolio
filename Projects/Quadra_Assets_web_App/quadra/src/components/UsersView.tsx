@@ -4,6 +4,7 @@ import { readInvokeError } from '../lib/functionError';
 import { getContainerBg } from '../lib/theme';
 import { PLATFORM_LAUNCH_MONTH_KEY, addMonthsToKey, currentMonthKey, formatMonthKey, monthKeysBetween } from '../lib/dues';
 import Toast from './Toast';
+import LoadError from './LoadError';
 import { useToast } from './useToast';
 import FlaggedEmailsPanel from './FlaggedEmailsPanel';
 import WaitingRoomPanel, { type WaitingStaff } from './WaitingRoomPanel';
@@ -17,6 +18,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [members, setMembers] = useState<DBProfileMember[]>([]);
   const [searchFilter, setSearchFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
@@ -71,11 +73,11 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         }
 
         const { data, error, count } = await query;
-        if (data && !error) {
-          setMembers(data);
-          setTotalCount(count || 0);
-        }
-      } catch (err) { console.error(err); } finally { setIsLoading(false); }
+        if (error) throw error;
+        setMembers(data);
+        setTotalCount(count || 0);
+        setHasLoadError(false);
+      } catch (err) { console.error(err); setHasLoadError(true); } finally { setIsLoading(false); }
     };
     downloadUserDirectory();
   }, [refresh, page, searchFilter]);
@@ -255,7 +257,9 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             />
           </div>
 
-          <div className="hidden md:block overflow-x-auto">
+          {hasLoadError && <LoadError message="The member list could not be loaded." onRetry={() => setRefresh(p => p + 1)} />}
+
+          <div className={hasLoadError ? 'hidden' : 'hidden md:block overflow-x-auto'}>
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className={`border-b text-2xs font-bold text-slate-400 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -298,7 +302,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             </table>
           </div>
           {/* Phone cards: the table above is hidden below the md breakpoint. */}
-          <div className="md:hidden space-y-3">
+          <div className={hasLoadError ? 'hidden' : 'md:hidden space-y-3'}>
             {!isLoading && members.length === 0 && (
               <p className="py-6 text-center text-xs text-slate-500">No members found.</p>
             )}
@@ -339,7 +343,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
 
           <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-800/40 text-xs">
             <span className="text-slate-500">
-              {isLoading ? 'Loading…' : totalCount === 0 ? 'No members found' : `Page ${page + 1} of ${totalPages} · ${totalCount} member${totalCount === 1 ? '' : 's'}`}
+              {isLoading ? 'Loading…' : hasLoadError ? '' : totalCount === 0 ? 'No members found' : `Page ${page + 1} of ${totalPages} · ${totalCount} member${totalCount === 1 ? '' : 's'}`}
             </span>
             <div className="flex gap-2">
               <button

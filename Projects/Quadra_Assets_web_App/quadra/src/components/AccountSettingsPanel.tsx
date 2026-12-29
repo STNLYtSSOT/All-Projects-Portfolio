@@ -209,6 +209,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
         { key: 'notifications', query: supabase.from('notifications').select('*').eq('user_id', user.id) },
         { key: 'knownDevices', query: supabase.from('known_devices').select('id, browser_label, last_ip_address, first_seen, last_seen').eq('user_id', user.id) },
         { key: 'portfolioPositionsLogged', query: supabase.from('investment_portfolios').select('*').eq('logged_by', user.id) },
+        { key: 'investmentSalesLogged', query: supabase.from('investment_sales').select('*').eq('logged_by', user.id) },
         { key: 'documentsUploaded', query: supabase.from('corporate_documents').select('*').eq('uploaded_by', user.id) },
         { key: 'ledgerEntriesLogged', query: supabase.from('company_ledgers').select('*').eq('logged_by', user.id) },
       ];

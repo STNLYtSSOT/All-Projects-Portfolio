@@ -55,26 +55,31 @@ interface FinancialStatementLine {
       if (portfolioError) throw portfolioError;
       const activePortfolio = portfolio || [];
       
+      const { data: sales, error: salesError } = await supabase.from('investment_sales').select('proceeds_ghs, cost_ghs');
+      if (salesError) throw salesError;
+
       const equitiesWorthGhs = activePortfolio.filter(p => p.asset_class === 'Equities').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const treasuriesWorthGhs = activePortfolio.filter(p => p.asset_class === 'Fixed Income').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const propertyWorthGhs = activePortfolio.filter(p => p.asset_class === 'Real Estate').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const netPortfolioValuationGhs = activePortfolio.reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       const cashReserveGhs = activePortfolio.filter(p => p.asset_class === 'Cash Reserve').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
+      const forexWorthGhs = activePortfolio.filter(p => p.asset_class === 'Forex').reduce((s, p) => s + Number(p.current_valuation_ghs), 0);
       // Anything in a class not listed here still belongs in the total.
-      const otherInvestmentsGhs = netPortfolioValuationGhs - equitiesWorthGhs - treasuriesWorthGhs - propertyWorthGhs - cashReserveGhs;
+      const otherInvestmentsGhs = netPortfolioValuationGhs - equitiesWorthGhs - treasuriesWorthGhs - propertyWorthGhs - cashReserveGhs - forexWorthGhs;
 
       setNonCurrentAssets([
         { name: 'Venture & Growth Equities', amount: equitiesWorthGhs },
         { name: 'Government Treasuries / Bonds', amount: treasuriesWorthGhs },
         { name: 'Commodities & Real Estate', amount: propertyWorthGhs },
         { name: 'Cash Reserve', amount: cashReserveGhs },
+        ...(forexWorthGhs !== 0 ? [{ name: 'Forex', amount: forexWorthGhs }] : []),
         ...(Math.abs(otherInvestmentsGhs) >= 0.01 ? [{ name: 'Other Investments', amount: otherInvestmentsGhs }] : [])
       ]);
 
             // 3. Fetch live records entries from company corporate ledgers
       const { data: corporateLedgers, error: ledgerError } = await supabase.from('company_ledgers').select('entry_type, category, amount_in_ghs');
       if (ledgerError) throw ledgerError;
-      const position = getFinancialPosition(corporateLedgers || [], activePortfolio, duesTotals);
+      const position = getFinancialPosition(corporateLedgers || [], activePortfolio, duesTotals, sales || []);
       const { capital, owed } = position;
 
       setCurrentAssets([
@@ -99,6 +104,7 @@ interface FinancialStatementLine {
         { name: 'Shareholder Funding', amount: capital.shareholder },
         ...(capital.other !== 0 ? [{ name: 'Other Capital', amount: capital.other }] : []),
         { name: 'Unrealised Investment Gain or Loss', amount: position.unrealisedGain },
+        ...(Math.abs(position.realisedGain) >= 0.005 ? [{ name: 'Realised Investment Gain or Loss', amount: position.realisedGain }] : []),
         ...(position.unpaidCosts !== 0 ? [{ name: 'Costs Not Yet Paid', amount: -position.unpaidCosts }] : [])
       ]);
       return true;

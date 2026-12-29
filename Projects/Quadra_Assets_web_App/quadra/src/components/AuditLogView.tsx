@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { formatDateKey } from '../lib/dues';
 import { formatCurrency } from '../lib/currency';
 import { getContainerBg } from '../lib/theme';
+import LoadError from './LoadError';
 
 interface AuditLogViewProps {
   isDarkMode: boolean;
@@ -24,9 +25,17 @@ const ACTION_LABELS: Record<string, string> = {
   dues_removed: 'Dues Removed',
   dues_corrected: 'Dues Corrected',
   portfolio_logged: 'Portfolio Logged',
+  portfolio_valued: 'Investment Value Updated',
+  investment_auto_price: 'Automatic Price Changed',
+  investment_sold: 'Investment Sold',
+  investment_lost: 'Investment Lost',
+  investment_sale_undone: 'Investment Sale Undone',
+  investment_corrected: 'Investment Corrected',
+  investment_removed: 'Investment Removed',
   document_uploaded: 'Document Uploaded',
   ledger_added: 'Ledger Entry Added',
-  ledger_updated: 'Ledger Updated',
+  ledger_updated: 'Ledger Entry Corrected',
+  ledger_removed: 'Ledger Entry Removed',
   member_role_changed: 'Role Changed',
   member_status_changed: 'Status Changed',
   member_name_changed: 'Name Changed',
@@ -220,7 +229,108 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
         ],
       };
 
+    case 'portfolio_valued': {
+      const currency = String(details.currency ?? 'GHS');
+      const inCurrency = (value: unknown) => `${currency} ${(Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      return {
+        summary: `Value changed from ${ghs(details.old_value_ghs)} to ${ghs(details.new_value_ghs)}`,
+        fields: [
+          ['Current value', `${ghs(details.old_value_ghs)} → ${ghs(details.new_value_ghs)}`],
+          ...(currency !== 'GHS' ? ([
+            [`In ${currency}`, `${inCurrency(details.old_value)} → ${inCurrency(details.new_value)}`],
+            ['Exchange rate', `1 ${currency} = ${ghs(details.fx_rate)}`],
+          ] as [string, string][]) : []),
+          ['Where it comes from', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'investment_auto_price':
+      return {
+        summary: details.to ? `Follows the Ghana Stock Exchange price of ${humanizeValue(details.to)}` : 'Automatic price turned off',
+        fields: details.from ? [['Previous code', humanizeValue(details.from)]] : [],
+      };
+
+    case 'investment_sold':
+    case 'investment_lost':
+    case 'investment_sale_undone': {
+      const result = Number(details.received_ghs) - Number(details.cost_ghs);
+      const resultText = `${result < 0 ? 'Loss' : 'Gain'} of ${ghs(Math.abs(result))}`;
+      return {
+        summary: action === 'investment_sale_undone' ? `Taken back: ${resultText.toLowerCase()}` : resultText,
+        fields: [
+          ['Date', formatDateKey(String(details.date))],
+          ...(details.units != null ? ([['Shares', Number(details.units).toLocaleString()]] as [string, string][]) : []),
+          ['Received', ghs(details.received_ghs)],
+          ['Cost', ghs(details.cost_ghs)],
+          ['Note', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'investment_removed':
+      return {
+        summary: `Removed ${ghs(details.invested_amount_ghs)}`,
+        fields: [
+          ['Asset class', humanizeValue(details.asset_class)],
+          ['Cost', ghs(details.invested_amount_ghs)],
+          ['Value', ghs(details.current_valuation_ghs)],
+          ...(details.units != null ? ([['Shares', Number(details.units).toLocaleString()]] as [string, string][]) : []),
+          ...(details.purchased_on ? ([['Bought on', formatDateKey(String(details.purchased_on))]] as [string, string][]) : []),
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+
+    case 'investment_corrected': {
+      const changes = (details.changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>;
+      const labels: Record<string, string> = {
+        vehicle_name: 'Name', asset_class: 'Class', purchased_on: 'Purchase date', units: 'Shares', invested_base_currency: 'Currency',
+        input_invested_amount: 'Cost as entered', invested_amount_ghs: 'Cost in GHS', current_valuation_ghs: 'Value in GHS',
+      };
+      const show = (key: string, value: unknown) =>
+        key.endsWith('_ghs') ? ghs(value) : key === 'purchased_on' && value ? formatDateKey(String(value)) : typeof value === 'number' ? value.toLocaleString() : humanizeValue(value);
+      const keys = Object.keys(labels).filter(key => changes[key]);
+      return {
+        summary: `Changed: ${keys.map(key => labels[key].charAt(0).toLowerCase() + labels[key].slice(1)).join(', ')}`,
+        fields: [
+          ...keys.map(key => [labels[key], `${show(key, changes[key].from)} → ${show(key, changes[key].to)}`] as [string, string]),
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+    }
+
+    case 'ledger_removed':
+      return {
+        summary: `Removed ${ghs(details.amount_in_ghs)}`,
+        fields: [
+          ['Ledger', humanizeKey(String(details.entry_type ?? '—'))],
+          ['Category', humanizeValue(details.category)],
+          ['Amount removed', ghs(details.amount_in_ghs)],
+          ...(details.base_currency !== 'GHS' ? ([['Entered as', `${details.base_currency} ${Number(details.input_amount).toLocaleString()}`]] as [string, string][]) : []),
+          ['Status', humanizeValue(details.status)],
+          ...(typeof details.created_at === 'string' ? ([['Entered on', new Date(details.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })]] as [string, string][]) : []),
+          ['Reason', humanizeValue(details.reason)],
+        ],
+      };
+
     case 'ledger_updated': {
+      if (details.changes) {
+        const changes = details.changes as Record<string, { from?: unknown; to?: unknown }>;
+        const labels: Record<string, string> = {
+          description: 'Description', category: 'Category', base_currency: 'Currency', input_amount: 'Amount as entered',
+          amount_in_ghs: 'Amount in GHS', fx_rate_used: 'Exchange rate', status: 'Status',
+        };
+        const show = (key: string, value: unknown) =>
+          key === 'amount_in_ghs' ? ghs(value) : typeof value === 'number' ? value.toLocaleString() : humanizeValue(value);
+        const keys = Object.keys(labels).filter(key => changes[key]);
+        return {
+          summary: `${details.entry_type === 'liabilities' ? 'Liability' : 'Capital'} entry corrected: ${keys.map(key => labels[key].replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())).join(', ')}`,
+          fields: [
+            ...keys.map(key => [labels[key], `${show(key, changes[key].from)} → ${show(key, changes[key].to)}`] as [string, string]),
+            ['Reason', humanizeValue(details.reason)],
+          ],
+        };
+      }
       const statusChanged = details.old_status && details.new_status && details.old_status !== details.new_status;
       return {
         summary: `${humanizeKey(String(details.entry_type ?? 'ledger'))} entry, ${ghs(details.amount_in_ghs)}${statusChanged ? `: ${details.old_status} → ${details.new_status}` : ''}`,
@@ -329,6 +439,8 @@ const sanitizeSearch = (value: string) => value.replace(/[,()"\\]/g, ' ').trim()
 export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [actionFilter, setActionFilter] = useState('');
@@ -365,17 +477,19 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
         if (error) throw error;
         setRows(data || []);
         setTotalCount(count || 0);
+        setHasLoadError(false);
       } catch (err) {
         console.error('Failed loading audit log:', err);
+        setHasLoadError(true);
       } finally {
         setIsLoading(false);
       }
     };
     loadAuditLog();
-  }, [page, actionFilter, searchFilter]);
+  }, [page, actionFilter, searchFilter, reload]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 
   /** Readable detail panel shared by the table and the mobile cards. */
   const renderDetails = (row: AuditLogRow) => {
@@ -421,6 +535,8 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
 
         {isLoading ? (
           <p className="text-xs text-slate-500 text-center py-8">Loading audit trail...</p>
+        ) : hasLoadError ? (
+          <LoadError message="The audit log could not be loaded." onRetry={() => setReload(n => n + 1)} />
         ) : rows.length === 0 ? (
           <p className="text-xs text-slate-500 text-center py-8">No audit entries found.</p>
         ) : (
@@ -490,7 +606,7 @@ export default function AuditLogView({ isDarkMode }: AuditLogViewProps) {
 
         <div className={`flex items-center justify-between gap-3 pt-4 mt-4 border-t text-xs ${isDarkMode ? 'border-slate-800/40' : 'border-slate-200'}`}>
           <span className="text-slate-500">
-            {totalCount === 0 ? 'No entries' : `Page ${page + 1} of ${totalPages} · ${totalCount} entries`}
+            {hasLoadError ? '' : totalCount === 0 ? 'No entries' : `Page ${page + 1} of ${totalPages} · ${totalCount} entries`}
           </span>
           <div className="flex gap-2">
             <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0 || isLoading} className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>Previous</button>

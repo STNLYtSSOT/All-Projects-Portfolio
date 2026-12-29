@@ -16,13 +16,13 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import StaffWaitingRoom from '../components/StaffWaitingRoom';
 import NotificationBell from '../components/NotificationBell';
-import PushPrompt from '../components/PushPrompt';
+import DashboardPrompts from '../components/DashboardPrompts';
 import { renewPush, stopPushOnThisDevice } from '../lib/push';
 import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
-import type { NotificationRow } from '../components/useNotifications';
+import { announceNotificationsChanged, type NotificationRow } from '../components/useNotifications';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode, formatCurrency, useExchangeRates } from '../lib/currency';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
@@ -55,7 +55,7 @@ const TAB_TITLES: Record<string, string> = {
  * member to a page they aren't allowed to open.
  */
 function canAccessTab(tab: string, tier: string): boolean {
-  if (tab === 'dashboard' || tab === 'trans-dues' || tab.startsWith('settings')) return true;
+  if (tab === 'dashboard' || tab === 'messages' || tab === 'trans-dues' || tab.startsWith('settings')) return true;
   if (tier === 'General Member') return false;
   if (tab === 'users' || tab === 'member-email' || tab === 'audit-log') return tier === 'Admin';
   return true;
@@ -306,7 +306,10 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       .eq('id', id)
       .maybeSingle();
     if (!data) return;
-    if (!data.is_read) await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+    if (!data.is_read) {
+      await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+      announceNotificationsChanged();
+    }
     await handleNotificationNavigate(data as NotificationRow);
   });
 
@@ -515,9 +518,11 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
-        {activeTab === 'dashboard' && <PushPrompt triggerToast={triggerToast} />}
+        {activeTab === 'dashboard' && <DashboardPrompts triggerToast={triggerToast} />}
         {activeTab === 'dashboard' && !isStaff && <MemberOverview isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToDues={() => navigateTo({ tab: 'trans-dues' })} />}
         {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
+        {/* key remounts the view when a notification opens a specific conversation */}
+        {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         {activeTab === 'trans-portfolio' && isStaff && <InvestmentPortfolioView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
         
@@ -540,8 +545,6 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'logs-minutes' && <LogsView key={`minutes-${openArchive}`} type="minutes" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
             {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} permissionTier={permissionTier} />}
             {activeTab === 'logs-records' && <LogsView key={`records-${openArchive}`} type="records" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
-            {/* key remounts the view when a notification opens a specific conversation */}
-            {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
           </>
         )}
       </main>

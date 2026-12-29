@@ -10,6 +10,10 @@ export interface NotificationRow {
   created_at: string;
 }
 
+/** Tells the bell that notifications were marked read somewhere else in the app. */
+const CHANGED_EVENT = 'quadra:notifications-changed';
+export const announceNotificationsChanged = () => window.dispatchEvent(new Event(CHANGED_EVENT));
+
 export function useNotifications() {
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -58,7 +62,9 @@ export function useNotifications() {
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
           (payload) => {
-            setNotifications(prev => [payload.new as NotificationRow, ...prev]);
+            const added = payload.new as NotificationRow;
+            // A refetch may already have brought it in, possibly as read.
+            setNotifications(prev => (prev.some(n => n.id === added.id) ? prev : [added, ...prev]));
           }
         )
         .subscribe();
@@ -67,16 +73,18 @@ export function useNotifications() {
 
     // A phone pauses the live connection in the background, so catch up
     // whenever the app comes back to the front.
-    const onVisible = async () => {
+    const refetch = async () => {
       if (document.visibilityState !== 'visible') return;
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user && !cancelled) await fetchNotifications(session.user.id);
     };
-    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', refetch);
+    window.addEventListener(CHANGED_EVENT, refetch);
 
     return () => {
       cancelled = true;
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', refetch);
+      window.removeEventListener(CHANGED_EVENT, refetch);
       if (channel) supabase.removeChannel(channel);
     };
   }, [fetchNotifications]);

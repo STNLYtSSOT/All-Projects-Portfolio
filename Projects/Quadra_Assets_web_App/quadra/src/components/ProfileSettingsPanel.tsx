@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import Icon from './Icon';
 import { getContainerBg } from '../lib/theme';
-import type { ProfileFormData } from './useSettingsProfile';
+import { toAvatarImage } from '../lib/avatarImage';
+import { toProfileRow, type ProfileFormData } from './useSettingsProfile';
 
 interface ProfileSettingsPanelProps {
   isDarkMode: boolean;
@@ -9,13 +11,17 @@ interface ProfileSettingsPanelProps {
   setAvatarUrl: (url: string | null) => void;
   profileData: ProfileFormData;
   setProfileData: React.Dispatch<React.SetStateAction<ProfileFormData>>;
+  /** The details as last saved, restored by "Undo changes". */
+  savedProfile: ProfileFormData;
+  setSavedProfile: (saved: ProfileFormData) => void;
   triggerToast: (message: string, durationMs?: number) => void;
   onProfileUpdate: (fields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => void;
 }
 
 export default function ProfileSettingsPanel({
-  isDarkMode, avatarUrl, setAvatarUrl, profileData, setProfileData, triggerToast, onProfileUpdate,
+  isDarkMode, avatarUrl, setAvatarUrl, profileData, setProfileData, savedProfile, setSavedProfile, triggerToast, onProfileUpdate,
 }: ProfileSettingsPanelProps) {
+  const [isUploading, setIsUploading] = useState(false);
   const containerBg = getContainerBg(isDarkMode);
   const iconInputClass = `w-full pl-11 pr-4 py-2.5 border rounded-xl text-sm focus:outline-hidden focus:border-indigo-500 transition-colors ${
     isDarkMode ? 'bg-raised border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
@@ -28,24 +34,28 @@ export default function ProfileSettingsPanel({
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
+    const input = e.target;
     const file = e.target.files[0];
 
     try {
+      setIsUploading(true);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const fileExt = file.name.split('.').pop();
-      const filePath = `${user.id}/avatar.${fileExt}`;
+      const photo = await toAvatarImage(file);
+      const filePath = `${user.id}/avatar.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, file, { upsert: true });
+        .upload(filePath, photo, { upsert: true, contentType: 'image/jpeg' });
 
       if (uploadError) throw uploadError;
 
-      const { data: { publicUrl } } = supabase.storage
+      const { data } = supabase.storage
         .from('avatars')
         .getPublicUrl(filePath);
+      // The address never changes, so without a version the old photo keeps showing.
+      const publicUrl = `${data.publicUrl}?v=${Date.now()}`;
 
       const { error: updateError } = await supabase
         .from('profiles')
@@ -58,10 +68,13 @@ export default function ProfileSettingsPanel({
       // the new avatar, so it only updated after the full profile form
       // was separately submitted. Now it syncs immediately.
       onProfileUpdate({ avatarUrl: publicUrl });
-      triggerToast('Profile picture updated successfully!');
+      triggerToast('Profile picture updated.');
     } catch (err: unknown) {
       console.error('Upload process failed:', (err as Error).message);
-      triggerToast('Failed to upload profile picture.');
+      triggerToast((err as Error).message?.startsWith('This photo') ? (err as Error).message : 'Your photo could not be uploaded. Please try again.', 5000);
+    } finally {
+      setIsUploading(false);
+      input.value = ''; // lets the same photo be chosen again
     }
   };
 
@@ -93,11 +106,9 @@ export default function ProfileSettingsPanel({
   };
 
   const handleResetForm = () => {
-    // FIX: previously wiped all fields (several marked required) with a
-    // single click and no way back short of a refresh. Now confirms first.
     const confirmed = window.confirm('Discard all unsaved changes to this form?');
     if (!confirmed) return;
-    setProfileData({ full_name: '', username: '', email: '', phone_number: '', state: '', country: '', postal_code: '', tax_id: '', department: '' });
+    setProfileData(savedProfile);
   };
 
   const saveProfileChanges = async (e: React.FormEvent) => {
@@ -106,35 +117,20 @@ export default function ProfileSettingsPanel({
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const nameParts = profileData.full_name.trim().split(' ');
-      const derivedInitials = nameParts.map(p => p[0]).join('').toUpperCase().slice(0, 3) || '??';
-
-      const updates = {
-        id: user.id,
-        full_name: profileData.full_name,
-        department: profileData.department,
-        username: profileData.username,
-        email: profileData.email,
-        phone_number: profileData.phone_number,
-        state: profileData.state,
-        country: profileData.country,
-        postal_code: profileData.postal_code,
-        tax_id: profileData.tax_id,
-        avatar_initials: derivedInitials,
-        updated_at: new Date().toISOString(),
-      };
+      const updates = { id: user.id, ...toProfileRow(profileData) };
 
       const { error } = await supabase.from('profiles').upsert(updates, { onConflict: 'id' });
       if (error) throw error;
 
       onProfileUpdate({
         name: profileData.full_name,
-        initials: derivedInitials,
+        initials: updates.avatar_initials,
         avatarUrl,
         username: profileData.username,
       });
 
-      triggerToast('Workspace metadata details configuration updated successfully!');
+      setSavedProfile(profileData);
+      triggerToast('Your profile was saved.');
     } catch (err: unknown) {
       console.error('Database configuration upsert processing error caught:', (err as Error).message);
       // 23514 is the database refusing a name or username, with the reason.
@@ -158,8 +154,8 @@ export default function ProfileSettingsPanel({
 
           <div className="flex items-center gap-3">
             <label className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-colors block m-0">
-              Change photo
-              <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+              {isUploading ? 'Uploading...' : 'Change photo'}
+              <input type="file" accept="image/*" disabled={isUploading} onChange={handleAvatarUpload} className="hidden" />
             </label>
             <button type="button" onClick={handleAvatarRemove} className="text-xs font-bold text-rose-500 hover:text-rose-400 cursor-pointer bg-transparent border-0">Remove</button>
           </div>
@@ -199,8 +195,9 @@ export default function ProfileSettingsPanel({
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Email Address</label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="mail" /></span>
-                <input type="email" name="email" value={profileData.email} onChange={handleInputChange} className={iconInputClass} required />
+                <input type="email" name="email" value={profileData.email} className={`${iconInputClass} opacity-70`} readOnly />
               </div>
+              <p className="text-2xs text-slate-500">You sign in with this address, and emails go to it. It can't be changed here.</p>
             </div>
 
             <div className="space-y-1.5">
