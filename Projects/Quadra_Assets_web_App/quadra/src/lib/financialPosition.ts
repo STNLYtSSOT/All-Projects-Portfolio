@@ -5,6 +5,8 @@
  * - Capital, dues and loans bring cash in.
  * - Buying an investment turns cash into an investment. Capital itself stays
  *   the same, because the owners' claim on the company has not changed.
+ * - Selling one brings its proceeds back as cash. The difference from its cost
+ *   is a realised gain or loss in equity. A total loss is a sale for nothing.
  * - A change in an investment's value is an unrealised gain or loss in equity.
  * - An unpaid bill is owed now, and lowers equity as a cost.
  * - Dues owed are a receivable. Dues paid in advance are a liability.
@@ -13,6 +15,8 @@
  */
 export interface LedgerRow { entry_type: string; category: string | null; amount_in_ghs: number | string | null }
 export interface InvestmentRow { asset_class: string | null; invested_amount_ghs: number | string | null; current_valuation_ghs: number | string | null }
+/** A position keeps only the cost of what is still held, so each sale carries its own share. */
+export interface SaleRow { proceeds_ghs: number | string | null; cost_ghs: number | string | null }
 export interface DuesTotals { collected_ghs?: number | string | null; outstanding_ghs?: number | string | null; credit_ghs?: number | string | null }
 
 const sumOf = <T>(rows: T[], amount: (row: T) => number | string | null): number =>
@@ -37,7 +41,7 @@ export const capitalKind = (category: string): CapitalKind => {
   return 'other';
 };
 
-export function getFinancialPosition(ledgers: LedgerRow[], investments: InvestmentRow[], dues: DuesTotals | null | undefined) {
+export function getFinancialPosition(ledgers: LedgerRow[], investments: InvestmentRow[], dues: DuesTotals | null | undefined, sales: SaleRow[]) {
   const capital: Record<CapitalKind, number> = { paidIn: 0, retained: 0, shareholder: 0, other: 0 };
   const owed: Record<LiabilityKind, number> = { loans: 0, payables: 0, accrued: 0, other: 0 };
   ledgers.forEach(row => {
@@ -53,7 +57,8 @@ export function getFinancialPosition(ledgers: LedgerRow[], investments: Investme
   const investmentsValue = sumOf(investments, row => row.current_valuation_ghs);
 
   const totalCapital = capital.paidIn + capital.retained + capital.shareholder + capital.other;
-  const cashBalance = totalCapital + duesCollected + owed.loans - invested;
+  const realisedGain = sumOf(sales, row => row.proceeds_ghs) - sumOf(sales, row => row.cost_ghs);
+  const cashBalance = totalCapital + duesCollected + owed.loans - invested + realisedGain;
   // Spending more than was recorded is an overdraft, which is owed, not a
   // negative asset.
   const cash = Math.max(0, cashBalance);
@@ -65,11 +70,11 @@ export function getFinancialPosition(ledgers: LedgerRow[], investments: Investme
 
   const totalAssets = cash + duesReceivable + investmentsValue;
   const totalLiabilities = owed.loans + unpaidCosts + duesInAdvance + overdraft;
-  const totalEquity = totalCapital + memberDues + unrealisedGain - unpaidCosts;
+  const totalEquity = totalCapital + memberDues + unrealisedGain + realisedGain - unpaidCosts;
 
   return {
     cash, overdraft, duesReceivable, duesInAdvance, investmentsValue,
-    capital, owed, unpaidCosts, memberDues, unrealisedGain,
+    capital, owed, unpaidCosts, memberDues, unrealisedGain, realisedGain,
     totalAssets, totalLiabilities, totalEquity,
   };
 }
