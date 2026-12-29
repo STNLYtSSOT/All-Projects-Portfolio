@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import LoadingSpinner from './LoadingSpinner';
 
 interface ResetPasswordModalProps {
@@ -13,15 +14,13 @@ interface DeviceOption {
   name: string;
 }
 
-const MIN_LENGTH = 6;
-
 const STRENGTH_LABELS = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
 const STRENGTH_BAR = ['bg-slate-700', 'bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-emerald-500'];
 const STRENGTH_TEXT = ['text-slate-500', 'text-rose-400', 'text-amber-400', 'text-sky-400', 'text-emerald-400'];
 
 function getStrength(pw: string): number {
   let score = 0;
-  if (pw.length >= 8) score++;
+  if (pw.length >= MIN_PASSWORD_LENGTH) score++;
   if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
   if (/\d/.test(pw)) score++;
   if (/[^A-Za-z0-9]/.test(pw)) score++;
@@ -81,7 +80,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
   const [error, setError] = useState<string | null>(null);
 
   const strength = getStrength(password);
-  const meetsLength = password.length >= MIN_LENGTH;
+  const meetsLength = password.length >= MIN_PASSWORD_LENGTH;
   const matches = confirm.length > 0 && password === confirm;
   const selectedDevice = devices.find((d) => d.id === selectedFactorId);
 
@@ -166,7 +165,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
     setError(null);
 
     if (!meetsLength) {
-      setError(`Password must be at least ${MIN_LENGTH} characters long.`);
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
       return;
     }
     if (password !== confirm) {
@@ -176,6 +175,11 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
 
     try {
       setLoading(true);
+      const problem = await findPasswordProblem(password);
+      if (problem) {
+        setError(problem);
+        return;
+      }
       const { error: updateError } = await supabase.auth.updateUser({ password });
 
       if (updateError) {
@@ -408,7 +412,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
                 {/* Live requirements */}
                 <div className="space-y-1.5 pt-1">
                   {[
-                    { ok: meetsLength, text: `At least ${MIN_LENGTH} characters` },
+                    { ok: meetsLength, text: `At least ${MIN_PASSWORD_LENGTH} characters` },
                     { ok: matches, text: 'Both passwords match' },
                   ].map(({ ok, text }) => (
                     <div key={text} className="flex items-center gap-2">

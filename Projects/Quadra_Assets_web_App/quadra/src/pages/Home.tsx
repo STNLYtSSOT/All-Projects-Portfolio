@@ -5,6 +5,7 @@ import ResetPasswordModal from '../components/ResetPasswordModal';
 import TeamSection from '../components/TeamSection';
 import AboutUsSection from '../components/AboutUsSection';
 import { supabase } from '../supabaseClient';
+import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import GridBackground from '../components/GridBackground';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 
@@ -97,6 +98,13 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
         return;
       }
       
+      const problem = await findPasswordProblem(password);
+      if (problem) {
+        setAuthError(problem);
+        setLoading(false);
+        return;
+      }
+
       const { error } = await supabase.auth.signUp({ email, password });
       if (error) {
         setAuthError(error.message);
@@ -474,7 +482,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                           required
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Enter your password"
+                          placeholder={authMode === 'signup' ? `At least ${MIN_PASSWORD_LENGTH} characters` : 'Enter your password'}
                           className={`w-full px-4 py-3 pr-11 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                         />
                         <button

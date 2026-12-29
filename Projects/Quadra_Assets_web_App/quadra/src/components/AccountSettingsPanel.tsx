@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../supabaseClient';
+import { supabase, isCorrectPassword } from '../supabaseClient';
+import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import { getContainerBg } from '../lib/theme';
 import { getDeviceFingerprint } from '../lib/deviceFingerprint';
 import TwoFactorModal from './TwoFactorModal';
@@ -127,20 +128,14 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
 
   const handlePasswordUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      triggerToast('New password must be at least 6 characters long.');
-      return;
-    }
     try {
       setIsChangingPassword(true);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || !user.email) throw new Error('User session not found.');
 
-      const { error: verifyError } = await supabase.auth.signInWithPassword({
-        email: user.email,
-        password: oldPassword,
-      });
-      if (verifyError) throw new Error('Incorrect old password. Verification failed.');
+      const problem = await findPasswordProblem(newPassword);
+      if (problem) throw new Error(problem);
+      if (!(await isCorrectPassword(user.email, oldPassword))) throw new Error('Your old password is not right.');
 
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) throw updateError;
@@ -291,7 +286,7 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
 
           <div className="space-y-1.5 relative">
             <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>New Password</label>
-            <input type={showPass ? 'text' : 'password'} placeholder="New Password" className={inputClass} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+            <input type={showPass ? 'text' : 'password'} placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} autoComplete="new-password" className={inputClass} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
           </div>
 
           <div className="md:col-span-2 flex justify-between items-center pt-2">
