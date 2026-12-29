@@ -22,6 +22,10 @@ const CATEGORY_META: Record<string, { icon: IconName; color: string; action: str
   ledger_updated: { icon: 'bars', color: 'text-sky-400', action: 'View ledger' },
   member_removed: { icon: 'remove', color: 'text-rose-400', action: 'View members' },
   staff_two_factor: { icon: 'lock', color: 'text-amber-400', action: 'Open waiting room' },
+  member_applied: { icon: 'person', color: 'text-emerald-400', action: 'View members' },
+  account_approved: { icon: 'person', color: 'text-emerald-400', action: 'Open dashboard' },
+  email_failed: { icon: 'mail', color: 'text-rose-400', action: 'Open dashboard' },
+  test: { icon: 'bell', color: 'text-indigo-400', action: 'Notification settings' },
   new_message: { icon: 'message', color: 'text-cyan-400', action: 'Open conversation' },
 };
 

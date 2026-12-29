@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useState, useEffect, useEffectEvent, useLayoutEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import DashboardView from '../components/DashboardView';
 import MemberOverview from '../components/MemberOverview';
@@ -16,6 +16,8 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import StaffWaitingRoom from '../components/StaffWaitingRoom';
 import NotificationBell from '../components/NotificationBell';
+import PushPrompt from '../components/PushPrompt';
+import { renewPush, stopPushOnThisDevice } from '../lib/push';
 import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
@@ -123,6 +125,13 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     await supabase.auth.signOut({ scope: 'local' });
     onLogout();
   }, [onLogout]);
+
+  // Pressing "Sign out" also stops notifications on this device. The idle
+  // sign-out does not: alerts matter most while the app is closed.
+  const handleManualLogout = useCallback(async () => {
+    await stopPushOnThisDevice();
+    await handleSecureLogout();
+  }, [handleSecureLogout]);
 
   // 15-minute inactivity auto-logout. Previously this only listened for
   // mousemove and keypress, which a phone barely produces, so someone
@@ -288,6 +297,37 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     navigateTo(await resolveNotificationDestination(notification));
   };
 
+  // Tapping a phone or desktop notification opens the page it is about. The
+  // id stays in the address until the member is signed in and let through.
+  const openNotificationById = useEffectEvent(async (id: string) => {
+    const { data } = await supabase
+      .from('notifications')
+      .select('id, category, message, related_id, is_read, created_at')
+      .eq('id', id)
+      .maybeSingle();
+    if (!data) return;
+    if (!data.is_read) await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+    await handleNotificationNavigate(data as NotificationRow);
+  });
+
+  useEffect(() => {
+    if (!canEnter) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get('notification');
+    if (id) {
+      url.searchParams.delete('notification');
+      window.history.replaceState(null, '', url);
+      queueMicrotask(() => void openNotificationById(id));
+    }
+
+    void renewPush();
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'open-notification' && typeof event.data.id === 'string') void openNotificationById(event.data.id);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [canEnter]);
+
   // "View Messages" in the login popup opens the newest unread
   // conversation directly, falling back to the Messages page.
   const handleViewMessagesFromPopup = async () => {
@@ -349,7 +389,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         isDarkMode={isDarkMode}
         onProfileUpdate={(fields) => handleProfileSync(fields)}
         onSubmitted={() => setProfile(prev => prev ? { ...prev, operationalStatus: 'Under Review' } : null)}
-        onLogout={handleSecureLogout}
+        onLogout={handleManualLogout}
       />
     );
   }
@@ -360,7 +400,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Application Under Review</h2>
           <p className="text-sm text-slate-400 mb-6">Your workspace access request is currently being reviewed by an Administrator. You will be notified once approved.</p>
-          <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
+          <button onClick={handleManualLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
         </div>
       </div>
     );
@@ -385,7 +425,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
               {isReactivating ? 'Reactivating...' : 'Reactivate My Account'}
             </button>
           )}
-          <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
+          <button onClick={handleManualLogout} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign Out</button>
         </div>
       </div>
     );
@@ -399,7 +439,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         <div className={`max-w-md w-full p-8 rounded-3xl border text-center shadow-2xl ${isDarkMode ? 'bg-surface border-slate-800' : 'bg-white border-slate-200'}`}>
           <h2 className="text-2xl font-bold mb-2">Account Suspended</h2>
           <p className="text-sm text-slate-400 mb-6">Your account has been suspended by an administrator. Please contact an administrator if you believe this is a mistake.</p>
-          <button onClick={handleSecureLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
+          <button onClick={handleManualLogout} className="w-full py-3 border border-slate-700 hover:bg-slate-800 rounded-xl font-bold cursor-pointer transition-colors">Sign Out</button>
         </div>
       </div>
     );
@@ -412,7 +452,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           <h2 className="text-xl font-bold mb-2">We couldn't load your profile</h2>
           <p className="text-sm text-soft mb-6">Check your connection and try again.</p>
           <button onClick={() => window.location.reload()} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer transition-colors">Try again</button>
-          <button onClick={handleSecureLogout} className="w-full mt-3 text-xs text-soft hover:text-ink cursor-pointer">Sign out</button>
+          <button onClick={handleManualLogout} className="w-full mt-3 text-xs text-soft hover:text-ink cursor-pointer">Sign out</button>
         </div>
       </div>
     );
@@ -433,7 +473,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
         isDarkMode={isDarkMode}
         step={access === 'two-factor' || access === 'confirmation' ? access : 'error'}
         onRecheck={checkStaffAccess}
-        onLogout={handleSecureLogout}
+        onLogout={handleManualLogout}
       />
     );
   }
@@ -442,7 +482,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     <div className={`min-h-screen lg:pl-64 pl-0 font-sans transition-colors duration-300 relative ${isDarkMode ? 'bg-page text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
       
       <div className={`fixed inset-y-0 left-0 z-50 transform lg:transform-none transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <Sidebar activeTab={activeTab} setActiveTab={handleSidebarNavigate} onLogout={handleSecureLogout} setMobileSidebarOpen={setIsSidebarOpen} permissionTier={permissionTier} />
+        <Sidebar activeTab={activeTab} setActiveTab={handleSidebarNavigate} onLogout={handleManualLogout} setMobileSidebarOpen={setIsSidebarOpen} permissionTier={permissionTier} />
       </div>
 
       {isSidebarOpen && <div onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden" />}
@@ -475,6 +515,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       </header>
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
+        {activeTab === 'dashboard' && <PushPrompt triggerToast={triggerToast} />}
         {activeTab === 'dashboard' && !isStaff && <MemberOverview isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToDues={() => navigateTo({ tab: 'trans-dues' })} />}
         {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}

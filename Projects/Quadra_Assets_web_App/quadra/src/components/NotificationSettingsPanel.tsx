@@ -1,5 +1,6 @@
 import { supabase } from '../supabaseClient';
 import { getContainerBg } from '../lib/theme';
+import DeviceNotifications from './DeviceNotifications';
 import type { NotificationPreferences } from './useSettingsProfile';
 
 interface NotificationSettingsPanelProps {
@@ -9,15 +10,28 @@ interface NotificationSettingsPanelProps {
   triggerToast: (message: string, durationMs?: number) => void;
 }
 
-const SYSTEM_ALERT_CATEGORIES: { key: keyof NotificationPreferences; label: string; description: string }[] = [
-  { key: 'mute_dues_logged', label: 'Dues Logged', description: 'When a Financial Analyst or Admin logs a dues payment for a member.' },
-  { key: 'mute_dues_removed', label: 'Dues Removed', description: 'When a dues payment entry is corrected/removed.' },
-  { key: 'mute_portfolio_logged', label: 'Portfolio Positions', description: 'When a new investment position is logged.' },
-  { key: 'mute_document_uploaded', label: 'Document Uploads', description: 'When minutes or corporate records are uploaded.' },
-  { key: 'mute_document_deleted', label: 'Document Removals', description: 'When a document is archived, restored or permanently deleted.' },
-  { key: 'mute_ledger_updated', label: 'Ledger Updates', description: 'When a capital or liabilities transaction record is updated.' },
-  { key: 'mute_member_removed', label: 'Member Removed', description: 'When an applicant is rejected or a member is removed.' },
+type Key = keyof NotificationPreferences;
+
+const ALERTS: { mute: Key | null; email: Key; label: string; description: string }[] = [
+  { mute: 'mute_dues_logged', email: 'email_dues_logged', label: 'Dues Logged', description: 'When a Financial Analyst or Admin logs a dues payment for a member.' },
+  { mute: 'mute_dues_removed', email: 'email_dues_removed', label: 'Dues Changed', description: 'When a dues payment is corrected or removed.' },
+  { mute: null, email: 'email_new_message', label: 'Messages', description: 'When someone sends you a direct message. Always shown in the app.' },
+  { mute: 'mute_portfolio_logged', email: 'email_portfolio_logged', label: 'Portfolio Positions', description: 'When a new investment position is logged.' },
+  { mute: 'mute_document_uploaded', email: 'email_document_uploaded', label: 'Document Uploads', description: 'When minutes or corporate records are uploaded.' },
+  { mute: 'mute_document_deleted', email: 'email_document_deleted', label: 'Document Removals', description: 'When a document is archived, restored or permanently deleted.' },
+  { mute: 'mute_ledger_updated', email: 'email_ledger_updated', label: 'Ledger Updates', description: 'When a capital or liabilities entry is added or updated.' },
+  { mute: 'mute_member_applied', email: 'email_member_applied', label: 'New Applications', description: 'When someone applies to join. Admins only.' },
+  { mute: 'mute_member_removed', email: 'email_member_removed', label: 'Member Removed', description: 'When an applicant is rejected or a member is removed. Admins only.' },
 ];
+
+function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: () => void }) {
+  return (
+    <label className={`relative inline-flex items-center shrink-0 ${disabled ? 'opacity-40' : 'cursor-pointer'}`}>
+      <input type="checkbox" className="sr-only peer" aria-label={label} checked={checked} disabled={disabled} onChange={onChange} />
+      <div className="w-9 h-5 bg-line rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 peer-checked:after:bg-white peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400" />
+    </label>
+  );
+}
 
 export default function NotificationSettingsPanel({
   isDarkMode, notifConfig, setNotifConfig, triggerToast,
@@ -43,7 +57,7 @@ export default function NotificationSettingsPanel({
   const handleMuteAll = () => {
     setNotifConfig(prev => {
       const next = { ...prev };
-      SYSTEM_ALERT_CATEGORIES.forEach(cat => { next[cat.key] = true; });
+      ALERTS.forEach(a => { if (a.mute) next[a.mute] = true; });
       return next;
     });
   };
@@ -51,20 +65,18 @@ export default function NotificationSettingsPanel({
   const handleUnmuteAll = () => {
     setNotifConfig(prev => {
       const next = { ...prev };
-      SYSTEM_ALERT_CATEGORIES.forEach(cat => { next[cat.key] = false; });
+      ALERTS.forEach(a => { if (a.mute) next[a.mute] = false; });
       return next;
     });
   };
 
   return (
     <div className="space-y-6 text-left animate-fade-in max-w-4xl">
-      {/* Emails — repurposed to the two email types
-          Section K actually sends. Previously included "Activities
-          Summary Digest", which corresponded to no real feature and
-          has been removed rather than left as a decorative toggle. */}
+      <DeviceNotifications isDarkMode={isDarkMode} triggerToast={triggerToast} />
+
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
         <h3 className="text-base font-bold mb-1">Emails</h3>
-        <p className="text-2xs text-slate-500 mb-4">Sent to your account email, independent of what's shown in-app.</p>
+        <p className="text-2xs text-slate-500 mb-4">Sent to your account email.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className={`flex items-start gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
             <input type="checkbox" checked={notifConfig.security_alerts} onChange={() => handleToggleChange('security_alerts')} className="w-4 h-4 mt-0.5 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
@@ -80,38 +92,45 @@ export default function NotificationSettingsPanel({
               <span className="block text-2xs text-slate-500 font-normal mt-0.5">Sent automatically on the 5th if you have an outstanding balance.</span>
             </span>
           </label>
+          <label className={`flex items-start gap-3 text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} cursor-pointer select-none`}>
+            <input type="checkbox" checked={notifConfig.email_own_actions} onChange={() => handleToggleChange('email_own_actions')} className="w-4 h-4 mt-0.5 rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <span className="block">My Own Actions</span>
+              <span className="block text-2xs text-slate-500 font-normal mt-0.5">Also email me about things I do myself.</span>
+            </span>
+          </label>
         </div>
       </div>
 
-      {/* Alerts in the app — per-category mutes. Direct messages
-          have no toggle here by design; they're always delivered. */}
       <div className={`p-6 rounded-2xl border ${containerBg}`}>
-        <div className="flex items-center justify-between mb-1">
-          <h3 className="text-base font-bold">Alerts in the app</h3>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-1">
+          <h3 className="text-base font-bold">What to tell me about</h3>
           <div className="flex gap-3">
             <button type="button" onClick={handleUnmuteAll} className="text-2xs font-semibold text-indigo-400 hover:underline cursor-pointer">Unmute All</button>
             <button type="button" onClick={handleMuteAll} className="text-2xs font-semibold text-slate-500 hover:underline cursor-pointer">Mute All</button>
           </div>
         </div>
-        <p className="text-2xs text-slate-500 mb-4">Muting a category means you won't receive that notification at all — it's not just hidden.</p>
+        <p className="text-2xs text-slate-500 mb-4">Switching "App" off stops that alert everywhere, including phone and email.</p>
+        <div className="flex justify-end gap-4 mb-2 text-2xs font-semibold text-slate-500" aria-hidden="true">
+          <span className="w-9 text-center">App</span>
+          <span className="w-9 text-center">Email</span>
+        </div>
         <div className="space-y-3">
-          {SYSTEM_ALERT_CATEGORIES.map((cat) => (
-            <div key={cat.key} className="flex items-center justify-between border-t border-line pt-3 first:border-t-0 first:pt-0">
-              <div>
-                <p className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{cat.label}</p>
-                <p className="text-2xs text-slate-500 mt-0.5">{cat.description}</p>
+          {ALERTS.map(({ mute, email, label, description }) => {
+            const inApp = mute === null || !notifConfig[mute];
+            return (
+              <div key={label} className="flex items-center justify-between border-t border-line pt-3">
+                <div className="min-w-0">
+                  <p className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{label}</p>
+                  <p className="text-2xs text-slate-500 mt-0.5">{description}</p>
+                </div>
+                <div className="flex gap-4 ml-4 shrink-0">
+                  <Switch label={`${label} in the app`} checked={inApp} disabled={mute === null} onChange={() => mute && handleToggleChange(mute)} />
+                  <Switch label={`${label} by email`} checked={inApp && notifConfig[email]} disabled={!inApp} onChange={() => handleToggleChange(email)} />
+                </div>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
-                <input
-                  type="checkbox"
-                  className="sr-only peer"
-                  checked={!notifConfig[cat.key]}
-                  onChange={() => handleToggleChange(cat.key)}
-                />
-                <div className="w-9 h-5 bg-line rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 peer-checked:after:bg-white" />
-              </label>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
