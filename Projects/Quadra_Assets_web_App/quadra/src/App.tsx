@@ -166,7 +166,7 @@ export default function App() {
           >
             Try again
           </button>
-          <button onClick={() => { void supabase.auth.signOut(); }} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign out</button>
+          <button onClick={() => { void supabase.auth.signOut({ scope: 'local' }); }} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign out</button>
         </div>
       </div>
     );
@@ -185,7 +185,7 @@ export default function App() {
             supabase.auth.getSession().then(({ data: { session } }) => resolveAuthState(session, true));
           }}
           onCancel={async () => {
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: 'local' });
           }}
         />
       </>

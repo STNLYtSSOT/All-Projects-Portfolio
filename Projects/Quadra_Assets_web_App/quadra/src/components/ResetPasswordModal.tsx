@@ -218,7 +218,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
   };
 
   const handleCancel = async () => {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     clearRecoveryUrl();
     onDone();
   };

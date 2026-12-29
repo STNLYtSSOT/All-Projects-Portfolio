@@ -118,7 +118,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [showMessagePopup, setShowMessagePopup] = useState(false);
 
   const handleSecureLogout = useCallback(async () => {
-    await supabase.auth.signOut();
+    // Only this device. The default would sign the member out everywhere, so
+    // one idle computer would also end the session on their phone.
+    await supabase.auth.signOut({ scope: 'local' });
     onLogout();
   }, [onLogout]);
 
