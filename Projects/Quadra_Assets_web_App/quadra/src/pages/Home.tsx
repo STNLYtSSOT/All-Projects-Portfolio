@@ -7,6 +7,8 @@ import AboutUsSection from '../components/AboutUsSection';
 import { supabase } from '../supabaseClient';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import SignInInstall from '../components/SignInInstall';
+import HumanCheck from '../components/HumanCheck';
+import { INITIAL_HUMAN_CHECK, describeAuthError, type HumanCheckState } from '../lib/humanCheck';
 import GridBackground from '../components/GridBackground';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 
@@ -34,6 +36,8 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [humanCheck, setHumanCheck] = useState<HumanCheckState>(INITIAL_HUMAN_CHECK);
+  const [humanCheckRound, setHumanCheckRound] = useState(0);
   const [showEmailSent, setShowEmailSent] = useState(false);
   const [showResetSent, setShowResetSent] = useState(false);
 
@@ -106,17 +110,19 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
         return;
       }
 
-      const { error } = await supabase.auth.signUp({ email, password });
+      const { error } = await supabase.auth.signUp({ email, password, options: { captchaToken: humanCheck.token } });
+      setHumanCheckRound((round) => round + 1);
       if (error) {
-        setAuthError(error.message);
+        setAuthError(describeAuthError(error));
       } else {
         setAuthMode(null);
         setShowEmailSent(true);
       }
     } else if (authMode === 'signin') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: humanCheck.token } });
+      setHumanCheckRound((round) => round + 1);
       if (error) {
-        setAuthError(error.message);
+        setAuthError(describeAuthError(error));
       }
       // No onLoginSuccess() call here — App.tsx's onAuthStateChange
       // listener is the sole authority for flipping isAuthenticated,
@@ -145,10 +151,12 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
     
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/`,
+      captchaToken: humanCheck.token,
     });
+    setHumanCheckRound((round) => round + 1);
 
     if (error) {
-        setAuthError(error.message);
+        setAuthError(describeAuthError(error));
    } else {
       setShowResetSent(true);
     }
@@ -505,7 +513,8 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                           <button
                             type="button"
                             onClick={handleForgotPassword}
-                            className="text-xs text-slate-400 hover:text-sky-400 underline transition-colors cursor-pointer"
+                            disabled={loading || humanCheck.status === 'waiting'}
+                            className="text-xs text-slate-400 hover:text-sky-400 underline transition-colors cursor-pointer disabled:opacity-50"
                           >
                             Forgot password?
                           </button>
@@ -532,13 +541,15 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                       </div>
                     )}
 
+                    <HumanCheck key={humanCheckRound} isDarkMode onChange={setHumanCheck} />
+
                     {/* Submit Form CTA Button */}
                     <button 
                       type="submit"
-                      disabled={loading}
+                      disabled={loading || humanCheck.status === 'waiting'}
                       className="w-full py-3 mt-4 bg-white text-black font-semibold rounded-xl hover:bg-slate-100 transition-colors cursor-pointer text-sm tracking-wide shadow-md shadow-black/20 transform active:scale-95 disabled:opacity-50"
                     >
-                      {loading ? 'Processing...' : authMode === 'signin' ? 'Sign in' : 'Sign up'}
+                      {loading ? 'Processing...' : humanCheck.status === 'waiting' ? 'Checking you are human...' : authMode === 'signin' ? 'Sign in' : 'Sign up'}
                     </button>
                   </form>
 
