@@ -7,6 +7,7 @@ import Toast from './Toast';
 import LoadError from './LoadError';
 import { useToast } from './useToast';
 import FlaggedEmailsPanel from './FlaggedEmailsPanel';
+import InvitationsPanel from './InvitationsPanel';
 import WaitingRoomPanel, { type WaitingStaff } from './WaitingRoomPanel';
 
 interface UsersViewProps { isDarkMode: boolean; }
@@ -31,7 +32,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [isRejecting, setIsRejecting] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
-  const [activeSection, setActiveSection] = useState<'members' | 'flagged'>('members');
+  const [activeSection, setActiveSection] = useState<'members' | 'invitations' | 'flagged'>('members');
 
   // Clear-2FA flow
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -219,7 +220,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         </div>
       </div>
       <div className={`inline-flex p-1 rounded-xl border ${isDarkMode ? 'bg-raised border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
-        {([['members', 'Members'], ['flagged', 'Flagged Emails']] as const).map(([key, label]) => (
+        {([['members', 'Members'], ['invitations', 'Invitations'], ['flagged', 'Flagged Emails']] as const).map(([key, label]) => (
           <button
             key={key}
             type="button"
@@ -234,6 +235,8 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
           </button>
         ))}
       </div>
+
+      {activeSection === 'invitations' && <InvitationsPanel isDarkMode={isDarkMode} />}
 
       {activeSection === 'flagged' && <FlaggedEmailsPanel isDarkMode={isDarkMode} />}
 

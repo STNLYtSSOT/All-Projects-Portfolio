@@ -43,6 +43,8 @@ const ACTION_LABELS: Record<string, string> = {
   member_2fa_cleared: '2FA Cleared',
   staff_two_factor_confirmed: 'Staff Two-Factor Confirmed',
   member_email_sent: 'Members Emailed',
+  member_invited: 'Member Invited',
+  member_invite_cancelled: 'Invitation Cancelled',
   account_deleted: 'Account Deleted',
   dues_rate_changed: 'Dues Amount Changed',
   dues_rate_removed: 'Dues Change Removed',
@@ -402,6 +404,12 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
         fields: [['Sent to', recipients.join(', ')], ['Message', humanizeValue(details.message)]],
       };
     }
+
+    case 'member_invited':
+      return { summary: 'Invited to create an account', fields: [] };
+
+    case 'member_invite_cancelled':
+      return { summary: 'Invitation cancelled', fields: [] };
 
     case 'account_deleted':
       return { summary: 'Member deleted their own account', fields: [] };
