@@ -10,9 +10,9 @@ interface Invitation {
   invited_at: string;
 }
 
-/** The database stops accepting an invitation after this many days. */
-const INVITE_DAYS = 14;
-const DAY_MS = 86_400_000;
+/** The database stops accepting an invitation after this many minutes. */
+const INVITE_MINUTES = 60;
+const MINUTE_MS = 60_000;
 
 export default function InvitationsPanel({ isDarkMode }: { isDarkMode: boolean }) {
   const [invitations, setInvitations] = useState<Invitation[] | null>(null);
@@ -35,6 +35,12 @@ export default function InvitationsPanel({ isDarkMode }: { isDarkMode: boolean }
     };
     loadInvitations();
   }, [refresh]);
+
+  // Keeps the minutes left up to date while the page is open.
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), MINUTE_MS / 2);
+    return () => clearInterval(timer);
+  }, []);
 
   const invite = async (email: string) => {
     setBusyEmail(email);
@@ -62,9 +68,9 @@ export default function InvitationsPanel({ isDarkMode }: { isDarkMode: boolean }
   };
 
   const describeExpiry = (invitedAt: string) => {
-    const daysLeft = Math.ceil((new Date(invitedAt).getTime() + INVITE_DAYS * DAY_MS - nowMs) / DAY_MS);
-    if (daysLeft <= 0) return 'Expired. Send it again to renew it.';
-    return daysLeft === 1 ? 'Ends within a day' : `Ends in ${daysLeft} days`;
+    const minutesLeft = Math.ceil((new Date(invitedAt).getTime() + INVITE_MINUTES * MINUTE_MS - nowMs) / MINUTE_MS);
+    if (minutesLeft <= 0) return 'Expired. Send it again to renew it.';
+    return minutesLeft === 1 ? 'Ends within a minute' : `Ends in ${Math.min(minutesLeft, INVITE_MINUTES)} minutes`;
   };
 
   const containerBg = getContainerBg(isDarkMode);
@@ -76,7 +82,7 @@ export default function InvitationsPanel({ isDarkMode }: { isDarkMode: boolean }
       <div className={`p-4 sm:p-6 rounded-2xl border ${containerBg}`}>
         <h3 className={heading}>Invite a member</h3>
         <p className="text-xs text-soft mt-1 mb-4">
-          Only people you invite can create an account. They still need your approval before they see anything.
+          Only people you invite can create an account. An invitation lasts one hour, and they still need your approval before they see anything.
         </p>
         <form onSubmit={(e) => { e.preventDefault(); invite(newEmail.trim().toLowerCase()); }} className="flex flex-col sm:flex-row gap-3">
           <input
