@@ -129,7 +129,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
       });
       if (error) throw error;
 
-      triggerToast(`${unflagTarget.email} has been cleared and can sign up again.`);
+      triggerToast(`${unflagTarget.email} has been cleared. Invite them if they should sign up again.`);
       closeUnflagModal();
       setRefresh(r => r + 1);
     } catch (err) {
@@ -310,7 +310,7 @@ export default function FlaggedEmailsPanel({ isDarkMode }: FlaggedEmailsPanelPro
               </div>
 
               <h2 className="text-2xl font-extrabold tracking-tight mb-2">Clear Flag</h2>
-              <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-1">This will allow the following email to sign up again</p>
+              <p className="text-slate-400 text-sm leading-relaxed max-w-xs mb-1">You will be able to invite this email address again</p>
               <p className="text-emerald-400 font-semibold text-sm mb-6 break-all">{unflagTarget.email}</p>
 
               <div className="w-full border-t border-line mb-6" />

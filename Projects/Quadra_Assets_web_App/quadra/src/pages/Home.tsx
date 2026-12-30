@@ -26,7 +26,9 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
     setIsDarkModeState(value);
     setStoredTheme(value);
   };
-  const [authMode, setAuthMode] = useState<AuthMode>(null);
+  const [authMode, setAuthMode] = useState<AuthMode>(() =>
+    // Invitation emails link to /?signup.
+    new URLSearchParams(window.location.search).has('signup') ? 'signup' : null);
   const [showPassword, setShowPassword] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -374,17 +376,11 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
             {/* Core Action Call To Actions */}
             <div className="mt-8 flex flex-col sm:flex-row justify-center items-center gap-3 sm:gap-4 max-w-sm sm:max-w-none mx-auto">
               <button 
-                onClick={() => { setAuthMode('signup'); setShowPassword(false); }}
+                onClick={() => { setAuthMode('signin'); setShowPassword(false); }}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-full font-medium bg-sky-500 hover:bg-sky-600 text-white shadow-lg shadow-sky-500/20 transition-all hover:scale-[1.01] active:scale-95 cursor-pointer text-sm sm:text-base"
               >
-                Create Account
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-              </button>
-              <button 
-                onClick={() => { setAuthMode('signin'); setShowPassword(false); }}
-                className={`w-full sm:w-auto px-6 py-3 rounded-full font-medium border transition-colors active:scale-95 cursor-pointer text-sm sm:text-base ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-300 hover:bg-slate-100 text-slate-700'}`}
-              >
                 Explore Dashboard
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
               </button>
             </div>
 
@@ -457,7 +453,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                       {authMode === 'signin' ? 'Welcome back' : 'Create your account'}
                     </h2>
                     <p className="text-sm text-slate-400 mt-1">
-                      {authMode === 'signin' ? 'Sign in to your account' : 'Sign up to get started'}
+                      {authMode === 'signin' ? 'Sign in to your account' : 'Use the email address your invitation was sent to'}
                     </p>
                   </div>
 
@@ -558,12 +554,12 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                   <div className="mt-8 text-center text-xs text-slate-400">
                     {authMode === 'signin' ? (
                       <span>
-                        Don't have an account?{' '}
+                        Have an invitation?{' '}
                         <button 
                           onClick={() => { setAuthMode('signup'); setShowPassword(false); }} 
                           className="text-white font-semibold underline hover:text-sky-400 cursor-pointer ml-1"
                         >
-                          Sign up
+                          Create your account
                         </button>
                       </span>
                     ) : (
