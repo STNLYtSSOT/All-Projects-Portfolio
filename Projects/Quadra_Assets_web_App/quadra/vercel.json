@@ -1,13 +1,7 @@
 {
-  "crons": [
-    {
-      "path": "/api/keep-alive",
-      "schedule": "0 8 * * *"
-    }
-  ],
   "redirects": [
     {
-      "source": "/((?!api/|email-logo\\.png).*)",
+      "source": "/((?!email-logo\\.png).*)",
       "has": [{ "type": "host", "value": "quadraassetscorp.vercel.app" }],
       "destination": "https://quadraassets.work/$1",
       "permanent": false
