@@ -549,7 +549,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                       disabled={loading || humanCheck.status === 'waiting'}
                       className="w-full py-3 mt-4 bg-white text-black font-semibold rounded-xl hover:bg-slate-100 transition-colors cursor-pointer text-sm tracking-wide shadow-md shadow-black/20 transform active:scale-95 disabled:opacity-50"
                     >
-                      {loading ? 'Processing...' : humanCheck.status === 'waiting' ? 'Checking you are human...' : authMode === 'signin' ? 'Sign in' : 'Sign up'}
+                      {loading ? 'Processing...' : humanCheck.status === 'waiting' ? 'Confirm you are human above' : authMode === 'signin' ? 'Sign in' : 'Sign up'}
                     </button>
                   </form>
 
