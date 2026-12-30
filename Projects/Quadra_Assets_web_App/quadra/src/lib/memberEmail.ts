@@ -6,7 +6,7 @@
  * file, deploy the function again with the new copy.
  */
 
-export const SITE_URL = 'https://quadraassetscorp.vercel.app';
+export const SITE_URL = 'https://quadraassets.work';
 export const MAX_SUBJECT = 150;
 export const MAX_MESSAGE = 10000;
 export const MAX_BUTTON_LABEL = 40;
