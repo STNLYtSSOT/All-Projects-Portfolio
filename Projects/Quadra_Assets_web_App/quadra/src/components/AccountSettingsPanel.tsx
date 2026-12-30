@@ -4,6 +4,8 @@ import { stopPushOnOtherDevices } from '../lib/push';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import { getContainerBg } from '../lib/theme';
 import { findThisDevice } from '../lib/deviceFingerprint';
+import HumanCheck from './HumanCheck';
+import { INITIAL_HUMAN_CHECK, describeAuthError, type HumanCheckState } from '../lib/humanCheck';
 import TwoFactorModal from './TwoFactorModal';
 import DeleteAccountModal from './DeleteAccountModal';
 
@@ -28,6 +30,8 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [humanCheck, setHumanCheck] = useState<HumanCheckState>(INITIAL_HUMAN_CHECK);
+  const [humanCheckRound, setHumanCheckRound] = useState(0);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -136,7 +140,9 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
 
       const problem = await findPasswordProblem(newPassword);
       if (problem) throw new Error(problem);
-      if (!(await isCorrectPassword(user.email, oldPassword))) throw new Error('Your old password is not right.');
+      const isCorrect = await isCorrectPassword(user.email, oldPassword, humanCheck.token)
+        .finally(() => setHumanCheckRound((round) => round + 1));
+      if (!isCorrect) throw new Error('Your old password is not right.');
 
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) throw updateError;
@@ -151,7 +157,7 @@ export default function AccountSettingsPanel({ isDarkMode, triggerToast, isStaff
       setNewPassword('');
     } catch (err: unknown) {
       console.error('Password routine exception:', (err as Error).message);
-      triggerToast((err as Error).message || 'Failed to update password.');
+      triggerToast(describeAuthError(err as Error) || 'Failed to update password.');
     } finally {
       setIsChangingPassword(false);
     }
@@ -291,11 +297,16 @@ const activeConfirm = confirmAction ? confirmConfigs[confirmAction] : null;
             <input type={showPass ? 'text' : 'password'} placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} autoComplete="new-password" className={inputClass} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
           </div>
 
+          {/* Checking the old password counts as a sign-in, which needs the human check. */}
+          <div className="md:col-span-2 max-w-sm empty:hidden">
+            <HumanCheck key={humanCheckRound} isDarkMode={isDarkMode} onChange={setHumanCheck} />
+          </div>
+
           <div className="md:col-span-2 flex justify-between items-center pt-2">
             <button type="button" onClick={() => setShowPass(!showPass)} className="text-xs text-indigo-400 hover:underline cursor-pointer bg-transparent border-0">
               {showPass ? 'Hide Passwords' : 'Show Passwords'}
             </button>
-            <button type="submit" disabled={isChangingPassword} className="px-5 py-2.5 bg-[#E11D48] hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-sm cursor-pointer transition-colors">
+            <button type="submit" disabled={isChangingPassword || humanCheck.status === 'waiting'} className="px-5 py-2.5 bg-[#E11D48] hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-sm cursor-pointer transition-colors">
               {isChangingPassword ? 'Updating...' : 'Change Password'}
             </button>
           </div>
