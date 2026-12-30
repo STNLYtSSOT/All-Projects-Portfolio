@@ -3,7 +3,7 @@
  * browser; the matching secret key lives only in the Supabase dashboard.
  * While this is empty, the check is switched off and nothing is shown.
  */
-export const HUMAN_CHECK_SITE_KEY = '';
+export const HUMAN_CHECK_SITE_KEY: string = '0x4AAAAAAHI5PjlEV_bIsvK6';
 
 /**
  * off: no site key. waiting: no answer yet. passed: ready to submit.
