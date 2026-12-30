@@ -9,7 +9,7 @@
     {
       "source": "/((?!api/|email-logo\\.png).*)",
       "has": [{ "type": "host", "value": "quadraassetscorp.vercel.app" }],
-      "destination": "https://app.quadraassets.work/$1",
+      "destination": "https://quadraassets.work/$1",
       "permanent": false
     }
   ]
