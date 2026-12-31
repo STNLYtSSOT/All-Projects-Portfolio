@@ -57,7 +57,9 @@ export function getFinancialPosition(ledgers: LedgerRow[], investments: Investme
   const investmentsValue = sumOf(investments, row => row.current_valuation_ghs);
 
   const totalCapital = capital.paidIn + capital.retained + capital.shareholder + capital.other;
-  const realisedGain = sumOf(sales, row => row.proceeds_ghs) - sumOf(sales, row => row.cost_ghs);
+  const saleProceeds = sumOf(sales, row => row.proceeds_ghs);
+  const costOfSales = sumOf(sales, row => row.cost_ghs);
+  const realisedGain = saleProceeds - costOfSales;
   const cashBalance = totalCapital + duesCollected + owed.loans - invested + realisedGain;
   // Spending more than was recorded is an overdraft, which is owed, not a
   // negative asset.
@@ -73,7 +75,7 @@ export function getFinancialPosition(ledgers: LedgerRow[], investments: Investme
   const totalEquity = totalCapital + memberDues + unrealisedGain + realisedGain - unpaidCosts;
 
   return {
-    cash, overdraft, duesCollected, duesReceivable, duesInAdvance, investmentsValue,
+    cash, overdraft, spentOnInvestments: invested + costOfSales, saleProceeds, duesCollected, duesReceivable, duesInAdvance, investmentsValue,
     capital, totalCapital, owed, unpaidCosts, memberDues, unrealisedGain, realisedGain,
     totalAssets, totalLiabilities, totalEquity,
   };

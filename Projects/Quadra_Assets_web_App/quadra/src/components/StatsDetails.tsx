@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from '../supabaseClient';
-import { formatDateKey } from '../lib/dues';
+import { formatDateKey, formatMonthKey } from '../lib/dues';
 import { liabilityKind, type FinancialPosition } from '../lib/financialPosition';
 import { CLASS_LABELS, type Position, type Sale } from '../lib/investments';
 
-/** What each Stats card shows once enlarged. All amounts come in as GHS. */
+/** What each Dashboard and Stats card shows once enlarged. All amounts come in as GHS. */
 type Show = (ghs: number) => string;
 
 const LIABILITY_LABELS = { loans: 'Loans', payables: 'Unpaid bills', accrued: 'Interest and accrued costs', other: 'Other liabilities' };
@@ -75,12 +75,60 @@ const owedLines = (position: FinancialPosition) => [
   { label: 'Spent beyond recorded cash', ghs: position.overdraft },
 ].filter(line => line.ghs !== 0);
 
+const heldParts = (position: FinancialPosition) => [
+  { label: 'Cash', ghs: position.cash, fill: 'bg-indigo-500' },
+  { label: 'Investments', ghs: position.investmentsValue, fill: 'bg-cyan-500' },
+  { label: 'Dues owed by members', ghs: position.duesReceivable, fill: 'bg-slate-400' },
+];
+
+/** One bar split into what the company holds, with each part's share. */
+function HeldBar({ position }: { position: FinancialPosition }) {
+  const held = heldParts(position);
+  if (position.totalAssets <= 0) return null;
+  return (
+    <div>
+      <div className="flex gap-1 h-3" aria-hidden="true">
+        {held.filter(part => part.ghs > 0).map(part => <div key={part.label} style={{ width: `${sharePct(part.ghs, position.totalAssets)}%` }} className={`rounded-full ${part.fill}`} />)}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+        {held.map(part => (
+          <li key={part.label} className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-xs ${part.fill}`} />{part.label} <span className="font-semibold">{Math.round(sharePct(part.ghs, position.totalAssets))}%</span></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function AssetDetails({ position, show }: { position: FinancialPosition; show: Show }) {
+  const cashLines = [
+    { label: 'Capital put in', ghs: position.totalCapital },
+    { label: 'Dues collected', ghs: position.duesCollected },
+    { label: 'Loans received', ghs: position.owed.loans },
+    { label: 'Spent on investments', ghs: -position.spentOnInvestments },
+    { label: 'Received from sales', ghs: position.saleProceeds },
+  ].filter(line => line.ghs !== 0);
+
+  return (
+    <div className="space-y-6">
+      <Headline value={show(position.totalAssets)}>Everything the company holds, before taking off what it owes.</Headline>
+      <HeldBar position={position} />
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Panel title="What is held">
+          <Sum lines={heldParts(position).map(part => ({ label: part.label, text: show(part.ghs) }))} total={{ label: 'Total assets', text: show(position.totalAssets) }} />
+        </Panel>
+        <Panel title="How the cash adds up">
+          <Sum
+            lines={cashLines.map(line => ({ label: line.label, text: signed(line.ghs, show) }))}
+            total={position.overdraft > 0 ? { label: 'Spent beyond recorded cash', text: signed(-position.overdraft, show) } : { label: 'Cash', text: show(position.cash) }}
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
 export function NetPositionDetails({ position, show }: { position: FinancialPosition; show: Show }) {
-  const held = [
-    { label: 'Cash', ghs: position.cash, fill: 'bg-indigo-500' },
-    { label: 'Investments', ghs: position.investmentsValue, fill: 'bg-cyan-500' },
-    { label: 'Dues owed by members', ghs: position.duesReceivable, fill: 'bg-slate-400' },
-  ];
+  const held = heldParts(position);
   // The same figure from the other side: where the money came from.
   const sources = [
     { label: 'Capital put in', ghs: position.totalCapital },
@@ -97,18 +145,7 @@ export function NetPositionDetails({ position, show }: { position: FinancialPosi
       <Headline value={show(position.totalAssets - position.totalLiabilities)}>
         {show(position.totalAssets)} held, minus {show(position.totalLiabilities)} owed.
       </Headline>
-      {position.totalAssets > 0 && (
-        <div>
-          <div className="flex gap-1 h-3" aria-hidden="true">
-            {held.filter(part => part.ghs > 0).map(part => <div key={part.label} style={{ width: `${sharePct(part.ghs, position.totalAssets)}%` }} className={`rounded-full ${part.fill}`} />)}
-          </div>
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
-            {held.map(part => (
-              <li key={part.label} className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-xs ${part.fill}`} />{part.label} <span className="font-semibold">{Math.round(sharePct(part.ghs, position.totalAssets))}%</span></li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <HeldBar position={position} />
       <div className="grid lg:grid-cols-2 gap-4">
         <Panel title="What it is made of">
           <Sum
@@ -132,7 +169,7 @@ export interface LiabilityEntry { id: string; description: string | null; catego
 
 const LISTED_LIABILITIES = 6;
 
-export function LiabilityDetails({ position, entries, show }: { position: FinancialPosition; entries: LiabilityEntry[]; show: Show }) {
+export function LiabilityDetails({ position, entries, leadsWithAmount = false, show }: { position: FinancialPosition; entries: LiabilityEntry[]; leadsWithAmount?: boolean; show: Show }) {
   const { totalAssets, totalLiabilities } = position;
   const lines = owedLines(position);
   const largest = Math.max(totalAssets, totalLiabilities, 1);
@@ -140,8 +177,8 @@ export function LiabilityDetails({ position, entries, show }: { position: Financ
 
   return (
     <div className="space-y-6">
-      <Headline value={totalAssets > 0 ? `${Math.round(sharePct(totalLiabilities, totalAssets))}%` : '—'}>
-        {totalAssets <= 0 ? 'No assets recorded yet.'
+      <Headline value={leadsWithAmount ? show(totalLiabilities) : totalAssets > 0 ? `${Math.round(sharePct(totalLiabilities, totalAssets))}%` : '—'}>
+        {totalAssets <= 0 && !(leadsWithAmount && totalLiabilities > 0) ? 'No assets recorded yet.'
           : totalLiabilities === 0 ? 'The company owes nothing right now, so everything it holds is its own.'
           : `${show(totalLiabilities)} is owed against ${show(totalAssets)} held.`}
       </Headline>
@@ -287,7 +324,7 @@ export function PortfolioDetails({ positions, sales, cashGhs, show }: { position
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-2xs text-soft">These shares cover investments only. The company also has {show(cashGhs)} in cash, which is not part of the portfolio, so Cash Liquidity counts only money placed in a cash reserve investment.</p>
+            <p className="mt-4 text-2xs text-soft">These shares cover investments only. The company also has {show(cashGhs)} in cash, which is counted separately.</p>
           </Panel>
           <Panel title="Each investment">
             <ul className="divide-y divide-line text-sm">
@@ -330,6 +367,92 @@ export function PortfolioDetails({ positions, sales, cashGhs, show }: { position
             })}
           </ul>
         </Panel>
+      )}
+    </div>
+  );
+}
+
+export type ActivityKind = 'dues' | 'investment' | 'capital' | 'liability';
+export interface ActivityEntry {
+  id: string;
+  kind: ActivityKind;
+  title: string;
+  /** Extra line, e.g. the dues month. */
+  note?: string;
+  /** Set on dues payments, to look up the name. */
+  memberId?: string;
+  ghs: number;
+  /** Which way it counts: in, out, or neither (cash turned into an investment). */
+  effect: 'in' | 'out' | 'none';
+  /** YYYY-MM-DD on the reader's own calendar. */
+  day: string;
+  /** Orders entries from the same day. */
+  loggedAt: string;
+}
+
+const ACTIVITY_FILTERS: { kind: ActivityKind | null; label: string }[] = [
+  { kind: null, label: 'All' }, { kind: 'dues', label: 'Dues' }, { kind: 'investment', label: 'Investments' }, { kind: 'capital', label: 'Capital' }, { kind: 'liability', label: 'Liabilities' },
+];
+const ACTIVITY_PAGE = 50;
+
+export function ActivityDetails({ entries, seesAllDues, show }: { entries: ActivityEntry[]; seesAllDues: boolean; show: Show }) {
+  const [kind, setKind] = useState<ActivityKind | null>(null);
+  const [limit, setLimit] = useState(ACTIVITY_PAGE);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+
+  // Names are an extra: without them a payment still shows as "Dues payment".
+  useEffect(() => {
+    if (!seesAllDues) return;
+    let isCurrent = true;
+    void supabase.rpc('get_member_dues_summary').then(({ data }) => {
+      if (isCurrent && data) setNames(new Map((data as MemberDues[]).map(m => [m.id, m.name.trim()])));
+    });
+    return () => { isCurrent = false; };
+  }, [seesAllDues]);
+
+  const matching = entries.filter(entry => kind === null || entry.kind === kind);
+  const shown = matching.slice(0, limit);
+  const months = [...new Set(shown.map(entry => entry.day.slice(0, 7)))];
+
+  return (
+    <div className="space-y-5">
+      <div role="group" aria-label="Show" className="flex flex-wrap gap-1">
+        {ACTIVITY_FILTERS.map(filter => (
+          <button
+            key={filter.label}
+            type="button"
+            aria-pressed={kind === filter.kind}
+            onClick={() => { setKind(filter.kind); setLimit(ACTIVITY_PAGE); }}
+            className={`px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors cursor-pointer ${kind === filter.kind ? 'bg-indigo-600 text-white' : 'text-soft hover:bg-raised hover:text-ink'}`}
+          >
+            {filter.label} ({entries.filter(entry => filter.kind === null || entry.kind === filter.kind).length})
+          </button>
+        ))}
+      </div>
+      {!seesAllDues && <p className="text-2xs text-soft">Only your own dues payments are listed.</p>}
+      {shown.length === 0 && <p className="py-6 text-center text-sm text-soft">Nothing recorded here yet.</p>}
+      {months.map(month => (
+        <Panel key={month} title={formatMonthKey(`${month}-01`, 'long')}>
+          <ul className="divide-y divide-line text-sm">
+            {shown.filter(entry => entry.day.startsWith(month)).map(entry => {
+              const name = entry.memberId && names.get(entry.memberId);
+              return (
+                <li key={entry.id} className="flex justify-between gap-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="font-medium wrap-break-word">{entry.title}{name && `: ${name}`}</p>
+                    <p className="text-2xs text-soft wrap-break-word">{formatDateKey(entry.day)}{entry.note && `. ${entry.note}`}</p>
+                  </div>
+                  <span className={`font-semibold tabular whitespace-nowrap ${entry.effect === 'in' ? 'text-emerald-500' : entry.effect === 'out' ? 'text-rose-500' : ''}`}>
+                    {entry.effect === 'in' ? '+' : entry.effect === 'out' ? '-' : ''}{show(entry.ghs)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      ))}
+      {matching.length > shown.length && (
+        <button type="button" onClick={() => setLimit(current => current + ACTIVITY_PAGE)} className="px-3 py-2 rounded-lg bg-raised hover:bg-line text-xs font-medium transition-colors cursor-pointer">Show more</button>
       )}
     </div>
   );

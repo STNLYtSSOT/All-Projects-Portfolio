@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { type CurrencyCode } from '../lib/currency';
-import { getFinancialPosition } from '../lib/financialPosition';
+import { getFinancialPosition, type LedgerRow } from '../lib/financialPosition';
+import { type Position, type Sale, todayKey } from '../lib/investments';
+import { formatMonthKey } from '../lib/dues';
 import CurrencySwitcher from './CurrencySwitcher';
 import Toast from './Toast';
+import { ZoomButton } from './ZoomCard';
+import ZoomDialog from './ZoomDialog';
+import { ActivityDetails, AssetDetails, LiabilityDetails, NetPositionDetails, PortfolioDetails, type ActivityEntry, type LiabilityEntry } from './StatsDetails';
 import { useToast } from './useToast';
 
 interface DashboardViewProps {
@@ -11,7 +16,8 @@ interface DashboardViewProps {
   activeCurrency: CurrencyCode;
   setActiveCurrency: (curr: CurrencyCode) => void;
   formatGlobalValue: (ghsAmount: number) => string;
-  onNavigateToStats: () => void;
+  permissionTier: string;
+  onNavigate: (tab: 'stats' | 'trans-dues' | 'assets-liabilities') => void;
 }
 
 interface RecentActivity { id: string; desc: string; type: 'capital' | 'liability' | 'due' | 'portfolio'; ghs: number; date: string }
@@ -27,9 +33,37 @@ const ACTIVITY_LABELS: Record<RecentActivity['type'], string> = { capital: 'Capi
 const newestFirst = <T,>(rows: T[], dateOf: (row: T) => string): T[] =>
   [...rows].sort((a, b) => new Date(dateOf(b)).getTime() - new Date(dateOf(a)).getTime());
 
+type LedgerEntry = LedgerRow & LiabilityEntry;
+interface DuesPayment { id: string; user_id: string; amount_paid_ghs: number; due_month: string | null; created_at: string }
+type ZoomedCard = 'assets' | 'liabilities' | 'net' | 'activity' | 'portfolio';
+
+/** Every record behind the figures, newest first, for the enlarged Recent activity card. */
+function listActivity(ledgers: LedgerEntry[], dues: DuesPayment[], positions: Position[], sales: Sale[]): ActivityEntry[] {
+  const dayOf = (iso: string) => todayKey(new Date(iso));
+  const entries: ActivityEntry[] = [
+    ...ledgers.map((l): ActivityEntry => {
+      const isLiability = toActivityType(l.entry_type) === 'liability';
+      return { id: l.id, kind: isLiability ? 'liability' : 'capital', title: l.description || l.category || 'Entry', note: isLiability ? 'Liability' : 'Capital', ghs: Number(l.amount_in_ghs), effect: isLiability ? 'out' : 'in', day: dayOf(l.created_at), loggedAt: l.created_at };
+    }),
+    ...dues.map((d): ActivityEntry => ({ id: d.id, kind: 'dues', title: 'Dues payment', memberId: d.user_id, note: d.due_month ? `Payment month ${formatMonthKey(d.due_month)}` : undefined, ghs: Number(d.amount_paid_ghs), effect: 'in', day: dayOf(d.created_at), loggedAt: d.created_at })),
+    // A position keeps only the cost of what is still held, so sold parts are added back.
+    ...positions.map((p): ActivityEntry => ({ id: p.id, kind: 'investment', title: `Bought ${p.vehicle_name}`, note: 'Cash turned into an investment', ghs: Number(p.invested_amount_ghs) + sales.filter(s => s.investment_id === p.id).reduce((sum, s) => sum + Number(s.cost_ghs), 0), effect: 'none', day: p.purchased_on ?? dayOf(p.created_at), loggedAt: p.created_at })),
+    ...sales.map((s): ActivityEntry => {
+      const isLoss = Number(s.proceeds_ghs) === 0;
+      return { id: s.id, kind: 'investment', title: `${isLoss ? 'Lost' : 'Sold'} ${positions.find(p => p.id === s.investment_id)?.vehicle_name ?? 'investment'}`, note: s.note, ghs: Number(isLoss ? s.cost_ghs : s.proceeds_ghs), effect: isLoss ? 'out' : 'in', day: s.sold_on, loggedAt: s.created_at };
+    }),
+  ];
+  return entries.sort((a, b) => b.day.localeCompare(a.day) || new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime());
+}
+
 /** The overview for staff tiers. General Members get MemberOverview instead. */
-export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, onNavigateToStats }: DashboardViewProps) {
-  const [metrics, setMetrics] = useState({ totalAssets: 0, cash: 0, liabilities: 0, dues: 0, portfolioWorth: 0 });
+export default function DashboardView({ isDarkMode, activeCurrency, setActiveCurrency, formatGlobalValue, permissionTier, onNavigate }: DashboardViewProps) {
+  const [position, setPosition] = useState(() => getFinancialPosition([], [], null, []));
+  const [liabilityEntries, setLiabilityEntries] = useState<LiabilityEntry[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [allActivity, setAllActivity] = useState<ActivityEntry[]>([]);
+  const [zoomed, setZoomed] = useState<ZoomedCard | null>(null);
   const [holdings, setHoldings] = useState<{ assetClass: string; ghs: number }[]>([]);
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,7 +86,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
           supabase.from('member_dues_ledgers').select('*'),
           supabase.from('investment_portfolios').select('*'),
           supabase.rpc('get_dues_totals'),
-          supabase.from('investment_sales').select('proceeds_ghs, cost_ghs')
+          supabase.from('investment_sales').select('*').order('sold_on', { ascending: false })
         ]);
         const loadError = ledgerRes.error || duesRes.error || portfolioRes.error || duesTotalsRes.error || salesRes.error;
         if (loadError) throw loadError;
@@ -63,14 +97,11 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
 
         // 2. Perform aggregate math using the consistent GHS base numbers
         const duesTotals = Array.isArray(duesTotalsRes.data) ? duesTotalsRes.data[0] : duesTotalsRes.data;
-        const position = getFinancialPosition(ledgers, portfolios, duesTotals, salesRes.data || []);
-        setMetrics({
-          totalAssets: position.totalAssets,
-          cash: position.cash,
-          liabilities: position.totalLiabilities,
-          dues: position.duesReceivable,
-          portfolioWorth: position.investmentsValue
-        });
+        setPosition(getFinancialPosition(ledgers, portfolios, duesTotals, salesRes.data || []));
+        setLiabilityEntries(ledgers.filter(l => toActivityType(l.entry_type) === 'liability'));
+        setPositions(portfolios);
+        setSales(salesRes.data || []);
+        setAllActivity(listActivity(ledgers, dues, portfolios, salesRes.data || []));
 
         const byClass = new Map<string, number>();
         portfolios.filter(p => !p.closed_on).forEach(p => {
@@ -101,17 +132,22 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
     aggregateRealtimeDatabaseMetrics();
   }, [triggerToast]);
 
-  const netPosition = metrics.totalAssets - metrics.liabilities;
+  const netPosition = position.totalAssets - position.totalLiabilities;
   const shareOf = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
   // After a failed load the figures are unknown, not zero.
   const showValue = (ghs: number) => (hasLoadError ? '—' : formatGlobalValue(ghs));
 
   const assetParts = [
-    { label: 'Cash', ghs: metrics.cash, fill: 'bg-indigo-500' },
-    { label: 'Investments', ghs: metrics.portfolioWorth, fill: 'bg-cyan-500' },
-    { label: 'Dues owed by members', ghs: metrics.dues, fill: 'bg-slate-400' },
+    { label: 'Cash', ghs: position.cash, fill: 'bg-indigo-500' },
+    { label: 'Investments', ghs: position.investmentsValue, fill: 'bg-cyan-500' },
+    { label: 'Dues owed by members', ghs: position.duesReceivable, fill: 'bg-slate-400' },
   ];
+
+  // After a failed load there are no figures to enlarge.
+  const zoomStyle = hasLoadError ? '' : 'group relative hover:border-indigo-500/60 transition-colors';
+  const zoomButton = (card: ZoomedCard, title: string) => !hasLoadError && <ZoomButton title={title} onOpen={() => setZoomed(card)} />;
+  const closeZoom = () => setZoomed(null);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -136,16 +172,17 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
       ) : (
         <div className="grid lg:grid-cols-3 gap-5">
           {/* Total assets, and what they are made of */}
-          <section className="lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-surface border border-line flex flex-col justify-between gap-8">
+          <section className={`lg:col-span-2 min-w-0 p-6 sm:p-8 rounded-2xl bg-surface border border-line flex flex-col justify-between gap-8 ${zoomStyle}`}>
+            {zoomButton('assets', 'Total assets')}
             <div>
               <h3 className="text-sm font-medium font-sans text-soft">Total assets</h3>
-              <p className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight mt-2 wrap-break-word">{showValue(metrics.totalAssets)}</p>
+              <p className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight mt-2 wrap-break-word">{showValue(position.totalAssets)}</p>
             </div>
             <div>
               <div className="flex gap-1 h-2" aria-hidden="true">
-                {metrics.totalAssets > 0
+                {position.totalAssets > 0
                   ? assetParts.filter(part => part.ghs > 0).map(part => (
-                      <div key={part.label} style={{ width: `${shareOf(part.ghs, metrics.totalAssets)}%` }} className={`rounded-full ${part.fill}`} />
+                      <div key={part.label} style={{ width: `${shareOf(part.ghs, position.totalAssets)}%` }} className={`rounded-full ${part.fill}`} />
                     ))
                   : <div className="w-full rounded-full bg-raised" />}
               </div>
@@ -161,18 +198,21 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
           </section>
 
           <section className="min-w-0 rounded-2xl bg-surface border border-line divide-y divide-line flex flex-col">
-            <div className="p-6 flex-1 flex flex-col justify-center">
+            <div className={`p-6 flex-1 flex flex-col justify-center ${zoomStyle}`}>
+              {zoomButton('liabilities', 'Liabilities')}
               <h3 className="text-sm font-medium font-sans text-soft">Liabilities</h3>
-              <p className="font-display text-2xl font-bold tracking-tight mt-1 wrap-break-word">{showValue(metrics.liabilities)}</p>
+              <p className="font-display text-2xl font-bold tracking-tight mt-1 wrap-break-word">{showValue(position.totalLiabilities)}</p>
             </div>
-            <div className="p-6 flex-1 flex flex-col justify-center">
+            <div className={`p-6 flex-1 flex flex-col justify-center ${zoomStyle}`}>
+              {zoomButton('net', 'Net position')}
               <h3 className="text-sm font-medium font-sans text-soft">Net position</h3>
               <p className={`font-display text-2xl font-bold tracking-tight mt-1 wrap-break-word ${netPosition < 0 ? 'text-rose-400' : ''}`}>{showValue(netPosition)}</p>
               <p className="text-xs text-soft mt-1">Total assets less liabilities</p>
             </div>
           </section>
 
-          <section className="lg:col-span-2 min-w-0 p-6 rounded-2xl bg-surface border border-line">
+          <section className={`lg:col-span-2 min-w-0 p-6 rounded-2xl bg-surface border border-line ${zoomStyle}`}>
+            {zoomButton('activity', 'Recent activity')}
             <h3 className="text-base font-bold">Recent activity</h3>
             {activities.length === 0 ? (
               <p className="text-sm text-soft mt-4">
@@ -199,7 +239,8 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
             )}
           </section>
 
-          <section className="min-w-0 p-6 rounded-2xl bg-surface border border-line flex flex-col">
+          <section className={`min-w-0 p-6 rounded-2xl bg-surface border border-line flex flex-col ${zoomStyle}`}>
+            {zoomButton('portfolio', 'Portfolio')}
             <h3 className="text-base font-bold">Portfolio</h3>
             {holdings.length === 0 ? (
               <p className="text-sm text-soft mt-4">{hasLoadError ? 'Could not load the portfolio.' : 'No positions logged yet.'}</p>
@@ -211,14 +252,34 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
                       <span className="text-soft">{assetClass}</span>
                       <span className="font-semibold tabular">{formatGlobalValue(ghs)}</span>
                     </div>
-                    <div className="mt-1.5 h-2 rounded-full bg-raised overflow-hidden"><div style={{ width: `${shareOf(ghs, metrics.portfolioWorth)}%` }} className="h-full rounded-full bg-indigo-500" /></div>
+                    <div className="mt-1.5 h-2 rounded-full bg-raised overflow-hidden"><div style={{ width: `${shareOf(ghs, position.investmentsValue)}%` }} className="h-full rounded-full bg-indigo-500" /></div>
                   </li>
                 ))}
               </ul>
             )}
-            <button type="button" onClick={onNavigateToStats} className="mt-6 lg:mt-auto lg:pt-6 self-start text-sm font-semibold text-sky-400 hover:underline cursor-pointer">See all stats</button>
+            <button type="button" onClick={() => onNavigate('stats')} className="relative z-20 mt-6 lg:mt-auto lg:pt-6 self-start text-sm font-semibold text-sky-400 hover:underline cursor-pointer">See all stats</button>
           </section>
         </div>
+      )}
+
+      {zoomed === 'assets' && (
+        <ZoomDialog title="Total assets" onClose={closeZoom}><AssetDetails position={position} show={formatGlobalValue} /></ZoomDialog>
+      )}
+      {zoomed === 'liabilities' && (
+        <ZoomDialog title="Liabilities" link={{ label: 'Open liabilities', onClick: () => onNavigate('assets-liabilities') }} onClose={closeZoom}>
+          <LiabilityDetails position={position} entries={liabilityEntries} leadsWithAmount show={formatGlobalValue} />
+        </ZoomDialog>
+      )}
+      {zoomed === 'net' && (
+        <ZoomDialog title="Net position" onClose={closeZoom}><NetPositionDetails position={position} show={formatGlobalValue} /></ZoomDialog>
+      )}
+      {zoomed === 'activity' && (
+        <ZoomDialog title="Recent activity" link={{ label: 'Open dues', onClick: () => onNavigate('trans-dues') }} onClose={closeZoom}>
+          <ActivityDetails entries={allActivity} seesAllDues={permissionTier === 'Admin' || permissionTier === 'Financial Analyst'} show={formatGlobalValue} />
+        </ZoomDialog>
+      )}
+      {zoomed === 'portfolio' && (
+        <ZoomDialog title="Portfolio" onClose={closeZoom}><PortfolioDetails positions={positions} sales={sales} cashGhs={position.cash} show={formatGlobalValue} /></ZoomDialog>
       )}
 
       {showToast && <Toast message={toastMessage} isDarkMode={isDarkMode} />}
