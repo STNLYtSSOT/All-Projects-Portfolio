@@ -8,8 +8,18 @@ import CurrencySwitcher from './CurrencySwitcher';
 import Toast from './Toast';
 import { ZoomButton } from './ZoomCard';
 import ZoomDialog from './ZoomDialog';
-import { ActivityDetails, AssetDetails, LiabilityDetails, NetPositionDetails, PortfolioDetails, type ActivityEntry, type LiabilityEntry } from './StatsDetails';
+import { ActivityDetails, AssetDetails, LiabilityDetails, NetPositionDetails, PortfolioDetails, type ActivityEntry, type ActivityKind, type LiabilityEntry } from './StatsDetails';
 import { useToast } from './useToast';
+
+type ActivityPage = 'trans-dues' | 'trans-portfolio' | 'assets-capital' | 'assets-liabilities';
+
+/** The page each Recent activity filter leads to. */
+const ACTIVITY_PAGES: Record<ActivityKind, { label: string; tab: ActivityPage }> = {
+  dues: { label: 'Open dues', tab: 'trans-dues' },
+  investment: { label: 'Open investments', tab: 'trans-portfolio' },
+  capital: { label: 'Open capital', tab: 'assets-capital' },
+  liability: { label: 'Open liabilities', tab: 'assets-liabilities' },
+};
 
 interface DashboardViewProps {
   isDarkMode: boolean;
@@ -17,7 +27,7 @@ interface DashboardViewProps {
   setActiveCurrency: (curr: CurrencyCode) => void;
   formatGlobalValue: (ghsAmount: number) => string;
   permissionTier: string;
-  onNavigate: (tab: 'stats' | 'trans-dues' | 'assets-liabilities') => void;
+  onNavigate: (tab: 'stats' | ActivityPage) => void;
 }
 
 interface RecentActivity { id: string; desc: string; type: 'capital' | 'liability' | 'due' | 'portfolio'; ghs: number; date: string }
@@ -64,6 +74,7 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   const [sales, setSales] = useState<Sale[]>([]);
   const [allActivity, setAllActivity] = useState<ActivityEntry[]>([]);
   const [zoomed, setZoomed] = useState<ZoomedCard | null>(null);
+  const [activityKind, setActivityKind] = useState<ActivityKind | null>(null);
   const [holdings, setHoldings] = useState<{ assetClass: string; ghs: number }[]>([]);
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,7 +158,8 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
   // After a failed load there are no figures to enlarge.
   const zoomStyle = hasLoadError ? '' : 'group relative hover:border-indigo-500/60 transition-colors';
   const zoomButton = (card: ZoomedCard, title: string) => !hasLoadError && <ZoomButton title={title} onOpen={() => setZoomed(card)} />;
-  const closeZoom = () => setZoomed(null);
+  const closeZoom = () => { setZoomed(null); setActivityKind(null); };
+  const activityPage = activityKind && ACTIVITY_PAGES[activityKind];
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -274,8 +286,8 @@ export default function DashboardView({ isDarkMode, activeCurrency, setActiveCur
         <ZoomDialog title="Net position" onClose={closeZoom}><NetPositionDetails position={position} show={formatGlobalValue} /></ZoomDialog>
       )}
       {zoomed === 'activity' && (
-        <ZoomDialog title="Recent activity" link={{ label: 'Open dues', onClick: () => onNavigate('trans-dues') }} onClose={closeZoom}>
-          <ActivityDetails entries={allActivity} seesAllDues={permissionTier === 'Admin' || permissionTier === 'Financial Analyst'} show={formatGlobalValue} />
+        <ZoomDialog title="Recent activity" link={activityPage ? { label: activityPage.label, onClick: () => onNavigate(activityPage.tab) } : undefined} onClose={closeZoom}>
+          <ActivityDetails entries={allActivity} kind={activityKind} onKindChange={setActivityKind} seesAllDues={permissionTier === 'Admin' || permissionTier === 'Financial Analyst'} show={formatGlobalValue} />
         </ZoomDialog>
       )}
       {zoomed === 'portfolio' && (
