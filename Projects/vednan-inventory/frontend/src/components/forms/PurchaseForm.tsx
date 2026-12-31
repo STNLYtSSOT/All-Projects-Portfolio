@@ -174,8 +174,8 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
       setSame(null);
       setFormError(null);
       setSaved(inv);
-      // The next receipt is usually from the same day.
-      reset({ ...form.formState.defaultValues, register: inv.register, lines: [lineFor(inv.register)], supplierId: '', invoiceDate: inv.invoiceDate, amountOnly: true, locationId: getValues('locationId') } as FormValues);
+      // The next one is usually from the same day, and entered the same way.
+      reset({ ...form.formState.defaultValues, register: inv.register, lines: [lineFor(inv.register)], supplierId: '', invoiceDate: inv.invoiceDate, amountOnly: getValues('amountOnly'), receiveNow: getValues('receiveNow'), locationId: getValues('locationId') } as FormValues);
       toTop();
     },
     onError: (err) => {
@@ -206,7 +206,7 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
           <div role="status" className="alert alert-success alert-soft">
             <CheckCircle2 className="size-5" />
             <span>
-              Saved {saved.supplierName}, {formatGHS(saved.total)}.{' '}
+              Saved {saved.supplierName ?? saved.lines[0]?.description}, {formatGHS(saved.total)}.{' '}
               <Link to={`/app/registers/${saved.id}`} className="underline">
                 Open it
               </Link>
@@ -327,12 +327,10 @@ export function PurchaseForm({ registers, start, onSaved, unsaved }: PurchaseFor
           </Panel>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 max-sm:[&>.btn]:flex-1">
-          {lump && (
-            <button type="button" className="btn" disabled={save.isPending} onClick={() => void submit(true)()}>
-              Save and add another
-            </button>
-          )}
+        <div className="flex flex-wrap justify-end gap-2 max-sm:[&>.btn]:flex-1 max-sm:[&>.btn]:whitespace-nowrap">
+          <button type="button" className="btn" disabled={save.isPending} onClick={() => void submit(true)()}>
+            Save and add another
+          </button>
           <button type="submit" className="btn btn-neutral" disabled={save.isPending}>
             {save.isPending ? <span className="loading loading-spinner loading-xs" /> : intoStock ? <PackagePlus className="size-4" /> : <Save className="size-4" />}
             {submitLabel}
