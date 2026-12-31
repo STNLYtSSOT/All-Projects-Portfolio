@@ -395,8 +395,16 @@ const ACTIVITY_FILTERS: { kind: ActivityKind | null; label: string }[] = [
 ];
 const ACTIVITY_PAGE = 50;
 
-export function ActivityDetails({ entries, seesAllDues, show }: { entries: ActivityEntry[]; seesAllDues: boolean; show: Show }) {
-  const [kind, setKind] = useState<ActivityKind | null>(null);
+interface ActivityDetailsProps {
+  entries: ActivityEntry[];
+  /** The filter in use, or null for everything. */
+  kind: ActivityKind | null;
+  onKindChange: (kind: ActivityKind | null) => void;
+  seesAllDues: boolean;
+  show: Show;
+}
+
+export function ActivityDetails({ entries, kind, onKindChange, seesAllDues, show }: ActivityDetailsProps) {
   const [limit, setLimit] = useState(ACTIVITY_PAGE);
   const [names, setNames] = useState<Map<string, string>>(new Map());
 
@@ -415,14 +423,15 @@ export function ActivityDetails({ entries, seesAllDues, show }: { entries: Activ
   const months = [...new Set(shown.map(entry => entry.day.slice(0, 7)))];
 
   return (
-    <div className="space-y-5">
+    // Always tall enough to fill the dialog, so the filters stay put when one is chosen.
+    <div className="space-y-5 min-h-[calc(100dvh-8rem)]">
       <div role="group" aria-label="Show" className="flex flex-wrap gap-1">
         {ACTIVITY_FILTERS.map(filter => (
           <button
             key={filter.label}
             type="button"
             aria-pressed={kind === filter.kind}
-            onClick={() => { setKind(filter.kind); setLimit(ACTIVITY_PAGE); }}
+            onClick={() => { onKindChange(filter.kind); setLimit(ACTIVITY_PAGE); }}
             className={`px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors cursor-pointer ${kind === filter.kind ? 'bg-indigo-600 text-white' : 'text-soft hover:bg-raised hover:text-ink'}`}
           >
             {filter.label} ({entries.filter(entry => filter.kind === null || entry.kind === filter.kind).length})
