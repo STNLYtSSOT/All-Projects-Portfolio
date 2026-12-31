@@ -520,7 +520,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto">
         {activeTab === 'dashboard' && <DashboardPrompts triggerToast={triggerToast} />}
         {activeTab === 'dashboard' && !isStaff && <MemberOverview isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToDues={() => navigateTo({ tab: 'trans-dues' })} />}
-        {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} onNavigateToStats={() => navigateTo({ tab: 'stats' })} />}
+        {activeTab === 'dashboard' && isStaff && <DashboardView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} formatGlobalValue={formatGlobalValue} permissionTier={permissionTier} onNavigate={(tab) => navigateTo({ tab })} />}
         {/* key remounts the view when a notification opens a specific conversation */}
         {activeTab === 'messages' && <MessagesView key={openConversationUserId ?? 'default'} isDarkMode={isDarkMode} initialUserId={openConversationUserId} />}
         {activeTab === 'trans-dues' && <MemberDuesView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} permissionTier={permissionTier} />}
