@@ -7,13 +7,15 @@ import AboutUsSection from '../components/AboutUsSection';
 import { supabase } from '../supabaseClient';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import SignInInstall from '../components/SignInInstall';
+import InviteCodeForm from '../components/InviteCodeForm';
 import HumanCheck from '../components/HumanCheck';
 import { INITIAL_HUMAN_CHECK, describeAuthError, type HumanCheckState } from '../lib/humanCheck';
 import GridBackground from '../components/GridBackground';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 
 
-type AuthMode = 'signin' | 'signup' | null;
+// 'invite' asks for the invitation code; a valid one leads to 'signup'.
+type AuthMode = 'signin' | 'invite' | 'signup' | null;
 
 interface HomeProps {
   isRecovering?: boolean;
@@ -28,11 +30,12 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
   };
   const [authMode, setAuthMode] = useState<AuthMode>(() =>
     // Invitation emails link to /?signup.
-    new URLSearchParams(window.location.search).has('signup') ? 'signup' : null);
+    new URLSearchParams(window.location.search).has('signup') ? 'invite' : null);
   const [showPassword, setShowPassword] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  const [inviteCode, setInviteCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -112,7 +115,12 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
         return;
       }
 
-      const { error } = await supabase.auth.signUp({ email, password, options: { captchaToken: humanCheck.token } });
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        // The database checks the code again before it creates the account.
+        options: { captchaToken: humanCheck.token, data: { invite_code: inviteCode } },
+      });
       setHumanCheckRound((round) => round + 1);
       if (error) {
         setAuthError(describeAuthError(error));
@@ -449,15 +457,28 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                 {/* RIGHT SPLIT PANEL: Interactive Authentication Input Form */}
                 <div className="w-full md:w-1/2 p-6 md:p-10 flex flex-col justify-center overflow-y-auto">
                   <div className="text-center md:text-left">
-                    <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
-                      {authMode === 'signin' ? 'Welcome back' : 'Create your account'}
+                    <h2 className="px-8 md:px-0 text-xl sm:text-2xl md:text-3xl font-bold tracking-tight">
+                      {authMode === 'signin' ? 'Welcome back' : authMode === 'invite' ? 'Enter invitation code' : 'Create your account'}
                     </h2>
                     <p className="text-sm text-slate-400 mt-1">
-                      {authMode === 'signin' ? 'Sign in to your account' : 'Use the email address your invitation was sent to'}
+                      {authMode === 'signin' ? 'Sign in to your account' : authMode === 'invite' ? 'The code is in your invitation email' : 'Your code is accepted. Now choose a password.'}
                     </p>
                   </div>
 
                   {/*Interactive Form Layout Panel */}
+                  {authMode === 'invite' ? (
+                    <InviteCodeForm
+                      isDarkMode={isDarkMode}
+                      onAccepted={(code, invitedEmail) => {
+                        setInviteCode(code);
+                        setEmail(invitedEmail);
+                        setPassword('');
+                        setConfirmPassword('');
+                        setAuthError(null);
+                        setAuthMode('signup');
+                      }}
+                    />
+                  ) : (
                   <form className="mt-8 space-y-5" onSubmit={handleAuthSubmit}>
                     {authError && (
                       <div className="p-3 text-xs bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl font-medium">
@@ -471,10 +492,11 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                       <input 
                         type="email" 
                         required
+                        readOnly={authMode === 'signup'}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="Enter your email"
-                        className={`w-full px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                        className={`w-full read-only:opacity-70 px-4 py-3 border rounded-xl placeholder-slate-500 focus:outline-hidden focus:border-sky-500/80 transition-colors text-sm ${isDarkMode ? 'bg-[#161C2A] border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                       />
                     </div>
 
@@ -548,6 +570,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                       {loading ? 'Processing...' : humanCheck.status === 'waiting' ? 'Confirm you are human above' : authMode === 'signin' ? 'Sign in' : 'Sign up'}
                     </button>
                   </form>
+                  )}
 
 
                   {/* Bottom Screen Redirection Links */}
@@ -556,17 +579,17 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
                       <span>
                         Have an invitation?{' '}
                         <button 
-                          onClick={() => { setAuthMode('signup'); setShowPassword(false); }} 
+                          onClick={() => { setAuthMode('invite'); setShowPassword(false); setAuthError(null); }} 
                           className="text-white font-semibold underline hover:text-sky-400 cursor-pointer ml-1"
                         >
-                          Create your account
+                          Enter invitation code
                         </button>
                       </span>
                     ) : (
                       <span>
                         Already have an account?{' '}
                         <button 
-                          onClick={() => { setAuthMode('signin'); setShowPassword(false); }} 
+                          onClick={() => { setAuthMode('signin'); setShowPassword(false); setAuthError(null); }} 
                           className="text-white font-semibold underline hover:text-sky-400 cursor-pointer ml-1"
                         >
                           Sign in
