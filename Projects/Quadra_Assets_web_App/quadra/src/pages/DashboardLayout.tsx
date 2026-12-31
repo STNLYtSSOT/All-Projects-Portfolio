@@ -15,6 +15,7 @@ import MessagesView from '../components/MessagesView';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PendingApplicationView from '../components/PendingApplicationView';
 import StaffWaitingRoom from '../components/StaffWaitingRoom';
+import ProfileCard from '../components/ProfileCard';
 import NotificationBell from '../components/NotificationBell';
 import DashboardPrompts from '../components/DashboardPrompts';
 import { renewPush, stopPushOnThisDevice } from '../lib/push';
@@ -87,6 +88,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [isSessionLoading, setIsSessionLoading] = useState(true);
   const [profileLoadFailed, setProfileLoadFailed] = useState(false);
@@ -508,8 +510,9 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             </svg>
           </button>
           <button
-            onClick={() => handleSidebarNavigate('settings-profile')}
-            aria-label="Go to profile settings"
+            onClick={() => setIsProfileCardOpen(true)}
+            aria-label="Show your profile"
+            aria-haspopup="dialog"
             className="ml-1 w-9 h-9 rounded-full overflow-hidden bg-linear-to-tr from-sky-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400/50 transition-all"
           >
             {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <span>{profile ? profile.initials : '...'}</span>}
@@ -548,6 +551,16 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
           </>
         )}
       </main>
+
+      {isProfileCardOpen && (
+        <ProfileCard
+          isDarkMode={isDarkMode}
+          initials={profile?.initials ?? ''}
+          permissionTier={permissionTier}
+          onOpenProfile={() => { setIsProfileCardOpen(false); navigateTo({ tab: 'settings-profile' }); }}
+          onClose={() => setIsProfileCardOpen(false)}
+        />
+      )}
 
       {/* "You have messages" login popup — DMs received while away. */}
       {showMessagePopup && (
