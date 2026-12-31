@@ -72,6 +72,22 @@ test.describe('administrator', () => {
     await expect(row).toContainText('50.00');
   });
 
+  test('lists entries not paid yet under Unpaid', async ({ page }) => {
+    await page.goto('/app');
+    const sup = (await api(page, 'GET', '/suppliers?kind=general')).json.data[0];
+    const entry = (invoiceNo: string, payments: object[]) => api(page, 'POST', '/invoices', { register: 'general', supplierId: sup.id, invoiceNo, invoiceDate: day(0), lines: [{ description: 'Mop heads', qty: 1, unitCost: '80.00' }], payments });
+    const inv = await entry('OWE-1', []);
+    expect(inv.status).toBe(201);
+    expect((await entry('OWE-2', [{ amount: '30.00', method: 'cash', paidOn: day(0) }])).status).toBe(201);
+    await page.goto('/app/payments');
+    await page.getByRole('radio', { name: 'Unpaid' }).click();
+    const row = page.getByRole('row').filter({ hasText: 'OWE-1' });
+    await expect(row).toContainText('GH₵ 80.00');
+    await expect(page.getByRole('row').filter({ hasText: 'OWE-2' })).toHaveCount(0);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/app/registers/${inv.json.id}$`));
+  });
+
   test('editing a cheque keeps its bank', async ({ page }) => {
     await page.goto('/app');
     const sup = (await api(page, 'GET', '/suppliers?kind=general')).json.data[0];
