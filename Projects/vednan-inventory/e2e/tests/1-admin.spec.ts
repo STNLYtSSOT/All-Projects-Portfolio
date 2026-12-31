@@ -173,8 +173,53 @@ test('records medication as an amount only, and warns about saving it twice', as
   await warning.getByRole('button', { name: 'Save anyway' }).click();
   await expect(warning).toHaveCount(0);
   await expect(page.locator('input[name=amount]')).toHaveValue('');
-  await page.getByRole('radio', { name: 'Add to stock' }).click();
-  await expect(page.getByRole('button', { name: 'Save and add another' })).toHaveCount(0);
+});
+
+test('saves one entry after another on every form', async ({ page }) => {
+  const again = page.getByRole('button', { name: 'Save and add another' });
+  const saved = page.getByRole('status').filter({ hasText: 'Saved' });
+
+  // In the pop-up on a register, which stays open. No supplier, so the item names it.
+  await page.goto('/app/registers?register=general');
+  await page.getByRole('button', { name: 'New entry' }).first().click();
+  const popUp = page.getByRole('dialog', { name: 'New entry' });
+  for (const [item, cost] of [['Mops', '47.10'], ['Buckets', '48.20']] as const) {
+    await popUp.locator('[name="lines.0.description"]').fill(item);
+    await popUp.getByLabel('Unit cost (GH₵)').fill(cost);
+    await popUp.getByRole('radio', { name: 'Cash' }).click();
+    await again.click();
+    await expect(saved).toContainText(`Saved ${item}, GH₵ ${cost}`);
+    await expect(popUp.locator('[name="lines.0.description"]')).toHaveValue('');
+    await expect(popUp.getByLabel('Unit cost (GH₵)')).toHaveValue('');
+    await expect(popUp.getByRole('radio', { name: 'Cash' })).not.toBeChecked();
+  }
+
+  await page.goto('/app/purchases?register=service');
+  await page.fill('input[name=invoiceDate]', day(-1));
+  await page.getByLabel('Description / Service type').fill('Window cleaning');
+  await page.getByLabel('Total amount (GH₵)').fill('58.20');
+  await page.getByRole('radio', { name: 'Not paid yet' }).click();
+  await again.click();
+  await expect(saved).toContainText('Saved Window cleaning, GH₵ 58.20');
+  await expect(page.getByRole('radio', { name: 'Services & allowances' })).toBeChecked();
+  await expect(page.getByLabel('Description / Service type')).toHaveValue('');
+  await expect(page.locator('input[name=invoiceDate]')).toHaveValue(day(-1));
+
+  // Medication for stock stays on Add to stock, and still waiting if that was chosen.
+  await page.goto('/app/purchases');
+  await page.selectOption('select[name=supplierId]', { label: 'Ernest Chemists Ltd' });
+  await page.selectOption('select[name="lines.0.productId"]', { index: 1 });
+  await page.fill('input[name="lines.0.qty"]', '5');
+  await page.fill('input[name="lines.0.lineTotal"]', '12.40');
+  await page.fill('input[name="lines.0.batchNo"]', 'AGAIN-1');
+  await page.fill('input[name="lines.0.expiryDate"]', day(400));
+  await page.getByRole('radio', { name: 'Not paid yet' }).click();
+  await page.locator('input[name=receiveNow]').uncheck();
+  await again.click();
+  await expect(saved).toContainText('Saved Ernest Chemists Ltd, GH₵ 12.40');
+  await expect(page.getByRole('radio', { name: 'Add to stock' })).toBeChecked();
+  await expect(page.locator('input[name="lines.0.batchNo"]')).toHaveValue('');
+  await expect(page.locator('input[name=receiveNow]')).not.toBeChecked();
 });
 
 test('works through the stock pop-up and comes back to the same place', async ({ page }) => {
