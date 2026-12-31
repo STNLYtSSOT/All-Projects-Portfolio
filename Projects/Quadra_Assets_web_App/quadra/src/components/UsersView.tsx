@@ -8,12 +8,15 @@ import LoadError from './LoadError';
 import { useToast } from './useToast';
 import FlaggedEmailsPanel from './FlaggedEmailsPanel';
 import InvitationsPanel from './InvitationsPanel';
+import EmailChangesPanel from './EmailChangesPanel';
+import ChangeEmailModal from './ChangeEmailModal';
 import WaitingRoomPanel, { type WaitingStaff } from './WaitingRoomPanel';
 
 interface UsersViewProps { isDarkMode: boolean; }
-interface DBProfileMember { id: string; full_name: string | null; username: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; dues_start_month: string | null; }
+interface DBProfileMember { id: string; full_name: string | null; username: string | null; email: string | null; department: string | null; permission_tier: string | null; operational_status: string | null; avatar_initials: string | null; avatar_url: string | null; dues_start_month: string | null; }
 
 const PAGE_SIZE = 20;
+const MEMBER_COLUMNS = 'id, full_name, username, email, department, permission_tier, operational_status, avatar_initials, avatar_url, dues_start_month';
 
 export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [members, setMembers] = useState<DBProfileMember[]>([]);
@@ -28,6 +31,8 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const [editStatus, setEditStatus] = useState('');
   const [editTier, setEditTier] = useState('');
   const [editDuesStart, setEditDuesStart] = useState('');
+  const [editDepartment, setEditDepartment] = useState('');
+  const [isChangingEmail, setIsChangingEmail] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
@@ -64,7 +69,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
         // server-side rather than filtering an already-downloaded list.
         let query = supabase
           .from('profiles')
-          .select('id, full_name, username, permission_tier, operational_status, avatar_initials, avatar_url, dues_start_month', { count: 'exact' })
+          .select(MEMBER_COLUMNS, { count: 'exact' })
           .order('full_name', { ascending: true })
           .range(from, to);
 
@@ -83,6 +88,14 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
     downloadUserDirectory();
   }, [refresh, page, searchFilter]);
 
+  const openMember = (member: DBProfileMember) => {
+    setEditingUser(member);
+    setEditStatus(member.operational_status || 'Under Review');
+    setEditTier(member.permission_tier || 'General Member');
+    setEditDuesStart(member.dues_start_month || '');
+    setEditDepartment(member.department || '');
+  };
+
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   const handleUpdateUser = async (e: React.FormEvent) => {
@@ -90,7 +103,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
     if (!editingUser) return;
     try {
       setIsUpdating(true);
-      const { error } = await supabase.from('profiles').update({ operational_status: editStatus, permission_tier: editTier, dues_start_month: editDuesStart || null }).eq('id', editingUser.id);
+      const { error } = await supabase.from('profiles').update({ operational_status: editStatus, permission_tier: editTier, dues_start_month: editDuesStart || null, department: editDepartment.trim() || null }).eq('id', editingUser.id);
       if (error) throw error;
       setEditingUser(null);
       setRefresh(p => p + 1);
@@ -148,17 +161,14 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
   const handleNotThem = async (waiting: WaitingStaff) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, full_name, username, permission_tier, operational_status, avatar_initials, avatar_url, dues_start_month')
+      .select(MEMBER_COLUMNS)
       .eq('id', waiting.user_id)
       .single();
     if (error || !data) {
       triggerToast('Could not open this member. Please try again.', 4000);
       return;
     }
-    setEditingUser(data);
-    setEditStatus(data.operational_status || 'Under Review');
-    setEditTier(data.permission_tier || 'General Member');
-    setEditDuesStart(data.dues_start_month || '');
+    openMember(data);
     setClear2faReason('Set up by someone else');
     setShowClear2faConfirm(true);
   };
@@ -241,7 +251,10 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
       {activeSection === 'flagged' && <FlaggedEmailsPanel isDarkMode={isDarkMode} />}
 
       {activeSection === 'members' && (
-        <WaitingRoomPanel isDarkMode={isDarkMode} refresh={refresh} triggerToast={triggerToast} onNotThem={handleNotThem} />
+        <>
+          <WaitingRoomPanel isDarkMode={isDarkMode} refresh={refresh} triggerToast={triggerToast} onNotThem={handleNotThem} />
+          <EmailChangesPanel isDarkMode={isDarkMode} currentUserId={currentUserId} refresh={refresh} triggerToast={triggerToast} onChanged={() => setRefresh(p => p + 1)} />
+        </>
       )}
 
       {activeSection === 'members' && (
@@ -297,7 +310,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                       )}
                     </td>
                     <td className="py-3.5 pr-2 text-right">
-                      <button onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer">Manage Access</button>
+                      <button onClick={() => openMember(member)} className="px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer">Manage Access</button>
                     </td>
                   </tr>
                 ))}
@@ -334,7 +347,7 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setEditingUser(member); setEditStatus(member.operational_status || 'Under Review'); setEditTier(member.permission_tier || 'General Member'); setEditDuesStart(member.dues_start_month || ''); }}
+                  onClick={() => openMember(member)}
                   className="w-full px-3 py-2 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white text-2xs font-bold rounded-lg transition-colors cursor-pointer"
                 >
                   Manage Access
@@ -392,6 +405,9 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                   <option value="Admin">Admin</option>
                 </select>
 
+                <label htmlFor="edit-department" className="block text-xs font-semibold text-slate-400 pt-2">Corporate department</label>
+                <input id="edit-department" type="text" maxLength={80} value={editDepartment} onChange={e => setEditDepartment(e.target.value)} placeholder="e.g. Administration" className={`${inputBgStyle} sm:w-full! py-2`} />
+
                 <label className="block text-xs font-semibold text-slate-400 pt-2">Dues start month</label>
                 <select value={editDuesStart} onChange={e => setEditDuesStart(e.target.value)} className={`${inputBgStyle} w-full py-2`}>
                   <option value="">Not set (nothing owed yet)</option>
@@ -402,6 +418,18 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
                 <p className="text-2xs text-slate-500">The first month this member owes dues. Earlier months are never counted against them.</p>
                 {editingUser.dues_start_month && editDuesStart !== editingUser.dues_start_month && (
                   <p className="text-2xs text-amber-500">Changing this recalculates what this member owes.</p>
+                )}
+              </div>
+
+              <div className={`pt-3 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                <p className="text-xs font-semibold text-slate-400">Sign-in email</p>
+                <p className="text-xs text-ink mt-1 break-all">{editingUser.email || 'None on file'}</p>
+                {editingUser.id === currentUserId ? (
+                  <p className="text-2xs text-slate-500 mt-1">Change your own under Settings → Profile.</p>
+                ) : (
+                  <button type="button" onClick={() => setIsChangingEmail(true)} disabled={isUpdating || isRejecting} className="mt-2 px-3 py-1.5 bg-indigo-600/10 text-indigo-500 hover:bg-indigo-600 hover:text-white font-bold rounded-xl cursor-pointer text-2xs disabled:opacity-50 transition-colors">
+                    Change email…
+                  </button>
                 )}
               </div>
 
@@ -437,6 +465,15 @@ export default function UsersView({ isDarkMode }: UsersViewProps) {
             </form>
           </div>
         </div>
+      )}
+
+      {isChangingEmail && editingUser && (
+        <ChangeEmailModal
+          currentEmail={editingUser.email || ''}
+          member={{ id: editingUser.id, name: editingUser.full_name || 'this member' }}
+          onClose={() => setIsChangingEmail(false)}
+          onStarted={() => setRefresh(p => p + 1)}
+        />
       )}
 
       {/* Custom reject-confirmation modal, styled to match the auth

@@ -56,6 +56,9 @@ const ACTION_LABELS: Record<string, string> = {
   document_restored: 'Document Restored',
   document_deleted_permanently: 'Document Deleted',
   document_downloaded: 'Document Downloaded',
+  email_change_requested: 'Email Change Requested',
+  email_change_declined: 'Email Change Declined',
+  email_changed: 'Sign-in Email Changed',
   email_flagged: 'Email Flagged',
   email_unflagged: 'Email Unflagged',
 };
@@ -138,6 +141,9 @@ function describeEntry(action: string, details: Record<string, unknown>): EntryD
     case 'member_role_changed':
     case 'member_status_changed':
     case 'member_name_changed':
+    case 'email_changed':
+    case 'email_change_requested':
+    case 'email_change_declined':
       return {
         summary: `${humanizeValue(details.from)} → ${humanizeValue(details.to)}`,
         fields: [['Previously', humanizeValue(details.from)], ['Now', humanizeValue(details.to)]],

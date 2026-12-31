@@ -80,9 +80,13 @@ const EMPTY_PROFILE_DATA: ProfileFormData = {
   state: '', country: '', postal_code: '', tax_id: '', department: ''
 };
 
-/** The form as the profiles table stores it, with the initials worked out. */
+/**
+ * What a member may save about themselves, with the initials worked out. The
+ * email address and department are changed by the Admin's approval only.
+ */
 export const toProfileRow = (form: ProfileFormData) => ({
-  ...form,
+  full_name: form.full_name, username: form.username, phone_number: form.phone_number,
+  state: form.state, country: form.country, postal_code: form.postal_code, tax_id: form.tax_id,
   avatar_initials: form.full_name.trim().split(/\s+/).map(part => part[0]).join('').toUpperCase().slice(0, 3) || '??',
   updated_at: new Date().toISOString(),
 });

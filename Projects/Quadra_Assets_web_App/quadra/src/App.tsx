@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import Home from './pages/Home';
 import DashboardLayout from './pages/DashboardLayout';
 import LoadingSpinner from './components/LoadingSpinner';
+import ConfirmEmailPage from './components/ConfirmEmailPage';
 import MfaChallengeModal from './components/MfaChallengeModal';
 import { supabase } from './supabaseClient';
 import { checkAndRecordDevice } from './lib/deviceFingerprint';
@@ -12,7 +13,11 @@ const STARTED_AS_RECOVERY =
   window.location.hash.includes('type=recovery') ||
   new URLSearchParams(window.location.search).get('type') === 'recovery';
 
+/** The code from the link sent to a new sign-in address, if that is what was opened. */
+const readEmailToken = () => /^#confirm-email=([0-9a-f]{64})$/.exec(window.location.hash)?.[1] ?? null;
+
 export default function App() {
+  const [emailToken, setEmailToken] = useState(readEmailToken);
   // Previously this was `useState(false)` with no connection to Supabase
   // at all — it reset to false on every mount, which is exactly what a
   // hard refresh does. That meant a perfectly valid session sitting in
@@ -127,6 +132,13 @@ export default function App() {
     
   }, []);
 
+  // The link can also land in a tab that already has the app open.
+  useEffect(() => {
+    const onHashChange = () => { const token = readEmailToken(); if (token) setEmailToken(token); };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   // Exchange rates load once the member is signed in (the rates table is
   // readable by authenticated users only) and are then kept fresh in the
   // background: hourly and whenever the tab regains focus. This no longer
@@ -136,6 +148,19 @@ export default function App() {
     void refreshRates();
     return startRateRefresh();
   }, [isAuthenticated]);
+
+  if (emailToken) {
+    return (
+      <ConfirmEmailPage
+        key={emailToken}
+        token={emailToken}
+        onDone={() => {
+          window.history.replaceState(null, '', window.location.pathname);
+          setEmailToken(null);
+        }}
+      />
+    );
+  }
 
   // Avoid flashing <Home> while the session check above is still in
   // flight — that flash was effectively the same bug from the user's
