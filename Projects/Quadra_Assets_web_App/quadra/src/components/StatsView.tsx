@@ -6,6 +6,10 @@ import MonthlyBarChart, { type ChartSeries } from './MonthlyBarChart';
 import ViewSkeleton from './ViewSkeleton';
 import { getContainerBg, getInnerBg } from '../lib/theme';
 import { getFinancialPosition } from '../lib/financialPosition';
+import { CLASS_LABELS, type Position, type Sale } from '../lib/investments';
+import ZoomCard from './ZoomCard';
+import ZoomDialog from './ZoomDialog';
+import { DuesDetails, LiabilityDetails, NetPositionDetails, PortfolioDetails, type DuesFigures, type LiabilityEntry } from './StatsDetails';
 import { type MonthlyRow, monthOfTimestamp, sumByMonth } from '../lib/monthlySeries';
 
 const DUES_SERIES: ChartSeries[] = [{ key: 'dues', label: 'Dues', fill: 'bg-indigo-500' }];
@@ -18,7 +22,15 @@ const INVESTMENT_SERIES: ChartSeries[] = [
 ];
 const OTHER_INVESTMENTS: ChartSeries = { key: 'Other', label: 'Other', fill: 'bg-slate-500' };
 
-export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
+interface StatsViewProps {
+  isDarkMode: boolean;
+  permissionTier: string;
+  onNavigate: (tab: 'trans-dues' | 'assets-liabilities') => void;
+}
+
+type ZoomedCard = 'net' | 'liabilities' | 'dues' | 'portfolio';
+
+export default function StatsView({ isDarkMode, permissionTier, onNavigate }: StatsViewProps) {
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -26,6 +38,13 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
   // Core accumulated financial states tracking normalized Ghana Cedis (GHS)
   const [position, setPosition] = useState(() => getFinancialPosition([], [], null, []));
   const [duesCompliance, setDuesCompliance] = useState(100); // Share of dues owed so far that has been paid
+
+  // The records behind the figures, for the enlarged views.
+  const [zoomed, setZoomed] = useState<ZoomedCard | null>(null);
+  const [liabilityEntries, setLiabilityEntries] = useState<LiabilityEntry[]>([]);
+  const [duesFigures, setDuesFigures] = useState<DuesFigures>({ expected: 0, applied: 0, outstanding: 0, credit: 0 });
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
 
   interface AssetAllocationSlice { category: string; assetClass: string; exposurePercent: number; valuationGhs: number }
   const [assetAllocation, setAssetAllocation] = useState<AssetAllocationSlice[]>([]);
@@ -43,8 +62,9 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
       try {
         setIsLoading(true);
         // A. Pull metrics from your dynamic capital and liabilities ledgers
-        const { data: ledgers, error: ledgerError } = await supabase.from('company_ledgers').select('entry_type, category, amount_in_ghs');
+        const { data: ledgers, error: ledgerError } = await supabase.from('company_ledgers').select('id, entry_type, category, description, amount_in_ghs, created_at');
         if (ledgerError) throw ledgerError;
+        setLiabilityEntries((ledgers || []).filter(row => row.entry_type === 'liabilities'));
         
         // B. Dues figures come from the database: the same calculation the Dues
         // page uses, so they follow each member's own start month and the real
@@ -56,17 +76,26 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         const appliedDuesGhs = Number(duesTotals?.applied_ghs ?? 0);
         setDuesCompliance(expectedDuesGhs > 0 ? Math.min(100, Math.round((appliedDuesGhs / expectedDuesGhs) * 100)) : 100);
 
+        setDuesFigures({
+          expected: expectedDuesGhs,
+          applied: appliedDuesGhs,
+          outstanding: Number(duesTotals?.outstanding_ghs ?? 0),
+          credit: Number(duesTotals?.credit_ghs ?? 0),
+        });
+
         // Monthly totals (no names) for the dues chart below.
         const { data: duesPaid, error: monthlyError } = await supabase.rpc('get_dues_collected_by_month');
         if (monthlyError) throw monthlyError;
 
         // C. Extract investments values
-        const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('id, asset_class, invested_amount_ghs, current_valuation_ghs, created_at, purchased_on');
+        const { data: portfolio, error: portfolioError } = await supabase.from('investment_portfolios').select('*');
         if (portfolioError) throw portfolioError;
         const activePortfolio = portfolio || [];
-        const { data: salesData, error: salesError } = await supabase.from('investment_sales').select('investment_id, proceeds_ghs, cost_ghs');
+        const { data: salesData, error: salesError } = await supabase.from('investment_sales').select('*').order('sold_on', { ascending: false });
         if (salesError) throw salesError;
         const sales = salesData || [];
+        setPositions(activePortfolio);
+        setSales(sales);
         
         const valuationGhs = activePortfolio.reduce((s, i) => s + Number(i.current_valuation_ghs), 0);
 
@@ -76,13 +105,6 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
         // previously 3 hardcoded percentages (Treasury Bonds, Real
         // Estate/REITs, Cash Liquidity) alongside 1 genuinely-computed
         // one (Growth Equities). All four are now computed the same way.
-        const CLASS_LABELS: Record<string, string> = {
-          'Equities': 'Growth Equities',
-          'Fixed Income': 'Treasury Bonds',
-          'Real Estate': 'Real Estate / REITs',
-          'Forex': 'Forex',
-          'Cash Reserve': 'Cash Liquidity',
-        };
         const classTotals: Record<string, number> = {};
         activePortfolio.forEach(p => {
           const cls = p.asset_class || 'Unclassified';
@@ -133,6 +155,8 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
     { label: 'Dues owed by members', val: position.duesReceivable, bar: 'bg-slate-400' },
     { label: 'Liabilities', val: totalDebtGhs, bar: 'bg-rose-500' },
   ];
+  const formatDetail = (ghsAmount: number) => formatCurrency(ghsAmount, activeCurrency);
+  const openDues = { label: 'Open dues', onClick: () => onNavigate('trans-dues') };
   const largestHolding = Math.max(...holdings.map(h => h.val), 1);
 
     if (isLoading) {
@@ -194,25 +218,25 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
 
       {/* 2. Summary figures, each worked out directly from the records */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className={`p-5 rounded-2xl border ${containerBg}`}>
+        <ZoomCard title="Net position" onOpen={() => setZoomed('net')} className="p-5">
           <p className="text-xs font-semibold text-slate-500">Net position</p>
           <p className={`font-display text-4xl font-extrabold mt-2 tracking-tight wrap-break-word ${netPositionGhs < 0 ? 'text-rose-500' : strongText}`}>{formatCurrencyValue(netPositionGhs)}</p>
           <p className="text-2xs text-slate-500 mt-3">Everything held, minus liabilities.</p>
-        </div>
+        </ZoomCard>
 
-        <div className={`p-5 rounded-2xl border ${containerBg}`}>
+        <ZoomCard title="Liabilities against assets" onOpen={() => setZoomed('liabilities')} className="p-5">
           <p className="text-xs font-semibold text-slate-500">Liabilities against assets</p>
           <p className={`font-display text-4xl font-extrabold mt-2 tracking-tight ${strongText}`}>{debtSharePct === null ? '—' : `${debtSharePct}%`}</p>
           <div className={`w-full h-2 mt-3 ${trackBg} rounded-full overflow-hidden`}><div style={{ width: `${Math.min(100, debtSharePct ?? 0)}%` }} className="h-full bg-rose-500 rounded-full" /></div>
           <p className="text-2xs text-slate-500 mt-2">{debtSharePct === null ? 'No assets recorded yet.' : 'Lower means less is owed for what is held.'}</p>
-        </div>
+        </ZoomCard>
 
-        <div className={`p-5 rounded-2xl border ${containerBg}`}>
+        <ZoomCard title="Dues paid so far" onOpen={() => setZoomed('dues')} className="p-5">
           <p className="text-xs font-semibold text-slate-500">Dues paid so far</p>
           <p className={`font-display text-4xl font-extrabold mt-2 tracking-tight ${strongText}`}>{duesCompliance}%</p>
           <div className={`w-full h-2 mt-3 ${trackBg} rounded-full overflow-hidden`}><div style={{ width: `${duesCompliance}%` }} className="h-full bg-sky-500 rounded-full" /></div>
           <p className="text-2xs text-slate-500 mt-2">{duesCompliance === 100 ? 'Nothing is outstanding.' : `${100 - duesCompliance}% of dues owed is still outstanding.`}</p>
-        </div>
+        </ZoomCard>
       </div>
 
       {/* 3. Money coming in, month by month */}
@@ -225,6 +249,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           series={DUES_SERIES}
           rows={monthlyDues}
           currency={activeCurrency}
+          link={openDues}
         />
         <MonthlyBarChart
           title="Money invested"
@@ -251,7 +276,7 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
           </div>
         </div>
 
-        <div className={`p-6 rounded-2xl border ${containerBg}`}>
+        <ZoomCard title="Where the portfolio sits" onOpen={() => setZoomed('portfolio')} className="p-6">
           <div><h3 className={`text-base font-bold ${strongText}`}>Where the portfolio sits</h3><p className="text-2xs text-slate-400 mt-0.5">Share of the portfolio in each asset class.</p></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
             {assetAllocation.map((risk) => {
@@ -264,9 +289,29 @@ export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
               );
             })}
           </div>
-        </div>
+        </ZoomCard>
       </div>
 
+      {zoomed === 'net' && (
+        <ZoomDialog title="Net position" onClose={() => setZoomed(null)}>
+          <NetPositionDetails position={position} show={formatDetail} />
+        </ZoomDialog>
+      )}
+      {zoomed === 'liabilities' && (
+        <ZoomDialog title="Liabilities against assets" link={{ label: 'Open liabilities', onClick: () => onNavigate('assets-liabilities') }} onClose={() => setZoomed(null)}>
+          <LiabilityDetails position={position} entries={liabilityEntries} show={formatDetail} />
+        </ZoomDialog>
+      )}
+      {zoomed === 'dues' && (
+        <ZoomDialog title="Dues paid so far" link={openDues} onClose={() => setZoomed(null)}>
+          <DuesDetails figures={duesFigures} paidPct={duesCompliance} showsMembers={permissionTier === 'Admin' || permissionTier === 'Financial Analyst'} show={formatDetail} />
+        </ZoomDialog>
+      )}
+      {zoomed === 'portfolio' && (
+        <ZoomDialog title="Where the portfolio sits" onClose={() => setZoomed(null)}>
+          <PortfolioDetails positions={positions} sales={sales} cashGhs={position.cash} show={formatDetail} />
+        </ZoomDialog>
+      )}
     </div>
   );
 }

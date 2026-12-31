@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { CURRENCY_SYMBOLS, type CurrencyCode, formatCurrency, getRate } from '../lib/currency';
 import {
   LAST_12_MONTHS, MONTH_NAMES, type MonthlyRow, type Period,
   axisTicks, currentMonthKey, monthName, monthsInPeriod, previousMonthKey, yearsWithData,
 } from '../lib/monthlySeries';
 import Icon from './Icon';
+import ZoomDialog from './ZoomDialog';
 
 export interface ChartSeries {
   key: string;
@@ -24,13 +25,14 @@ interface MonthlyBarChartProps {
   series: ChartSeries[];
   rows: MonthlyRow[];
   currency: CurrencyCode;
+  /** Button in the enlarged view that opens the matching page. */
+  link?: { label: string; onClick: () => void };
 }
 
-export default function MonthlyBarChart({ title, verb, note, emptyText, series, rows, currency }: MonthlyBarChartProps) {
+export default function MonthlyBarChart({ title, verb, note, emptyText, series, rows, currency, link }: MonthlyBarChartProps) {
   const [period, setPeriod] = useState<Period>(LAST_12_MONTHS);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [view, setView] = useState<'chart' | 'table'>('chart');
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [isEnlarged, setIsEnlarged] = useState(false);
   const titleId = useId();
 
@@ -157,7 +159,7 @@ export default function MonthlyBarChart({ title, verb, note, emptyText, series, 
         {!isEmpty && (
           <button
             type="button"
-            onClick={() => { setIsEnlarged(true); dialogRef.current?.showModal(); }}
+            onClick={() => setIsEnlarged(true)}
             className="shrink-0 flex items-center gap-2 px-3 py-2 rounded-lg bg-raised hover:bg-line text-xs font-medium text-ink transition-colors cursor-pointer"
           >
             <Icon name="enlarge" className="w-3.5 h-3.5" />Enlarge
@@ -168,29 +170,12 @@ export default function MonthlyBarChart({ title, verb, note, emptyText, series, 
         {isEmpty ? <p className="m-auto py-12 max-w-xs text-center text-sm text-soft">{emptyText}</p> : renderBody(false)}
       </div>
 
-      {/* A native dialog keeps focus inside and closes with Escape. */}
-      <dialog
-        ref={dialogRef}
-        aria-label={title}
-        onClose={() => setIsEnlarged(false)}
-        onClick={event => { if (event.target === event.currentTarget) dialogRef.current?.close(); }}
-        className="m-auto w-[min(72rem,calc(100vw-2rem))] max-w-none max-h-[calc(100dvh-2rem)] rounded-2xl border border-line bg-surface text-ink backdrop:bg-black/70 backdrop:backdrop-blur-sm"
-      >
-        {isEnlarged && (
-          <>
-            <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-3 border-b border-line">
-              <h3 className="text-base font-bold">{title}</h3>
-              <button type="button" aria-label="Close" onClick={() => dialogRef.current?.close()} className="h-9 w-9 grid place-items-center rounded-lg text-soft hover:bg-raised hover:text-ink transition-colors cursor-pointer">
-                <Icon name="close" className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="px-5 sm:px-6 py-5">
-              <div className="mb-4">{summary}</div>
-              {renderBody(true)}
-            </div>
-          </>
-        )}
-      </dialog>
+      {isEnlarged && (
+        <ZoomDialog title={title} link={link} onClose={() => setIsEnlarged(false)}>
+          <div className="mb-4">{summary}</div>
+          {renderBody(true)}
+        </ZoomDialog>
+      )}
     </section>
   );
 }

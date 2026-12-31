@@ -40,3 +40,12 @@ export interface Sale {
 /** Today on the reader's own calendar, as "YYYY-MM-DD" for a date input. */
 export const todayKey = (now = new Date()): string =>
   [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+
+/** The names the Stats page gives each asset class. */
+export const CLASS_LABELS: Record<string, string> = {
+  'Equities': 'Growth Equities',
+  'Fixed Income': 'Treasury Bonds',
+  'Real Estate': 'Real Estate / REITs',
+  'Forex': 'Forex',
+  'Cash Reserve': 'Cash Liquidity',
+};
