@@ -51,7 +51,7 @@ export default function InvitationsPanel({ isDarkMode }: { isDarkMode: boolean }
     } else {
       setNewEmail('');
       if (data?.emailed) triggerToast(`Invitation sent to ${email}.`);
-      else setInviteError(`${email} can now sign up, but the email could not be sent. Send them this link yourself: ${window.location.origin}/?signup`);
+      else setInviteError(`${email} can now sign up, but the email could not be sent. Send them this link and code yourself: ${window.location.origin}/?signup, code ${data?.code}`);
     }
     setBusyEmail(null);
     setRefresh(r => r + 1);
@@ -82,7 +82,7 @@ export default function InvitationsPanel({ isDarkMode }: { isDarkMode: boolean }
       <div className={`p-4 sm:p-6 rounded-2xl border ${containerBg}`}>
         <h3 className={heading}>Invite a member</h3>
         <p className="text-xs text-soft mt-1 mb-4">
-          Only people you invite can create an account. An invitation lasts one hour, and they still need your approval before they see anything.
+          Only people you invite can create an account. The email gives them a code that lasts one hour, and they still need your approval before they see anything.
         </p>
         <form onSubmit={(e) => { e.preventDefault(); invite(newEmail.trim().toLowerCase()); }} className="flex flex-col sm:flex-row gap-3">
           <input
