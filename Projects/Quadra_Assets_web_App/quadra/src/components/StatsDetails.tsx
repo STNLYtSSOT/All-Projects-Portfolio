@@ -24,7 +24,7 @@ function Headline({ value, children }: { value: string; children: ReactNode }) {
   );
 }
 
-function Panel({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function Panel({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section className="min-w-0 p-5 rounded-xl bg-raised">
       <h4 className="text-sm font-bold">{title}</h4>
