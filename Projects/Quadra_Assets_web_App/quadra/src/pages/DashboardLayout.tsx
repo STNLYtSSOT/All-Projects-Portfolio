@@ -24,7 +24,7 @@ import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
 import { announceNotificationsChanged, type NotificationRow } from '../components/useNotifications';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, formatCurrency, useExchangeRates } from '../lib/currency';
+import { type CurrencyCode, DEFAULT_CURRENCY, formatCurrency, useExchangeRates } from '../lib/currency';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 import { resolveNotificationDestination, type NavDestination } from '../lib/notificationRouting';
 
@@ -87,7 +87,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
+  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [isSessionLoading, setIsSessionLoading] = useState(true);
   const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const [openConversationUserId, setOpenConversationUserId] = useState<string | null>(null);

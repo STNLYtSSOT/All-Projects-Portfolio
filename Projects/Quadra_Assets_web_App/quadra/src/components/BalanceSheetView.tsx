@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, formatCurrency as formatCurrencyShared, getRate, getRatesFetchedAt } from '../lib/currency';
+import { type CurrencyCode, DEFAULT_CURRENCY, formatCurrency as formatCurrencyShared, getRate, getRatesFetchedAt } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import { getContainerBg } from '../lib/theme';
 import { getFinancialPosition } from '../lib/financialPosition';
@@ -16,7 +16,7 @@ interface FinancialStatementLine {
 }
 
   export default function BalanceSheetView({ isDarkMode, permissionTier }: BalanceSheetViewProps) {
-  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
+  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [isExporting, setIsExporting] = useState(false);

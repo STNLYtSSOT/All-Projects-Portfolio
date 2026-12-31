@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { type CurrencyCode, formatCurrency, getRatesFetchedAt, isUsingFallbackRates, areRatesStale, RATES_ATTRIBUTION_URL } from '../lib/currency';
+import { type CurrencyCode, DEFAULT_CURRENCY, formatCurrency, getRatesFetchedAt, isUsingFallbackRates, areRatesStale, RATES_ATTRIBUTION_URL } from '../lib/currency';
 import CurrencySwitcher from './CurrencySwitcher';
 import MonthlyBarChart, { type ChartSeries } from './MonthlyBarChart';
 import ViewSkeleton from './ViewSkeleton';
@@ -19,7 +19,7 @@ const INVESTMENT_SERIES: ChartSeries[] = [
 const OTHER_INVESTMENTS: ChartSeries = { key: 'Other', label: 'Other', fill: 'bg-slate-500' };
 
 export default function StatsView({ isDarkMode }: { isDarkMode: boolean }) {
-  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>('USD');
+  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
 

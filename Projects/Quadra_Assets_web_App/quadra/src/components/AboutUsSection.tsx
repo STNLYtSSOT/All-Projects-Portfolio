@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { formatCurrency, isUsingFallbackRates, refreshRates, useExchangeRates, RATES_ATTRIBUTION_URL } from '../lib/currency';
 
 interface AboutUsProps {
   isDarkMode: boolean;
 }
 
 export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
-  // Live total from the company's own records, in cedis. The database hands
-  // signed-out visitors this one number and nothing else. Until it loads, or
-  // if it can't, no figure is shown.
+  // Live total from the company's own records. The database hands signed-out
+  // visitors this one number, in cedis, and it is shown in US dollars. Until
+  // it loads, or if it can't, no figure is shown. With no real exchange rate
+  // it is shown in cedis rather than converted at a made-up one.
+  useExchangeRates();
   const [totalAssetsGhs, setTotalAssetsGhs] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
-    supabase.rpc('get_public_total_assets').then(({ data, error }) => {
+    // Wait for the rate too, so the figure doesn't change currency on screen.
+    Promise.all([supabase.rpc('get_public_total_assets'), refreshRates()]).then(([{ data, error }]) => {
       const total = Number(data);
       if (error) console.error('Total assets could not be loaded:', error);
       else if (!cancelled && total > 0) setTotalAssetsGhs(total);
@@ -66,8 +70,13 @@ export default function AboutUsSection({ isDarkMode }: AboutUsProps) {
             </p>
             {totalAssetsGhs !== null && (
               <div className="pt-4">
-                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>GH₵{totalAssetsGhs.toLocaleString('en-GH')}</p>
+                <p className={`text-2xl font-black ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>{formatCurrency(totalAssetsGhs, isUsingFallbackRates() ? 'GHS' : 'USD', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
                 <p className={`text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Total Assets</p>
+                {!isUsingFallbackRates() && (
+                  <p className={`text-[10px] pt-1 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                    Rates by <a href={RATES_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline">Exchange Rate API</a>
+                  </p>
+                )}
               </div>
             )}
           </div>

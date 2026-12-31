@@ -12,6 +12,9 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
 
 export const CURRENCY_LIST: CurrencyCode[] = ['GHS', 'USD', 'EUR', 'GBP'];
 
+/** What every page opens in. The records themselves are kept in cedis. */
+export const DEFAULT_CURRENCY: CurrencyCode = 'GHS';
+
 /** Where the figures on screen currently come from. */
 export type RateSource = 'server' | 'browser' | 'fallback';
 
