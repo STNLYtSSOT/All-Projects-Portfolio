@@ -58,6 +58,7 @@ export default function SettingsView({ subTab, isDarkMode, onProfileUpdate, isSt
 
       {subTab === 'profile' && (
         <ProfileSettingsPanel
+          canChangeEmail
           isDarkMode={isDarkMode}
           avatarUrl={avatarUrl}
           setAvatarUrl={setAvatarUrl}

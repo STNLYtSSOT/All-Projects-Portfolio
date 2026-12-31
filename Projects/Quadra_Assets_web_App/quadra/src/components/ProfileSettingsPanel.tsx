@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import Icon from './Icon';
+import EmailAddressField from './EmailAddressField';
 import { getContainerBg } from '../lib/theme';
 import { toAvatarImage } from '../lib/avatarImage';
 import { toProfileRow, type ProfileFormData } from './useSettingsProfile';
@@ -14,12 +15,14 @@ interface ProfileSettingsPanelProps {
   /** The details as last saved, restored by "Undo changes". */
   savedProfile: ProfileFormData;
   setSavedProfile: (saved: ProfileFormData) => void;
+  /** Off on the application form, where the address is the invited one. */
+  canChangeEmail?: boolean;
   triggerToast: (message: string, durationMs?: number) => void;
   onProfileUpdate: (fields: Partial<{ name: string; initials: string; avatarUrl: string | null; username: string }>) => void;
 }
 
 export default function ProfileSettingsPanel({
-  isDarkMode, avatarUrl, setAvatarUrl, profileData, setProfileData, savedProfile, setSavedProfile, triggerToast, onProfileUpdate,
+  isDarkMode, avatarUrl, setAvatarUrl, profileData, setProfileData, savedProfile, setSavedProfile, canChangeEmail = false, triggerToast, onProfileUpdate,
 }: ProfileSettingsPanelProps) {
   const [isUploading, setIsUploading] = useState(false);
   const containerBg = getContainerBg(isDarkMode);
@@ -179,8 +182,9 @@ export default function ProfileSettingsPanel({
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Corporate Department</label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="building" /></span>
-                <input type="text" name="department" value={profileData.department || ''} onChange={handleInputChange} className={iconInputClass} placeholder="e.g., Investment Unit, Administration" />
+                <input type="text" value={profileData.department || 'Not set yet'} className={`${iconInputClass} opacity-70`} readOnly />
               </div>
+              <p className="text-2xs text-slate-500">Set by the Admin.</p>
             </div>
 
             <div className="space-y-1.5">
@@ -191,14 +195,7 @@ export default function ProfileSettingsPanel({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Email Address</label>
-              <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"><Icon name="mail" /></span>
-                <input type="email" name="email" value={profileData.email} className={`${iconInputClass} opacity-70`} readOnly />
-              </div>
-              <p className="text-2xs text-slate-500">You sign in with this address, and emails go to it. It can't be changed here.</p>
-            </div>
+            <EmailAddressField email={profileData.email} canChange={canChangeEmail} labelClass={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`} inputClass={iconInputClass} triggerToast={triggerToast} />
 
             <div className="space-y-1.5">
               <label className={`text-xs font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Phone Number (optional)</label>

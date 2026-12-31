@@ -95,7 +95,11 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
       case 'member_removed':
       case 'staff_two_factor':
       case 'member_applied':
+      case 'email_change_waiting':
         return { tab: 'users' };
+
+      case 'email_change_declined':
+        return { tab: 'settings-profile' };
 
       case 'test':
         return { tab: 'settings-notification' };
