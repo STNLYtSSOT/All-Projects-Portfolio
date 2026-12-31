@@ -73,8 +73,10 @@ export function getFinancialPosition(ledgers: LedgerRow[], investments: Investme
   const totalEquity = totalCapital + memberDues + unrealisedGain + realisedGain - unpaidCosts;
 
   return {
-    cash, overdraft, duesReceivable, duesInAdvance, investmentsValue,
-    capital, owed, unpaidCosts, memberDues, unrealisedGain, realisedGain,
+    cash, overdraft, duesCollected, duesReceivable, duesInAdvance, investmentsValue,
+    capital, totalCapital, owed, unpaidCosts, memberDues, unrealisedGain, realisedGain,
     totalAssets, totalLiabilities, totalEquity,
   };
 }
+
+export type FinancialPosition = ReturnType<typeof getFinancialPosition>;

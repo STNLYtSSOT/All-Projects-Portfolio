@@ -541,7 +541,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-calculator' && <InterestCalculatorView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
-            {activeTab === 'stats' && <StatsView isDarkMode={isDarkMode} />}
+            {activeTab === 'stats' && <StatsView isDarkMode={isDarkMode} permissionTier={permissionTier} onNavigate={(tab) => navigateTo({ tab })} />}
             {activeTab === 'logs-minutes' && <LogsView key={`minutes-${openArchive}`} type="minutes" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
             {activeTab === 'logs-balance-sheet' && <BalanceSheetView isDarkMode={isDarkMode} permissionTier={permissionTier} />}
             {activeTab === 'logs-records' && <LogsView key={`records-${openArchive}`} type="records" isDarkMode={isDarkMode} permissionTier={permissionTier} initialShowArchive={openArchive} />}
