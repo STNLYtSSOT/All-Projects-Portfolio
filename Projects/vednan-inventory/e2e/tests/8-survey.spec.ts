@@ -72,6 +72,35 @@ test.describe('administrator', () => {
     await expect(row).toContainText('50.00');
   });
 
+  test('lists what is still to pay under Unpaid, and pays it there', async ({ page }) => {
+    await page.goto('/app');
+    const sup = (await api(page, 'GET', '/suppliers?kind=general')).json.data[0];
+    const inv = await api(page, 'POST', '/invoices', { register: 'general', supplierId: sup.id, invoiceNo: 'OWE-1', invoiceDate: day(0), lines: [{ description: 'Mop heads', qty: 1, unitCost: '80.00' }] });
+    expect(inv.status).toBe(201);
+    await page.goto('/app/payments');
+    await page.getByRole('radio', { name: 'Unpaid' }).click();
+    const row = page.getByRole('row').filter({ hasText: 'OWE-1' });
+    await expect(row).toContainText('Unpaid');
+    const dialog = page.getByRole('dialog', { name: 'Record a payment' });
+    const pay = async (amount?: string) => {
+      await row.getByRole('button', { name: 'Record payment' }).click();
+      await dialog.getByRole('radio', { name: 'Cash' }).click();
+      if (amount) await dialog.getByLabel('Amount (GH₵)').fill(amount);
+      await dialog.getByRole('button', { name: 'Record payment' }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await pay('30');
+    await expect(row).toContainText('Part paid');
+    await expect(row).toContainText('GH₵ 30.00 of GH₵ 80.00 paid');
+    await pay();
+    await expect(row).toHaveCount(0);
+    expect((await api(page, 'GET', `/invoices/${inv.json.id}`)).json.balance).toBe('0.00');
+    // The same list from All payments.
+    await page.getByRole('tab', { name: 'All payments' }).click();
+    await page.getByRole('radio', { name: 'Unpaid' }).click();
+    await expect(page.getByRole('columnheader', { name: 'Still to pay' })).toBeVisible();
+  });
+
   test('editing a cheque keeps its bank', async ({ page }) => {
     await page.goto('/app');
     const sup = (await api(page, 'GET', '/suppliers?kind=general')).json.data[0];

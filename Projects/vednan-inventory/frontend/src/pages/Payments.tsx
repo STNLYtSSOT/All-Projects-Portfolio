@@ -1,25 +1,27 @@
 /**
  * Payments and cheques. The cheque view answers "which cheques have not
  * cleared yet, and for how much?"; the payments view lists everything paid
- * out, by any method.
+ * out, by any method. Unpaid, in both, lists the entries with money still to pay.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { addMoney, formatGHS, PAYMENT_METHODS, type PaymentListItem, type PaymentMethod } from '@vednan/shared';
+import { addMoney, formatGHS, PAYMENT_METHODS, type InvoiceListItem, type PaymentListItem, type PaymentMethod } from '@vednan/shared';
 import { Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { PaymentActions } from '../components/forms/PaymentActions.tsx';
 import { PaymentPopUp } from '../components/forms/PaymentPopUp.tsx';
+import { RecordPaymentModal } from '../components/forms/RecordPayment.tsx';
 import { RequirePermission } from '../components/shell/RequireAuth.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { PageHeader, Pager, Panel, SearchField, Segmented, TableSkeleton, useListParams } from '../components/ui/list.tsx';
-import { PaymentStatusBadge } from '../components/ui/StatusBadge.tsx';
+import { PaymentStateBadge, PaymentStatusBadge } from '../components/ui/StatusBadge.tsx';
 import { api } from '../lib/api.ts';
 import { formatDate, METHOD_LABEL, REGISTER_LABEL, todayIso } from '../lib/format.ts';
 import { allPendingCheques } from '../lib/lists.ts';
+import { useCan } from '../lib/session.tsx';
 
 const LIMIT = 25;
-type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'all' | 'voided';
+type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'all' | 'unpaid' | 'voided';
 
 function daysBetween(a: string, b: string) {
   return Math.round((new Date(`${b}T00:00:00`).getTime() - new Date(`${a}T00:00:00`).getTime()) / 86_400_000);
@@ -120,8 +122,84 @@ function Table({ rows, cheques, dim, onOpen }: { rows: PaymentListItem[]; cheque
   );
 }
 
+/** Entries, not payments: nothing, or only a part, has been paid on these yet. */
+function UnpaidTable({ rows, dim, onPay }: { rows: InvoiceListItem[]; dim: boolean; onPay?: (i: InvoiceListItem) => void }) {
+  const navigate = useNavigate();
+  const partPaid = (i: InvoiceListItem) => i.paymentState === 'part_paid' && `${formatGHS(i.amountPaid)} of ${formatGHS(i.total)} paid`;
+  return (
+    <>
+      <div className={`hidden overflow-x-auto md:block ${dim ? 'opacity-60' : ''}`}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>To</th>
+              <th className="text-right">Still to pay</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((i) => (
+              <tr key={i.id} className="hover:bg-base-200/60 cursor-pointer" onClick={() => navigate(`/app/registers/${i.id}`)}>
+                <td className="whitespace-nowrap tabular-nums">{formatDate(i.invoiceDate)}</td>
+                <td className="max-w-56">
+                  <Link to={`/app/registers/${i.id}`} className="block truncate font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                    {i.supplierName ?? i.summary}
+                  </Link>
+                  <span className="text-muted block truncate text-xs">
+                    {REGISTER_LABEL[i.register]}
+                    {i.invoiceNo ? ` · ${i.invoiceNo}` : ''}
+                  </span>
+                </td>
+                <td className="text-right font-medium tabular-nums">
+                  {formatGHS(i.balance)}
+                  {partPaid(i) && <span className="text-muted block text-xs font-normal">{partPaid(i)}</span>}
+                </td>
+                <td>
+                  <PaymentStateBadge state={i.paymentState} />
+                </td>
+                <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                  {onPay && (
+                    <button type="button" className="btn btn-sm whitespace-nowrap" onClick={() => onPay(i)}>
+                      Record payment
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="divide-base-300 divide-y md:hidden">
+        {rows.map((i) => (
+          <li key={i.id} className="px-4 py-3">
+            <Link to={`/app/registers/${i.id}`} className="block">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-[15px] font-medium">{i.supplierName ?? i.summary}</span>
+                <span className="font-display shrink-0 text-[15px] font-semibold tabular-nums">{formatGHS(i.balance)}</span>
+              </span>
+              <span className="text-muted mt-0.5 block truncate text-xs">{[formatDate(i.invoiceDate), REGISTER_LABEL[i.register], i.invoiceNo].filter(Boolean).join(' · ')}</span>
+              {partPaid(i) && <span className="text-muted block text-xs">{partPaid(i)}</span>}
+            </Link>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <PaymentStateBadge state={i.paymentState} />
+              {onPay && (
+                <button type="button" className="btn btn-sm" onClick={() => onPay(i)}>
+                  Record payment
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function emptyText(status: string | undefined, searching: boolean) {
   if (!searching && status === 'pending') return { title: 'Every cheque has cleared', text: 'There are no cheques waiting at the bank.' };
+  if (!searching && status === 'unpaid') return { title: 'Everything is paid', text: 'There are no entries with money still to pay.' };
   if (!searching && status === 'voided') return { title: 'Nothing deleted', text: 'Payments you delete are kept here, so you can restore them.' };
   return { title: 'Nothing matches', text: 'Try a different search or filter.' };
 }
@@ -129,19 +207,25 @@ function emptyText(status: string | undefined, searching: boolean) {
 function PaymentsScreen() {
   const { values, page, set } = useListParams(['view', 'q', 'status', 'method'] as const);
   const cheques = values.view !== 'all';
-  const chequeStatus: ChequeStatus = (['pending', 'cleared', 'bounced', 'all', 'voided'] as const).find((s) => s === values.status) ?? 'pending';
+  const chequeStatus: ChequeStatus = (['pending', 'cleared', 'bounced', 'all', 'unpaid', 'voided'] as const).find((s) => s === values.status) ?? 'pending';
   const method = PAYMENT_METHODS.find((m) => m === values.method);
 
-  const chequeQuery = { page, limit: LIMIT, q: values.q, status: chequeStatus };
+  const unpaid = values.status === 'unpaid';
+  const { can } = useCan();
+  const [paying, setPaying] = useState<InvoiceListItem | null>(null);
+
+  const chequeQuery = { page, limit: LIMIT, q: values.q, status: chequeStatus === 'unpaid' ? undefined : chequeStatus };
   const deleted = values.status === 'voided';
   const payQuery = { page, limit: LIMIT, q: values.q, method: deleted ? undefined : method, status: deleted ? ('voided' as const) : undefined };
   const [open, setOpen] = useState<PaymentListItem | null>(null);
-  const chequeList = useQuery({ queryKey: ['cheques', chequeQuery], queryFn: () => api('listCheques', { query: chequeQuery }), enabled: cheques, placeholderData: keepPreviousData });
-  const payList = useQuery({ queryKey: ['payments', payQuery], queryFn: () => api('listPayments', { query: payQuery }), enabled: !cheques, placeholderData: keepPreviousData });
+  const chequeList = useQuery({ queryKey: ['cheques', chequeQuery], queryFn: () => api('listCheques', { query: chequeQuery }), enabled: cheques && !unpaid, placeholderData: keepPreviousData });
+  const payList = useQuery({ queryKey: ['payments', payQuery], queryFn: () => api('listPayments', { query: payQuery }), enabled: !cheques && !unpaid, placeholderData: keepPreviousData });
+  const unpaidQuery = { page, limit: LIMIT, q: values.q, owing: 'true' as const };
+  const unpaidList = useQuery({ queryKey: ['invoices', unpaidQuery], queryFn: () => api('listInvoices', { query: unpaidQuery }), enabled: unpaid, placeholderData: keepPreviousData });
   // Headline: everything still pending, whatever page or filter is showing.
   const pendingAll = useQuery({ queryKey: ['cheques', 'pending-all'], queryFn: allPendingCheques });
-  const list = cheques ? chequeList : payList;
-  const rows = list.data?.data ?? [];
+  const payments = cheques ? chequeList : payList;
+  const list = unpaid ? unpaidList : payments;
   const pendingTotal = pendingAll.data ? addMoney('0', ...pendingAll.data.data.map((p) => p.amount)) : null;
 
   return (
@@ -172,7 +256,7 @@ function PaymentsScreen() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder={cheques ? 'Search cheque no., supplier or bank' : 'Search supplier, reference or invoice'} />
+        <SearchField value={values.q} onChange={(q) => set({ q })} placeholder={unpaid ? 'Search supplier, item or invoice' : cheques ? 'Search cheque no., supplier or bank' : 'Search supplier, reference or invoice'} />
         {cheques ? (
           <Segmented<ChequeStatus>
             label="Cheque status"
@@ -183,15 +267,16 @@ function PaymentsScreen() {
               { value: 'cleared', label: 'Cleared' },
               { value: 'bounced', label: 'Bounced' },
               { value: 'all', label: 'All' },
+              { value: 'unpaid', label: 'Unpaid' },
               { value: 'voided', label: 'Deleted' },
             ]}
           />
         ) : (
-          <Segmented<PaymentMethod | 'voided'>
+          <Segmented<PaymentMethod | 'unpaid' | 'voided'>
             label="Method"
-            value={deleted ? 'voided' : method}
-            onChange={(m) => set(m === 'voided' ? { method: undefined, status: m } : { method: m, status: undefined })}
-            options={[{ value: undefined, label: 'All' }, ...PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] })), { value: 'voided', label: 'Deleted' }]}
+            value={deleted ? 'voided' : unpaid ? 'unpaid' : method}
+            onChange={(m) => set(m === 'voided' || m === 'unpaid' ? { method: undefined, status: m } : { method: m, status: undefined })}
+            options={[{ value: undefined, label: 'All' }, ...PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] })), { value: 'unpaid', label: 'Unpaid' }, { value: 'voided', label: 'Deleted' }]}
           />
         )}
       </div>
@@ -201,16 +286,19 @@ function PaymentsScreen() {
           <TableSkeleton />
         ) : list.isError ? (
           <div className="alert alert-error alert-soft m-4">{list.error.message}</div>
-        ) : rows.length === 0 ? (
+        ) : list.data.data.length === 0 ? (
           <div className="p-6">
             <EmptyState icon={Wallet} {...emptyText(cheques ? chequeStatus : values.status, Boolean(values.q))} />
           </div>
+        ) : unpaid ? (
+          <UnpaidTable rows={unpaidList.data?.data ?? []} dim={list.isPlaceholderData} onPay={can('payments.record') ? setPaying : undefined} />
         ) : (
-          <Table rows={rows} cheques={cheques} dim={list.isPlaceholderData} onOpen={setOpen} />
+          <Table rows={payments.data?.data ?? []} cheques={cheques} dim={list.isPlaceholderData} onOpen={setOpen} />
         )}
       </Panel>
       {list.data && list.data.total > 0 && <Pager page={page} limit={LIMIT} total={list.data.total} onPage={(p) => set({ page: String(p) })} />}
       <PaymentPopUp payment={open} onClose={() => setOpen(null)} />
+      {paying && <RecordPaymentModal key={paying.id} open onClose={() => setPaying(null)} invoice={paying} />}
     </div>
   );
 }

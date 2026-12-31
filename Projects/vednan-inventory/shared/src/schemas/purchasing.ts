@@ -212,6 +212,8 @@ export const InvoiceListQuery = ListQuery.extend({
   register: Register.optional(),
   status: InvoiceStatus.optional(),
   paymentState: PaymentState.optional(),
+  /** Only entries with money still to pay: not paid at all, or paid in part. */
+  owing: z.enum(['true']).optional(),
   supplierId: Id.optional(),
   method: PaymentMethod.optional(),
 });

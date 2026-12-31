@@ -531,7 +531,7 @@ export const handlers = {
           inRange(i.invoiceDate, query.from, query.to),
       )
       .map((i) => V.invoiceListView(db, i))
-      .filter((i) => !query.paymentState || i.paymentState === query.paymentState);
+      .filter((i) => (!query.paymentState || i.paymentState === query.paymentState) && (!query.owing || toPesewas(i.balance) > 0));
     return paginate(rows, query, (i) => [i.invoiceNo, i.supplierName, i.summary, i.notes, i.enteredByName, ...i.payments.flatMap((p) => [V.methodLabel(p.method), p.bankName, p.chequeNo, p.momoRef, p.transferRef])].join(' '), '-invoiceDate');
   }),
   createInvoice: route('createInvoice', ({ db, body, ctx, user }) => {

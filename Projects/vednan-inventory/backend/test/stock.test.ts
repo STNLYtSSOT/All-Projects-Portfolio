@@ -189,6 +189,12 @@ describe('the other registers and roles', () => {
     const partPaid = (await admin.call('listInvoices', { query: { paymentState: 'part_paid' } })).json;
     expect(partPaid.data.every((i: { paymentState: string }) => i.paymentState === 'part_paid')).toBe(true);
     expect(partPaid.total).toBeGreaterThan(0);
+    // Still to pay: the unpaid and the part-paid together, and nothing else.
+    const count = async (query: Record<string, string>) => (await admin.call('listInvoices', { query })).json.total as number;
+    const owing = (await admin.call('listInvoices', { query: { owing: 'true', limit: '100' } })).json;
+    expect(owing.data.every((i: { balance: string }) => Number(i.balance) > 0)).toBe(true);
+    expect(owing.data.map((i: { id: string }) => i.id)).toContain(general.json.id);
+    expect(owing.total).toBe((await count({ paymentState: 'unpaid' })) + partPaid.total);
     const search = (await admin.call('listInvoices', { query: { q: 'paper' } })).json;
     expect(search.data[0].summary).toBe('A4 paper (box)');
   });
