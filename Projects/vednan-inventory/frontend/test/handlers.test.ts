@@ -145,7 +145,6 @@ describe('every read endpoint returns contract-valid data (as admin)', () => {
       ['getSupplier', { params: { id: supplier } }],
       ['supplierStatement', { params: { id: supplier }, query: { from: '2026-06-01' } }],
       ['listInvoices', { query: { register: 'medication', paymentState: 'part_paid' } }],
-      ['listInvoices', { query: { owing: 'true' } }],
       ['getInvoice', { params: { id: invoice } }],
       ['listPayments', { query: { method: 'momo' } }],
       ['listCheques', { query: { status: 'pending' } }],

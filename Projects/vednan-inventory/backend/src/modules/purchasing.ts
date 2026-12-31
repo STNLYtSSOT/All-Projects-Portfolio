@@ -109,7 +109,7 @@ const INVOICE_SORT: Record<string, SQL | AnyPgColumn> = {
   balance: sql`(CASE WHEN ${s.invoices.status} = 'voided' THEN 0 ELSE ${s.invoices.total} - ${paidSql} END)`,
 };
 
-export async function invoiceList(db: Q, query: { page: number; limit: number; q?: string; sort?: string; from?: string; to?: string; register?: string; status?: string; supplierId?: string; method?: string; paymentState?: keyof typeof paymentStateSql; owing?: 'true' }) {
+export async function invoiceList(db: Q, query: { page: number; limit: number; q?: string; sort?: string; from?: string; to?: string; register?: string; status?: string; supplierId?: string; method?: string; paymentState?: keyof typeof paymentStateSql }) {
   const where = and(
     query.register ? eq(s.invoices.register, query.register as never) : undefined,
     query.status ? eq(s.invoices.status, query.status as never) : undefined,
@@ -120,7 +120,6 @@ export async function invoiceList(db: Q, query: { page: number; limit: number; q
     query.from ? gte(s.invoices.invoiceDate, query.from) : undefined,
     query.to ? lte(s.invoices.invoiceDate, query.to) : undefined,
     query.paymentState ? paymentStateSql[query.paymentState] : undefined,
-    query.owing ? sql`${s.invoices.status} <> 'voided' AND ${s.invoices.total} > ${paidSql}` : undefined,
     query.q
       ? sql`(${s.invoices.invoiceNo} ILIKE ${like(query.q)} OR ${s.suppliers.name} ILIKE ${like(query.q)} OR ${s.invoices.notes} ILIKE ${like(query.q)}
           OR (NOT ${s.invoices.isHistorical} AND invoices.created_by IN (SELECT u.id FROM users u WHERE u.name ILIKE ${like(query.q)}))

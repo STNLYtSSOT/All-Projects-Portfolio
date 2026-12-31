@@ -72,33 +72,20 @@ test.describe('administrator', () => {
     await expect(row).toContainText('50.00');
   });
 
-  test('lists what is still to pay under Unpaid, and pays it there', async ({ page }) => {
+  test('lists entries not paid yet under Unpaid', async ({ page }) => {
     await page.goto('/app');
     const sup = (await api(page, 'GET', '/suppliers?kind=general')).json.data[0];
-    const inv = await api(page, 'POST', '/invoices', { register: 'general', supplierId: sup.id, invoiceNo: 'OWE-1', invoiceDate: day(0), lines: [{ description: 'Mop heads', qty: 1, unitCost: '80.00' }] });
+    const entry = (invoiceNo: string, payments: object[]) => api(page, 'POST', '/invoices', { register: 'general', supplierId: sup.id, invoiceNo, invoiceDate: day(0), lines: [{ description: 'Mop heads', qty: 1, unitCost: '80.00' }], payments });
+    const inv = await entry('OWE-1', []);
     expect(inv.status).toBe(201);
+    expect((await entry('OWE-2', [{ amount: '30.00', method: 'cash', paidOn: day(0) }])).status).toBe(201);
     await page.goto('/app/payments');
     await page.getByRole('radio', { name: 'Unpaid' }).click();
     const row = page.getByRole('row').filter({ hasText: 'OWE-1' });
-    await expect(row).toContainText('Unpaid');
-    const dialog = page.getByRole('dialog', { name: 'Record a payment' });
-    const pay = async (amount?: string) => {
-      await row.getByRole('button', { name: 'Record payment' }).click();
-      await dialog.getByRole('radio', { name: 'Cash' }).click();
-      if (amount) await dialog.getByLabel('Amount (GH₵)').fill(amount);
-      await dialog.getByRole('button', { name: 'Record payment' }).click();
-      await expect(dialog).toBeHidden();
-    };
-    await pay('30');
-    await expect(row).toContainText('Part paid');
-    await expect(row).toContainText('GH₵ 30.00 of GH₵ 80.00 paid');
-    await pay();
-    await expect(row).toHaveCount(0);
-    expect((await api(page, 'GET', `/invoices/${inv.json.id}`)).json.balance).toBe('0.00');
-    // The same list from All payments.
-    await page.getByRole('tab', { name: 'All payments' }).click();
-    await page.getByRole('radio', { name: 'Unpaid' }).click();
-    await expect(page.getByRole('columnheader', { name: 'Still to pay' })).toBeVisible();
+    await expect(row).toContainText('GH₵ 80.00');
+    await expect(page.getByRole('row').filter({ hasText: 'OWE-2' })).toHaveCount(0);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/app/registers/${inv.json.id}$`));
   });
 
   test('editing a cheque keeps its bank', async ({ page }) => {
