@@ -46,6 +46,7 @@ const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
       { tab: 'users', label: 'Members', access: 'admin', icon: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M16 3.5a4 4 0 010 7M18 14.5c2.5.8 4 3.3 4 6.5' },
       { tab: 'member-email', label: 'Email members', access: 'admin', icon: 'M3 6h18v12H3zM3 7l9 7 9-7' },
       { tab: 'audit-log', label: 'Audit log', access: 'admin', icon: 'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z' },
+      { tab: 'backups', label: 'Backups', access: 'admin', icon: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
     ],
   },
   {

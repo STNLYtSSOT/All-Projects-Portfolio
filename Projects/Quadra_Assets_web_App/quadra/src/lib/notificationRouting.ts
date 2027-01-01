@@ -101,6 +101,10 @@ export async function resolveNotificationDestination(n: NotificationRow): Promis
       case 'email_change_declined':
         return { tab: 'settings-profile' };
 
+      case 'backup_failed':
+      case 'backup_late':
+        return { tab: 'backups' };
+
       case 'test':
         return { tab: 'settings-notification' };
 
