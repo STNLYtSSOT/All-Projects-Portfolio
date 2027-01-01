@@ -4,7 +4,8 @@ import DashboardLayout from './pages/DashboardLayout';
 import LoadingSpinner from './components/LoadingSpinner';
 import ConfirmEmailPage from './components/ConfirmEmailPage';
 import MfaChallengeModal from './components/MfaChallengeModal';
-import { supabase } from './supabaseClient';
+import { signOutThisDevice, supabase } from './supabaseClient';
+import { isIdleExpired, markActive } from './lib/idleSession';
 import { checkAndRecordDevice } from './lib/deviceFingerprint';
 import { refreshRates, startRateRefresh } from './lib/currency';
 import type { Session } from '@supabase/supabase-js';
@@ -48,7 +49,8 @@ export default function App() {
   const resolveAuthState = async (session: Session | null, isFreshSignIn: boolean) => {
     if (isRecoveringRef.current) return;
     setMfaCheckFailed(false);
-    if (!session?.user) {
+    // A renewal already under way during an idle sign-out can still report a session.
+    if (!session?.user || isIdleExpired()) {
       setIsAuthenticated(false);
       setPendingMfaFactorId(null);
       return;
@@ -191,7 +193,7 @@ export default function App() {
           >
             Try again
           </button>
-          <button onClick={() => { void supabase.auth.signOut({ scope: 'local' }); }} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign out</button>
+          <button onClick={() => { void signOutThisDevice(); }} className="w-full mt-3 text-xs text-slate-500 hover:text-slate-400 cursor-pointer">Sign out</button>
         </div>
       </div>
     );
@@ -207,10 +209,11 @@ export default function App() {
           isDarkMode={true}
           factorId={pendingMfaFactorId}
           onVerified={() => {
+            markActive();
             supabase.auth.getSession().then(({ data: { session } }) => resolveAuthState(session, true));
           }}
           onCancel={async () => {
-            await supabase.auth.signOut({ scope: 'local' });
+            await signOutThisDevice();
           }}
         />
       </>
@@ -219,8 +222,8 @@ export default function App() {
 
   // CRUCIAL SWITCH BOARD: If true, completely swap out the view!
   if (isAuthenticated) {
-    // DashboardLayout's handleSecureLogout already calls
-    // supabase.auth.signOut() itself before invoking onLogout, and the
+    // DashboardLayout's handleSecureLogout already signs
+    // out itself before invoking onLogout, and the
     // listener above reacts to that SIGNED_OUT event automatically — no
     // need to call signOut() a second time here.
     return <DashboardLayout onLogout={() => {}} />;

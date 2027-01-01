@@ -24,12 +24,13 @@ import AuditLogView from '../components/AuditLogView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
 import { announceNotificationsChanged, type NotificationRow } from '../components/useNotifications';
-import { supabase } from '../supabaseClient';
+import { signOutThisDevice, supabase } from '../supabaseClient';
+import { isIdleExpired, markActive } from '../lib/idleSession';
 import { type CurrencyCode, DEFAULT_CURRENCY, formatCurrency, useExchangeRates } from '../lib/currency';
 import { getStoredTheme, setStoredTheme } from '../lib/theme';
 import { resolveNotificationDestination, type NavDestination } from '../lib/notificationRouting';
 
-const IDLE_LIMIT_MS = 15 * 60 * 1000;
+const IDLE_CHECK_MS = 10 * 1000;
 
 const TAB_TITLES: Record<string, string> = {
   dashboard: 'Dashboard',
@@ -124,7 +125,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const handleSecureLogout = useCallback(async () => {
     // Only this device. The default would sign the member out everywhere, so
     // one idle computer would also end the session on their phone.
-    await supabase.auth.signOut({ scope: 'local' });
+    await signOutThisDevice();
     onLogout();
   }, [onLogout]);
 
@@ -135,35 +136,42 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     await handleSecureLogout();
   }, [handleSecureLogout]);
 
-  // 15-minute inactivity auto-logout. Previously this only listened for
-  // mousemove and keypress, which a phone barely produces, so someone
-  // scrolling or reading on mobile was signed out mid-use. Touch, scroll,
-  // click and wheel now count as activity too.
+  // Signs out after 15 minutes without use. The last use is a saved time, not
+  // a countdown: a countdown stops when the app closes or the computer sleeps.
+  // App start checks the same time before restoring a session.
   useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout>;
-    let lastReset = 0;
+    let lastMark = 0;
+    let isEnding = false;
 
-    const arm = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => handleSecureLogout(), IDLE_LIMIT_MS);
+    const check = () => {
+      if (isEnding || !isIdleExpired()) return;
+      isEnding = true;
+      void handleSecureLogout();
     };
     const onActivity = () => {
       const now = Date.now();
-      if (now - lastReset < 1000) return; // scroll/touchmove fire constantly
-      lastReset = now;
-      arm();
+      if (now - lastMark < 1000) return; // scroll/touchmove fire constantly
+      lastMark = now;
+      // Check first: the movement that wakes a computer must not renew the time.
+      check();
+      if (!isEnding) markActive();
     };
 
     const events: (keyof WindowEventMap)[] = ['mousemove', 'keydown', 'click', 'touchstart', 'touchmove', 'wheel'];
     events.forEach(name => window.addEventListener(name, onActivity, { passive: true }));
     // "scroll" doesn't bubble, so capture it to also catch inner scroll containers.
     window.addEventListener('scroll', onActivity, { passive: true, capture: true });
-    arm();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    const intervalId = setInterval(check, IDLE_CHECK_MS);
+    onActivity(); // Opening the app counts as use.
 
     return () => {
-      clearTimeout(timeoutId);
+      clearInterval(intervalId);
       events.forEach(name => window.removeEventListener(name, onActivity));
       window.removeEventListener('scroll', onActivity, { capture: true });
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
     };
   }, [handleSecureLogout]);
 
