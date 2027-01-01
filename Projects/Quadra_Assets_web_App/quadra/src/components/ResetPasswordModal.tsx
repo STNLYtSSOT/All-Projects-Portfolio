@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../supabaseClient';
+import { signOutThisDevice, supabase } from '../supabaseClient';
 import { stopPushOnOtherDevices } from '../lib/push';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import LoadingSpinner from './LoadingSpinner';
@@ -221,7 +221,7 @@ export default function ResetPasswordModal({ onDone }: ResetPasswordModalProps) 
   };
 
   const handleCancel = async () => {
-    await supabase.auth.signOut({ scope: 'local' });
+    await signOutThisDevice();
     clearRecoveryUrl();
     onDone();
   };
