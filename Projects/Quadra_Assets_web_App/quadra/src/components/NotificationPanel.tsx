@@ -26,6 +26,8 @@ const CATEGORY_META: Record<string, { icon: IconName; color: string; action: str
   member_applied: { icon: 'person', color: 'text-emerald-400', action: 'View members' },
   account_approved: { icon: 'person', color: 'text-emerald-400', action: 'Open dashboard' },
   email_failed: { icon: 'mail', color: 'text-rose-400', action: 'Open dashboard' },
+  backup_failed: { icon: 'undo', color: 'text-rose-400', action: 'View backups' },
+  backup_late: { icon: 'undo', color: 'text-amber-400', action: 'View backups' },
   test: { icon: 'bell', color: 'text-indigo-400', action: 'Notification settings' },
   new_message: { icon: 'message', color: 'text-cyan-400', action: 'Open conversation' },
 };

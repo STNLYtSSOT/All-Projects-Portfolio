@@ -21,6 +21,7 @@ import DashboardPrompts from '../components/DashboardPrompts';
 import { renewPush, stopPushOnThisDevice } from '../lib/push';
 import MemberEmailView from '../components/MemberEmailView';
 import AuditLogView from '../components/AuditLogView';
+import BackupsView from '../components/BackupsView';
 import Toast from '../components/Toast';
 import { useToast } from '../components/useToast';
 import { announceNotificationsChanged, type NotificationRow } from '../components/useNotifications';
@@ -47,6 +48,7 @@ const TAB_TITLES: Record<string, string> = {
   users: 'Members',
   'member-email': 'Email members',
   'audit-log': 'Audit log',
+  backups: 'Backups',
   'settings-profile': 'Profile',
   'settings-account': 'Account',
   'settings-notification': 'Notifications',
@@ -59,7 +61,7 @@ const TAB_TITLES: Record<string, string> = {
 function canAccessTab(tab: string, tier: string): boolean {
   if (tab === 'dashboard' || tab === 'messages' || tab === 'trans-dues' || tab.startsWith('settings')) return true;
   if (tier === 'General Member') return false;
-  if (tab === 'users' || tab === 'member-email' || tab === 'audit-log') return tier === 'Admin';
+  if (tab === 'users' || tab === 'member-email' || tab === 'audit-log' || tab === 'backups') return tier === 'Admin';
   return true;
 }
 
@@ -549,6 +551,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
             {activeTab === 'users' && profile?.permissionTier === 'Admin' && <UsersView isDarkMode={isDarkMode} />}
             {activeTab === 'member-email' && profile?.permissionTier === 'Admin' && <MemberEmailView isDarkMode={isDarkMode} />}
             {activeTab === 'audit-log' && profile?.permissionTier === 'Admin' && <AuditLogView isDarkMode={isDarkMode} />}
+            {activeTab === 'backups' && profile?.permissionTier === 'Admin' && <BackupsView isDarkMode={isDarkMode} />}
             {activeTab === 'assets-capital' && <CapitalLiabilitiesView type="capital" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-liabilities' && <CapitalLiabilitiesView type="liabilities" permissionTier={permissionTier} isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
             {activeTab === 'assets-calculator' && <InterestCalculatorView isDarkMode={isDarkMode} activeCurrency={activeCurrency} setActiveCurrency={setActiveCurrency} />}
