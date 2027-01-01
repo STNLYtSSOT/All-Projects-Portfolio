@@ -5,6 +5,7 @@ import ResetPasswordModal from '../components/ResetPasswordModal';
 import TeamSection from '../components/TeamSection';
 import AboutUsSection from '../components/AboutUsSection';
 import { supabase } from '../supabaseClient';
+import { markActive } from '../lib/idleSession';
 import { MIN_PASSWORD_LENGTH, findPasswordProblem } from '../lib/password';
 import SignInInstall from '../components/SignInInstall';
 import InviteCodeForm from '../components/InviteCodeForm';
@@ -115,6 +116,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
         return;
       }
 
+      markActive();
       const { error } = await supabase.auth.signUp({
         email,
         password,
@@ -129,6 +131,7 @@ export default function Home({ isRecovering, onRecoveryDone }: HomeProps) {
         setShowEmailSent(true);
       }
     } else if (authMode === 'signin') {
+      markActive();
       const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: humanCheck.token } });
       setHumanCheckRound((round) => round + 1);
       if (error) {
